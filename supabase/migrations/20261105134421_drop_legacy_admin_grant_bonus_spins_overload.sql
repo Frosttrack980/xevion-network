@@ -1,0 +1,1 @@
+DROP FUNCTION IF EXISTS public.admin_grant_bonus_spins(uuid[], int, text, text);

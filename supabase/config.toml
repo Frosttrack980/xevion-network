@@ -1,0 +1,56 @@
+[functions.verify-auth]
+verify_jwt = false
+
+[functions.verify-deposit]
+verify_jwt = false
+
+[functions.process-pending-deposits]
+verify_jwt = false
+
+[functions.process-withdrawal]
+verify_jwt = false
+
+[functions.process-withdrawal-v2]
+verify_jwt = false
+
+[functions.request-withdrawal]
+verify_jwt = false
+
+[functions.verify-task]
+verify_jwt = false
+
+[functions.reply-support]
+verify_jwt = false
+
+[functions.manage-notifications]
+verify_jwt = false
+
+[functions.admin-read]
+verify_jwt = false
+
+[functions.admin-user-action]
+verify_jwt = false
+
+[functions.telegram-webhook]
+verify_jwt = false
+
+[functions.setup-telegram-webhook]
+verify_jwt = false
+
+[functions.ton-market-price]
+verify_jwt = false
+
+[functions.admin-task-action]
+verify_jwt = false
+
+[functions.admin-spin-action]
+verify_jwt = false
+
+[functions.admin-deposit-action]
+verify_jwt = false
+
+[functions.admin-withdrawal-action]
+verify_jwt = false
+
+[functions.rpc]
+verify_jwt = false

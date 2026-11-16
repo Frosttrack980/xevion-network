@@ -1,0 +1,483 @@
+import { useCallback, useState, useEffect } from 'react';
+import { useProfile } from '@/hooks/useProfile';
+import { useWallet } from '@/hooks/useWallet';
+import { useLanguage } from '@/hooks/useLanguage';
+import { useSound } from '@/hooks/useSound';
+import { submitWithdrawal, fetchWithdrawalRequests, fetchWithdrawalMinimum, type WithdrawalErrorCode } from '@/lib/api';
+import { haptic } from '@/lib/telegram';
+import { formatBalance, isValidTonAddress, toUserFriendlyAddress } from '@/lib/format';
+import { copyText } from '@/lib/clipboard';
+import type { WithdrawalRequest } from '@/lib/supabase';
+import { PageShell } from '@/components/PageShell';
+import {
+  ArrowLeft, Wallet, Check, Copy, AlertCircle,
+  Clock, XCircle, Loader2,
+} from 'lucide-react';
+
+
+function statusBadge(status: WithdrawalRequest['status'], t: ReturnType<typeof useLanguage>['t']) {
+  switch (status) {
+    case 'approved': return <span className="flex items-center gap-1 text-[10px] text-blue-400 font-bold"><Check size={10} /> {t.approved}</span>;
+    case 'paid': return <span className="flex items-center gap-1 text-[10px] text-neon-green font-bold"><Check size={10} /> {t.paid}</span>;
+    case 'rejected': return <span className="flex items-center gap-1 text-[10px] text-red-400 font-bold"><XCircle size={10} /> {t.rejected}</span>;
+    default: return <span className="flex items-center gap-1 text-[10px] text-yellow-400 font-bold"><Clock size={10} /> {t.pending}</span>;
+  }
+}
+
+function withdrawalErrorText(code: WithdrawalErrorCode, t: ReturnType<typeof useLanguage>['t']): string {
+  switch (code) {
+    case 'AMOUNT_INVALID': return t.wd_err_amount_invalid;
+    case 'MINIMUM_WITHDRAWAL': return t.min_withdrawal_unavailable;
+    case 'WALLET_REQUIRED': return t.enter_ton_address;
+    case 'WALLET_INVALID': return t.invalid_ton_address;
+    case 'WALLET_MISMATCH': return t.wd_err_wallet_mismatch;
+    case 'DAILY_LIMIT': return t.wd_err_daily_limit;
+    case 'EXCEEDS_WITHDRAWABLE': return t.exceeds_withdrawable;
+    case 'FREE_MEMBER_BLOCKED': return t.deposit_required_withdraw;
+    case 'TELEGRAM_REQUIRED': return t.wd_err_telegram;
+    case 'IDENTITY_UNVERIFIED': return t.wd_err_identity;
+    case 'SERVICE_UNAVAILABLE': return t.wd_err_unavailable;
+    case 'WITHDRAWAL_UNCONFIRMED': return t.wd_err_unconfirmed;
+    case 'WITHDRAWAL_FAILED': return t.wd_err_failed;
+  }
+}
+
+export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void; focusRequestId?: string }) {
+  const { profile, refresh } = useProfile();
+  const { connected, walletAddress, rawAddress, connect, walletError } = useWallet();
+  const { t } = useLanguage();
+  const { play } = useSound();
+
+  // Withdrawal state
+  const [amount, setAmount] = useState('');
+  const [wallet, setWallet] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [requests, setRequests] = useState<WithdrawalRequest[]>([]);
+  const [walletCopied, setWalletCopied] = useState(false);
+  const [copiedHistoryField, setCopiedHistoryField] = useState<string | null>(null);
+  const [minWithdrawal, setMinWithdrawal] = useState<number | null | undefined>(undefined);
+  const [historyError, setHistoryError] = useState(false);
+
+  const tonBalance = profile?.ton_balance ?? 0;
+  const eligibleTon = profile?.eligible_ton ?? 0;
+  const loadMinimum = useCallback(async () => {
+    const minimum = await fetchWithdrawalMinimum();
+    setMinWithdrawal(minimum);
+    return minimum;
+  }, []);
+
+  // Load withdrawal requests
+  useEffect(() => {
+    if (!profile) return;
+    let active = true;
+    void refresh();
+    void loadMinimum();
+    const loadRequests = async () => {
+      const data = await fetchWithdrawalRequests(profile.id, profile.tg_id);
+      if (!active) return;
+      if (data) {
+        setRequests(data);
+        setHistoryError(false);
+      } else {
+        setHistoryError(true);
+      }
+    };
+    void loadRequests();
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadRequests();
+        void loadMinimum();
+      }
+    }, 8000);
+    const refreshOnResume = () => {
+      if (document.visibilityState === 'visible') {
+        void refresh();
+        void loadRequests();
+        void loadMinimum();
+      }
+    };
+    document.addEventListener('visibilitychange', refreshOnResume);
+    window.addEventListener('focus', refreshOnResume);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshOnResume);
+      window.removeEventListener('focus', refreshOnResume);
+    };
+  }, [profile?.id, refresh, loadMinimum]);
+
+  useEffect(() => {
+    if (focusRequestId && requests.length > 0) {
+      setTimeout(() => {
+        document.getElementById(`withdrawal-${focusRequestId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 100);
+    }
+  }, [focusRequestId, requests]);
+
+  const handleCopyWallet = async () => {
+    if (!walletAddress) return;
+    const copied = await copyText(walletAddress);
+    if (!copied) return;
+    haptic('success');
+    play('tap');
+    setWalletCopied(true);
+    setTimeout(() => setWalletCopied(false), 2000);
+  };
+
+  const handleCopyHistoryField = async (field: string, value: string) => {
+    const copied = await copyText(value);
+    if (!copied) return;
+    haptic('success');
+    play('tap');
+    setCopiedHistoryField(field);
+    setTimeout(() => setCopiedHistoryField(null), 2000);
+  };
+
+  // Withdrawal handlers
+  const amountNum = parseFloat(amount) || 0;
+  const withdrawableLimit = Math.floor((Math.min(tonBalance, eligibleTon) + Number.EPSILON) * 10000) / 10000;
+
+  const handleSubmit = async () => {
+    if (!profile) return;
+
+    if (!connected || !rawAddress) {
+      haptic('error');
+      play('error');
+      setError(t.connect_ton_wallet);
+      return;
+    }
+    if (!wallet.trim()) {
+      haptic('error');
+      play('error');
+      setError(t.enter_ton_address);
+      return;
+    }
+    if (!isValidTonAddress(wallet.trim())) {
+      haptic('error');
+      play('error');
+      setError(t.invalid_ton_address);
+      return;
+    }
+    const enteredWallet = wallet.trim().toLowerCase();
+    const connectedWalletForms = [
+      rawAddress.toLowerCase(),
+      toUserFriendlyAddress(rawAddress, true).toLowerCase(),
+      toUserFriendlyAddress(rawAddress, false).toLowerCase(),
+    ];
+    if (!connectedWalletForms.includes(enteredWallet)) {
+      haptic('error');
+      play('error');
+      setError(t.wd_err_wallet_mismatch);
+      return;
+    }
+    const minimum = await loadMinimum();
+    if (minimum === null) {
+      haptic('error');
+      play('error');
+      setError(t.min_withdrawal_unavailable);
+      return;
+    }
+    if (amountNum < minimum) {
+      haptic('error');
+      play('error');
+      setError(t.min_withdrawal.replace('{amount}', String(minimum)));
+      return;
+    }
+    if (amountNum > withdrawableLimit) {
+      haptic('error');
+      play('error');
+      setError(t.exceeds_withdrawable);
+      return;
+    }
+
+    setError(null);
+    setConfirming(true);
+  };
+
+  const handleConfirm = async () => {
+    if (!profile || !rawAddress || !wallet.trim()) return;
+
+    setSubmitting(true);
+    setError(null);
+
+    const result = await submitWithdrawal(profile.id, amountNum, rawAddress, profile.tg_id);
+
+    if (result.error) {
+      haptic('error');
+      play('error');
+      if (result.error === 'MINIMUM_WITHDRAWAL' && result.min) {
+        setMinWithdrawal(Number(result.min));
+        setError(t.min_withdrawal.replace('{amount}', String(result.min)));
+      } else {
+        setError(withdrawalErrorText(result.error, t));
+      }
+      setConfirming(false);
+    } else {
+      haptic('success');
+      play('success');
+      setSuccess(true);
+      await refresh();
+      const data = await fetchWithdrawalRequests(profile.id, profile.tg_id);
+      if (data) {
+        setRequests(data);
+        setHistoryError(false);
+      } else {
+        setHistoryError(true);
+      }
+    }
+    setSubmitting(false);
+  };
+
+
+  if (!profile) return null;
+
+  // === Success screens ===
+  if (success) {
+    return (
+      <PageShell centered>
+        <div className="glass-card rounded-3xl p-8 text-center max-w-sm w-full animate-bounce-in">
+          <div className="w-16 h-16 rounded-full bg-neon-cyan/10 flex items-center justify-center mx-auto mb-4">
+            <Check size={32} className="text-neon-cyan" />
+          </div>
+          <h2 className="text-xl font-bold text-white mb-2">{t.withdrawal_requested}</h2>
+          <p className="text-sm text-gray-400 mb-6">
+            {t.withdrawal_requested_desc.replace('{amount}', formatBalance(amountNum))}
+          </p>
+          <button
+            onClick={() => { setSuccess(false); setAmount(''); onBack(); }}
+            className="w-full py-3 rounded-xl bg-gradient-to-r from-neon-cyan to-neon-green text-navy-300 font-bold btn-press"
+          >
+            {t.done}
+          </button>
+        </div>
+      </PageShell>
+    );
+  }
+
+  // === Confirm withdrawal ===
+  if (confirming) {
+    return (
+      <PageShell>
+        <div className="flex items-center gap-3 mb-6">
+          <button onClick={() => setConfirming(false)} className="p-2 rounded-xl glass-card btn-press">
+            <ArrowLeft size={20} className="text-neon-cyan" />
+          </button>
+          <h1 className="text-2xl font-bold gradient-text">{t.confirm_withdrawal}</h1>
+        </div>
+
+        <div className="glass-card rounded-3xl p-5 mb-4 space-y-4">
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-gray-500">{t.amount}</span>
+            <span className="text-base font-bold text-white">{formatBalance(amountNum)} TON</span>
+          </div>
+          <div className="flex items-start justify-between gap-4">
+            <span className="text-sm text-gray-500">{t.address}</span>
+            <span className="max-w-[65%] break-all text-right text-xs font-mono text-white">{toUserFriendlyAddress(wallet.trim(), false)}</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-gray-500">{t.network}</span>
+            <span className="text-base font-semibold text-neon-cyan">TON</span>
+          </div>
+        </div>
+
+        {error && (
+          <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
+            <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
+            <p className="text-sm">{error}</p>
+          </div>
+        )}
+
+        <button
+          onClick={handleConfirm}
+          disabled={submitting}
+          className="w-full py-4 rounded-2xl font-bold text-base btn-press bg-gradient-to-r from-neon-cyan to-neon-green text-navy-300 shadow-neon-cyan-lg disabled:opacity-50"
+        >
+          {submitting ? (
+            <span className="flex items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /> {t.processing_dots}</span>
+          ) : t.confirm_withdrawal}
+        </button>
+      </PageShell>
+    );
+  }
+
+  return (
+    <PageShell>
+      <div className="flex items-center gap-3 mb-6">
+        <button onClick={onBack} className="p-2 rounded-xl glass-card btn-press">
+          <ArrowLeft size={20} className="text-neon-cyan" />
+        </button>
+        <h1 className="text-2xl font-bold gradient-text">{t.withdraw_title}</h1>
+      </div>
+
+      {/* Balance Card */}
+      <div className="glass-card-cyan mb-4 rounded-2xl p-4">
+        <p className="text-[11px] text-gray-500">{t.ton_balance}</p>
+        <p className="numeric-display balance-value text-2xl font-bold text-neon-cyan glow-cyan">{formatBalance(tonBalance)} TON</p>
+        <p className="mt-1 text-[11px] text-gray-500">Only TON can be withdrawn to your connected wallet.</p>
+      </div>
+
+      {/* Wallet connection */}
+      {!connected ? (
+        <button
+          onClick={() => { haptic('medium'); connect(); }}
+          className="w-full py-3 rounded-xl mb-4 bg-neon-cyan/10 border border-neon-cyan/30 text-neon-cyan font-semibold text-sm btn-press flex items-center justify-center gap-2"
+        >
+          <Wallet size={16} /> {t.connect_ton_wallet}
+        </button>
+      ) : (
+        <div className="glass-card rounded-xl p-3 mb-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-2 h-2 rounded-full bg-neon-green animate-pulse" />
+            <p className="text-xs text-gray-300">{t.wallet_connected_label}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleCopyWallet()}
+            className="flex items-center gap-1.5 text-[10px] text-neon-cyan font-mono btn-press"
+            title={walletCopied ? t.copied : t.copy}
+          >
+            <span>{walletAddress?.slice(0, 8)}...{walletAddress?.slice(-6)}</span>
+            {walletCopied ? <Check size={13} /> : <Copy size={13} />}
+          </button>
+        </div>
+      )}
+
+      {walletError && (
+        <div className="flex items-center gap-2 mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
+          <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
+          <p className="text-xs text-red-400">{t.wallet_in_use}</p>
+        </div>
+      )}
+
+      {/* Amount input */}
+      <h2 className="text-sm font-semibold text-gray-300 mb-2">{t.amount}</h2>
+      <div className="glass-card rounded-2xl p-4 mb-2">
+        <div className="flex items-center gap-3">
+          <input
+            type="number"
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder={t.enter_amount}
+            className="min-w-0 flex-1 bg-transparent text-2xl font-bold text-white outline-none placeholder:text-gray-600"
+          />
+          <span className="shrink-0 pl-1 text-sm font-medium text-neon-cyan">TON</span>
+        </div>
+      </div>
+      <div className="flex items-center justify-between mb-4">
+        <span className={`text-[11px] ${minWithdrawal === null ? 'text-red-400' : 'text-gray-600'}`}>
+          {minWithdrawal === undefined
+            ? t.loading_dots
+            : minWithdrawal === null
+              ? t.min_withdrawal_unavailable
+              : t.min_withdrawal.replace('{amount}', String(minWithdrawal))}
+        </span>
+        <button
+          onClick={() => { haptic('light'); setAmount(formatBalance(withdrawableLimit)); }}
+          className="text-xs text-neon-cyan"
+        >
+          {t.withdraw_max.replace('{amount}', formatBalance(withdrawableLimit))}
+        </button>
+      </div>
+
+      {/* Wallet address */}
+      <h2 className="text-sm font-semibold text-gray-300 mb-2">{t.ton_wallet_address}</h2>
+      <div className="glass-card rounded-2xl p-4 mb-4">
+        <input
+          type="text"
+          value={wallet}
+          onChange={(e) => setWallet(e.target.value)}
+          placeholder={t.your_wallet}
+          className="w-full bg-transparent text-sm text-white outline-none placeholder:text-gray-600 font-mono"
+        />
+      </div>
+
+      {/* Summary */}
+      {amountNum > 0 && (
+        <div className="glass-card rounded-xl p-3 mb-4 space-y-1">
+          <div className="flex justify-between text-xs"><span className="text-gray-500">{t.amount}</span><span className="text-white">{formatBalance(amountNum)} TON</span></div>
+          <div className="flex justify-between text-xs"><span className="text-gray-500">{t.processing}</span><span className="text-yellow-400">{t.manual_24h}</span></div>
+          <div className="flex justify-between text-xs"><span className="text-gray-500">{t.network}</span><span className="text-white">TON</span></div>
+        </div>
+      )}
+
+      {error && (
+        <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
+          <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
+          <p className="text-sm">{error}</p>
+        </div>
+      )}
+
+      <button
+        onClick={handleSubmit}
+        disabled={submitting || minWithdrawal === undefined || minWithdrawal === null || !amount || !wallet.trim() || !connected || !rawAddress}
+        className="w-full py-4 rounded-2xl font-bold text-base btn-press bg-gradient-to-r from-neon-cyan to-neon-green text-navy-300 shadow-neon-cyan-lg disabled:opacity-50"
+      >
+        {submitting ? (
+          <span className="flex items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /> {t.processing_dots}</span>
+        ) : t.request_withdrawal}
+      </button>
+
+      <p className="text-[11px] text-gray-600 text-center mt-3">
+        {t.withdrawals_manual_note}
+      </p>
+
+      {/* ===== WITHDRAWAL HISTORY ===== */}
+      <div className="mt-6">
+        <p className="text-sm font-semibold text-gray-300 mb-2">{t.withdrawal_history}</p>
+        {historyError ? (
+          <div className="glass-card rounded-xl p-4 text-center">
+            <p className="text-xs text-red-400">{t.wd_err_history}</p>
+          </div>
+        ) : requests.length === 0 ? (
+          <div className="glass-card rounded-xl p-4 text-center">
+            <p className="text-xs text-gray-500">{t.withdrawal_no_history}</p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {requests.map((req) => (
+              <div key={req.id} id={`withdrawal-${req.id}`} className={`glass-card rounded-xl p-3 transition-all ${focusRequestId === req.id ? 'ring-2 ring-neon-cyan/40 border-neon-cyan/30' : ''}`}>
+                <div className="flex items-center justify-between mb-1">
+                  <p className="numeric-display text-xs font-bold text-white">{formatBalance(req.amount)} TON</p>
+                  {statusBadge(req.status, t)}
+                </div>
+                <div className="flex items-center justify-between">
+                  <p className="text-[10px] text-gray-500 font-mono">{(() => { const a = toUserFriendlyAddress(req.wallet_address, false); return a.slice(0, 10) + '...' + a.slice(-6); })()}</p>
+                  <p className="text-[10px] text-gray-600">{new Date(req.created_at).toLocaleDateString()}</p>
+                </div>
+                {req.admin_note && (
+                  <p className="text-[10px] text-gray-400 mt-1 italic">{req.admin_note}</p>
+                )}
+                <div className="mt-2 space-y-1.5 border-t border-white/5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyHistoryField(`${req.id}-address`, toUserFriendlyAddress(req.wallet_address, false))}
+                    className="flex w-full items-center justify-between gap-2 text-left text-[10px] text-gray-400 font-mono btn-press"
+                    title={t.address}
+                  >
+                    <span className="min-w-0 truncate">{t.address}: {(() => { const a = toUserFriendlyAddress(req.wallet_address, false); return a.slice(0, 10) + '...' + a.slice(-6); })()}</span>
+                    {copiedHistoryField === `${req.id}-address` ? <Check size={13} className="shrink-0 text-neon-green" /> : <Copy size={13} className="shrink-0 text-neon-cyan" />}
+                  </button>
+                  {req.status === 'paid' && req.tx_hash && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyHistoryField(`${req.id}-tx`, req.tx_hash as string)}
+                      className="flex w-full items-center justify-between gap-2 text-left text-[10px] text-neon-cyan font-mono btn-press"
+                      title="TX"
+                    >
+                      <span className="min-w-0 truncate">TX: {req.tx_hash.slice(0, 16)}...{req.tx_hash.slice(-8)}</span>
+                      {copiedHistoryField === `${req.id}-tx` ? <Check size={13} className="shrink-0 text-neon-green" /> : <Copy size={13} className="shrink-0" />}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </PageShell>
+  );
+}

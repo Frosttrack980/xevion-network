@@ -1,0 +1,691 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --navy-bg: #0a0e27;
+  --neon-green: #00ff9d;
+  --neon-cyan: #00e5ff;
+  --logo-bg: #0a0e27;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  overscroll-behavior: none;
+  overflow-x: hidden;
+  background-color: #0a0e27;
+  color: #ffffff;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: 'tnum' 1, 'lnum' 1;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* Keep muted labels readable against the dark navy surface. */
+.text-gray-700 {
+  color: #cbd5e1;
+}
+.text-gray-600 {
+  color: #a8b3c2;
+}
+.text-gray-500 {
+  color: #94a3b8;
+}
+
+:where(button, a, input, textarea, select):focus-visible {
+  outline: 2px solid var(--neon-cyan);
+  outline-offset: 2px;
+}
+
+.page-shell {
+  width: 100%;
+  max-width: 32rem;
+  min-height: 100%;
+  overflow-x: hidden;
+  margin-inline: auto;
+  padding: 1.5rem 1rem calc(1.5rem + env(safe-area-inset-bottom));
+}
+
+.page-shell-centered {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (min-width: 1024px) {
+  .page-shell {
+    max-width: 80rem;
+    padding: 2rem 2.5rem calc(2rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .page-shell {
+    max-width: 44rem;
+  }
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 255, 157, 0.3);
+  border-radius: 4px;
+}
+
+.numeric-display,
+.tabular-nums {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: 'tnum' 1, 'lnum' 1;
+  white-space: nowrap;
+  min-width: max-content;
+}
+
+.balance-value {
+  display: inline-block;
+  min-width: 10ch;
+  text-align: left;
+}
+
+/* Glow text */
+.glow-green {
+  text-shadow: 0 0 10px rgba(0, 255, 157, 0.5);
+}
+.glow-cyan {
+  text-shadow: 0 0 10px rgba(0, 229, 255, 0.5);
+}
+
+/* Gradient text */
+.gradient-text {
+  background: linear-gradient(135deg, #00ff9d, #00e5ff);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Card glass effect */
+.glass-card {
+  background: rgba(20, 25, 51, 0.6);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(0, 255, 157, 0.1);
+}
+
+.glass-card-cyan {
+  background: rgba(20, 25, 51, 0.6);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(0, 229, 255, 0.1);
+}
+
+/* Button press effect */
+.btn-press {
+  transition: transform 0.1s ease, box-shadow 0.2s ease;
+}
+.btn-press:active {
+  transform: scale(0.95);
+}
+
+/* Animated gradient background */
+.bg-gradient-animated {
+  background: linear-gradient(135deg, #0a0e27 0%, #0f1429 50%, #0a0e27 100%);
+  background-size: 200% 200%;
+  animation: gradientShift 8s ease infinite;
+}
+
+@keyframes gradientShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+/* Tap coin animation */
+@keyframes coinFloat {
+  0% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-80px) scale(1.5);
+    opacity: 0;
+  }
+}
+.coin-float {
+  animation: coinFloat 0.8s ease-out forwards;
+}
+
+/* Spin wheel transition */
+.wheel-transition {
+  transition: transform 4s cubic-bezier(0.17, 0.67, 0.12, 0.99);
+}
+
+/* Hide scrollbar but keep scrollable */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Light mode overrides */
+html.light {
+  --navy-bg: #f0f4f8;
+  --logo-bg: #ffffff;
+}
+html.light body {
+  background-color: #f0f4f8;
+  color: #1a1a2e;
+  -webkit-font-smoothing: antialiased;
+}
+html.light input,
+html.light textarea {
+  color: #1a1a2e;
+}
+html.light input::placeholder,
+html.light textarea::placeholder {
+  color: #526174;
+  opacity: 1;
+}
+html.light select {
+  color: #1f2937;
+}
+html.light input,
+html.light textarea,
+html.light select {
+  caret-color: #007a55;
+}
+html.light .glass-card {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(10px);
+  border: 1px solid #b8c7d6;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.07);
+}
+html.light .glass-card-cyan {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(10px);
+  border: 1px solid #9fc8d4;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.07);
+}
+html.light .bg-gradient-animated {
+  background: linear-gradient(135deg, #f0f4f8 0%, #e8eef5 50%, #f0f4f8 100%);
+}
+html.light .gradient-text {
+  background: linear-gradient(135deg, #007a55, #00708a);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+html.light .text-white {
+  color: #1a1a2e !important;
+}
+html.light .text-gray-200 {
+  color: #111827 !important;
+}
+html.light .text-gray-300 {
+  color: #334155 !important;
+}
+html.light .text-gray-400 {
+  color: #374151 !important;
+}
+html.light .text-gray-500 {
+  color: #475569 !important;
+}
+html.light .text-gray-600 {
+  color: #526174 !important;
+}
+html.light .text-gray-700 {
+  color: #334155 !important;
+}
+html.light .text-neon-green {
+  color: #007a55 !important;
+}
+html.light .text-neon-cyan {
+  color: #00708a !important;
+}
+html.light .text-yellow-300 {
+  color: #8a5a00 !important;
+}
+html.light .text-yellow-400 {
+  color: #966600 !important;
+}
+html.light .text-purple-400 {
+  color: #7e22ce !important;
+}
+html.light .text-red-400 {
+  color: #b42318 !important;
+}
+html.light .text-blue-400 {
+  color: #1d4ed8 !important;
+}
+html.light .text-orange-400 {
+  color: #b45309 !important;
+}
+html.light .text-red-300 {
+  color: #b42318 !important;
+}
+html.light .text-orange-300 {
+  color: #b45309 !important;
+}
+html.light .text-slate-300 {
+  color: #475569 !important;
+}
+html.light .text-emerald-400 {
+  color: #047857 !important;
+}
+html.light .text-pink-400 {
+  color: #be185d !important;
+}
+html.light .text-neon-cyan\/70,
+html.light .text-neon-cyan\/80 {
+  color: #00708a !important;
+}
+html.light .text-neon-green\/60,
+html.light .text-neon-green\/70,
+html.light .text-neon-green\/80 {
+  color: #007a55 !important;
+}
+
+/* Light mode: notification cards keep clear hierarchy and contrast */
+html.light .notification-item {
+  color: #1e293b;
+}
+html.light .notification-item-read {
+  background: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  opacity: 1 !important;
+}
+html.light .notification-item-read .notification-icon {
+  background: #e2e8f0 !important;
+}
+html.light .notification-item-read .notification-title {
+  color: #334155 !important;
+}
+html.light .notification-item-read .notification-message {
+  color: #475569 !important;
+}
+html.light .notification-item-read .notification-time {
+  color: #64748b !important;
+}
+html.light .notification-item:not(.notification-item-read) .notification-message {
+  color: #334155 !important;
+}
+
+html.light .border-gray-800 {
+  border-color: rgba(0, 0, 0, 0.1) !important;
+}
+html.light .border-white\/5 {
+  border-color: rgba(0, 0, 0, 0.08) !important;
+}
+html.light .border-white\/10 {
+  border-color: rgba(0, 0, 0, 0.12) !important;
+}
+html.light .border-white\/20 {
+  border-color: rgba(0, 0, 0, 0.14) !important;
+}
+html.light .bg-white\/5 {
+  background-color: rgba(0, 0, 0, 0.04) !important;
+}
+html.light .bg-white\/\[0\.02\] {
+  background-color: rgba(0, 0, 0, 0.025) !important;
+}
+html.light .bg-white\/\[0\.03\] {
+  background-color: rgba(0, 0, 0, 0.035) !important;
+}
+html.light [class~="hover:bg-white/5"]:hover {
+  background-color: rgba(0, 0, 0, 0.06) !important;
+}
+html.light .bg-navy-50 {
+  background-color: rgba(0, 0, 0, 0.05) !important;
+}
+html.light .bg-navy-50\/30 {
+  background-color: rgba(0, 0, 0, 0.025) !important;
+}
+html.light .bg-navy-50\/45 {
+  background-color: rgba(0, 0, 0, 0.035) !important;
+}
+html.light .bg-navy-100 {
+  background-color: #e8eef5 !important;
+}
+html.light .bg-navy-100\/40 {
+  background-color: rgba(232, 238, 245, 0.6) !important;
+}
+html.light .bg-navy-100\/60 {
+  background-color: rgba(232, 238, 245, 0.8) !important;
+}
+html.light .bg-navy-100\/50,
+html.light .bg-navy-100\/55 {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+}
+html.light .bg-navy-100\/70,
+html.light .bg-navy-100\/80 {
+  background-color: #ffffff !important;
+}
+html.light .bg-navy-200\/95 {
+  background-color: rgba(255, 255, 255, 0.98) !important;
+}
+html.light .bg-navy-200 {
+  background-color: #ffffff !important;
+}
+html.light .bg-navy-300 {
+  background-color: #e8eef5 !important;
+}
+html.light .bg-navy-300\/95 {
+  background-color: rgba(232, 238, 245, 0.95) !important;
+}
+html.light .bg-navy-300\/70 {
+  background-color: rgba(232, 238, 245, 0.9) !important;
+}
+html.light .border-gray-700\/30 {
+  border-color: rgba(0, 0, 0, 0.12) !important;
+}
+html.light .border-gray-700\/50 {
+  border-color: rgba(0, 0, 0, 0.15) !important;
+}
+html.light .border-gray-600\/50 {
+  border-color: rgba(0, 0, 0, 0.18) !important;
+}
+
+/* Light mode: make locked/dimmed cards readable instead of washed out */
+html.light .opacity-50 {
+  opacity: 0.9 !important;
+}
+html.light .opacity-40 {
+  opacity: 0.78 !important;
+}
+html.light .opacity-30 {
+  opacity: 0.7 !important;
+}
+html.light .bg-gray-700 {
+  background-color: #c5cdd8 !important;
+}
+html.light .bg-gray-800 {
+  background-color: #e2e8f0 !important;
+}
+html.light .bg-gray-900 {
+  background-color: #f1f5f9 !important;
+}
+html.light .border-gray-600 {
+  border-color: #b0b8c5 !important;
+}
+html.light .text-gray-600 {
+  color: #667384 !important;
+}
+
+/* Light mode: toggle OFF state — visible gray track */
+html.light .bg-gray-400 {
+  background-color: #b0b8c5 !important;
+}
+html.light .bg-red-400 {
+  background-color: #dc2626 !important;
+}
+
+/* Light mode: scrollbar */
+html.light ::-webkit-scrollbar-thumb {
+  background: rgba(0, 120, 85, 0.3);
+}
+
+/* Light mode: neon-green/cyan text legibility on tinted backgrounds */
+html.light .text-neon-green\/60 {
+  color: rgba(0, 122, 85, 0.92) !important;
+}
+html.light .text-neon-green\/70 {
+  color: rgba(0, 122, 85, 0.95) !important;
+}
+html.light .text-neon-green\/80 {
+  color: rgba(0, 122, 85, 0.98) !important;
+}
+html.light .text-neon-cyan\/60 {
+  color: rgba(0, 112, 138, 0.92) !important;
+}
+html.light .text-neon-cyan\/70 {
+  color: rgba(0, 112, 138, 0.95) !important;
+}
+html.light .text-neon-cyan\/80 {
+  color: rgba(0, 112, 138, 0.98) !important;
+}
+html.light .text-yellow-400\/80 {
+  color: rgba(150, 102, 0, 0.95) !important;
+}
+
+/* Light mode: strengthen faint neon tinted backgrounds/borders for visibility */
+html.light .bg-neon-green\/5 {
+  background-color: rgba(0, 122, 85, 0.06) !important;
+}
+html.light .bg-neon-green\/10 {
+  background-color: rgba(0, 122, 85, 0.10) !important;
+}
+html.light .bg-neon-green\/20 {
+  background-color: rgba(0, 122, 85, 0.16) !important;
+}
+html.light .bg-neon-cyan\/5 {
+  background-color: rgba(0, 112, 138, 0.06) !important;
+}
+html.light .bg-neon-cyan\/10 {
+  background-color: rgba(0, 112, 138, 0.10) !important;
+}
+html.light .bg-neon-cyan\/20 {
+  background-color: rgba(0, 112, 138, 0.16) !important;
+}
+html.light .border-neon-green\/20 {
+  border-color: rgba(0, 122, 85, 0.25) !important;
+}
+html.light .border-neon-green\/30 {
+  border-color: rgba(0, 122, 85, 0.35) !important;
+}
+html.light .border-neon-green\/50 {
+  border-color: rgba(0, 122, 85, 0.45) !important;
+}
+html.light .border-neon-cyan\/20 {
+  border-color: rgba(0, 112, 138, 0.25) !important;
+}
+html.light .border-neon-cyan\/30 {
+  border-color: rgba(0, 112, 138, 0.35) !important;
+}
+html.light .border-neon-cyan\/50 {
+  border-color: rgba(0, 112, 138, 0.45) !important;
+}
+
+/* Light mode: from-neon-green/10 type gradient stops */
+html.light .from-neon-green\/10 {
+  --tw-gradient-from: rgba(0, 122, 85, 0.12) !important;
+}
+html.light .to-neon-cyan\/20 {
+  --tw-gradient-to: rgba(0, 112, 138, 0.20) !important;
+}
+
+/* Light mode: hover states on neon tints */
+html.light [class*="hover:bg-neon-green"]:hover {
+  background-color: rgba(0, 122, 85, 0.12) !important;
+}
+html.light [class*="hover:bg-neon-cyan"]:hover {
+  background-color: rgba(0, 112, 138, 0.12) !important;
+}
+
+/* Light mode: divide borders that inherit neon/white opacity */
+html.light .divide-white\/5 > * + * {
+  border-color: rgba(0, 0, 0, 0.08) !important;
+}
+html.light .divide-white\/10 > * + * {
+  border-color: rgba(0, 0, 0, 0.12) !important;
+}
+
+/* Light mode: possible prize cards need consistent separation and readable labels */
+html.light .possible-prizes-section {
+  background-color: #ffffff !important;
+  border-color: #67d9e8 !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+}
+html.light .possible-prizes-section h2 {
+  color: #111827 !important;
+}
+html.light .possible-prize-card {
+  border-color: rgba(7, 20, 47, 0.28) !important;
+  box-shadow: 0 3px 7px rgba(15, 23, 42, 0.2) !important;
+}
+
+/* Light mode: red/emerald/pink tinted backgrounds for status badges */
+html.light .bg-red-500\/10 {
+  background-color: rgba(180, 35, 24, 0.10) !important;
+}
+html.light .border-red-500\/20 {
+  border-color: rgba(180, 35, 24, 0.25) !important;
+}
+html.light .bg-emerald-500\/10 {
+  background-color: rgba(4, 120, 87, 0.10) !important;
+}
+html.light .border-emerald-500\/20 {
+  border-color: rgba(4, 120, 87, 0.25) !important;
+}
+html.light .bg-yellow-500\/10 {
+  background-color: rgba(150, 102, 0, 0.10) !important;
+}
+html.light .border-yellow-500\/20 {
+  border-color: rgba(150, 102, 0, 0.25) !important;
+}
+html.light .bg-red-400\/10 {
+  background-color: rgba(180, 35, 24, 0.10) !important;
+}
+html.light .border-red-400\/20,
+html.light .border-red-400\/30 {
+  border-color: rgba(180, 35, 24, 0.25) !important;
+}
+html.light .bg-orange-400\/10 {
+  background-color: rgba(180, 83, 9, 0.10) !important;
+}
+html.light .border-orange-400\/20 {
+  border-color: rgba(180, 83, 9, 0.25) !important;
+}
+html.light .bg-yellow-500\/20 {
+  background-color: rgba(150, 102, 0, 0.14) !important;
+}
+html.light .bg-blue-500\/20 {
+  background-color: rgba(29, 78, 216, 0.12) !important;
+}
+html.light .bg-gray-500\/10,
+html.light .bg-gray-500\/20 {
+  background-color: rgba(71, 85, 105, 0.10) !important;
+}
+
+/* Light mode: ring focus colors */
+html.light .ring-neon-green\/30 {
+  --tw-ring-color: rgba(0, 122, 85, 0.4) !important;
+}
+html.light .ring-neon-cyan\/30 {
+  --tw-ring-color: rgba(0, 112, 138, 0.4) !important;
+}
+
+/* Light mode: input backgrounds that use navy/white opacity */
+html.light .bg-white\/\[0\.04\] {
+  background-color: rgba(0, 0, 0, 0.03) !important;
+}
+html.light .bg-black\/20 {
+  background-color: rgba(0, 0, 0, 0.06) !important;
+}
+html.light .bg-black\/30 {
+  background-color: rgba(0, 0, 0, 0.08) !important;
+}
+html.light .bg-black\/40 {
+  background-color: rgba(0, 0, 0, 0.10) !important;
+}
+html.light .bg-black\/50 {
+  background-color: rgba(0, 0, 0, 0.12) !important;
+}
+
+/* Light mode: ensure disabled text remains readable */
+html.light .disabled\:opacity-50:disabled {
+  opacity: 0.6 !important;
+}
+
+/* Light mode: amber/orange tinted backgrounds */
+html.light .bg-amber-500\/10 {
+  background-color: rgba(180, 83, 9, 0.10) !important;
+}
+html.light .border-amber-500\/20 {
+  border-color: rgba(180, 83, 9, 0.25) !important;
+}
+html.light .text-amber-400 {
+  color: #b45309 !important;
+}
+html.light .text-amber-300 {
+  color: #a14b08 !important;
+}
+
+/* Light mode: dark text on neon gradient buttons */
+html.light .from-neon-green {
+  --tw-gradient-from: #00c878 !important;
+}
+html.light .to-neon-cyan {
+  --tw-gradient-to: #0099b8 !important;
+}
+
+/* ── Light mode: soften shadows and glowing effects ── */
+
+/* Remove neon text glows — they are harsh on light backgrounds */
+html.light .glow-green {
+  text-shadow: none !important;
+}
+html.light .glow-cyan {
+  text-shadow: none !important;
+}
+
+/* Soften neon box-shadows to subtle tinted shadows */
+html.light .shadow-neon-green {
+  box-shadow: 0 2px 8px rgba(0, 122, 85, 0.15) !important;
+}
+html.light .shadow-neon-cyan {
+  box-shadow: 0 2px 8px rgba(0, 112, 138, 0.15) !important;
+}
+html.light .shadow-neon-green-lg {
+  box-shadow: 0 2px 12px rgba(0, 122, 85, 0.2) !important;
+}
+html.light .shadow-neon-cyan-lg {
+  box-shadow: 0 2px 12px rgba(0, 112, 138, 0.2) !important;
+}
+
+/* Soften inline drop-shadow utilities used on icons and SVGs */
+html.light .drop-shadow-\[0_0_8px_rgba\(0\,255\,157\,0\.6\)\] {
+  filter: drop-shadow(0 1px 3px rgba(0, 122, 85, 0.2)) !important;
+}
+html.light .drop-shadow-\[0_0_15px_rgba\(0\,255\,157\,0\.8\)\] {
+  filter: drop-shadow(0 1px 4px rgba(0, 122, 85, 0.25)) !important;
+}
+html.light .drop-shadow-\[0_0_12px_rgba\(0\,255\,157\,0\.55\)\] {
+  filter: drop-shadow(0 1px 3px rgba(0, 122, 85, 0.15)) !important;
+}
+html.light .drop-shadow-\[0_0_10px_rgba\(0\,255\,157\,0\.9\)\] {
+  filter: drop-shadow(0 1px 3px rgba(0, 122, 85, 0.2)) !important;
+}
+
+/* Soften inline box-shadow utilities on spin wheel */
+html.light .shadow-\[0_0_18px_rgba\(0\,255\,157\,0\.5\)\] {
+  box-shadow: 0 2px 10px rgba(0, 122, 85, 0.15) !important;
+}
+html.light .shadow-\[0_0_24px_rgba\(0\,229\,255\,0\.2\)\] {
+  box-shadow: 0 2px 10px rgba(0, 112, 138, 0.12) !important;
+}
+
+/* Soften generic shadow-lg on prize cards */
+html.light .shadow-lg {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08) !important;
+}
+
+/* Soften shadow-md on settings toggle */
+html.light .shadow-md {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1) !important;
+}

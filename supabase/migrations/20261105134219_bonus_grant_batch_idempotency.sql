@@ -1,0 +1,132 @@
+ALTER TABLE public.bonus_spin_grants ADD COLUMN IF NOT EXISTS batch_key text;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bonus_spin_grants_batch_profile
+  ON public.bonus_spin_grants (batch_key, profile_id)
+  WHERE batch_key IS NOT NULL;
+
+DROP FUNCTION IF EXISTS public.admin_grant_bonus_spins(uuid[], int, int, int, text, text);
+
+CREATE OR REPLACE FUNCTION public.admin_grant_bonus_spins(
+  p_profile_ids uuid[],
+  p_amount int,
+  p_claim_deadline_seconds int,
+  p_usage_expiry_seconds int,
+  p_reason text,
+  p_actor text,
+  p_batch_key text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_id uuid;
+  v_count int := 0;
+  v_skipped int := 0;
+  v_duplicate int := 0;
+  v_grant_id uuid;
+  v_is_bulk boolean;
+  v_claim_deadline timestamptz;
+  v_expires_at timestamptz;
+  v_grants jsonb := '[]'::jsonb;
+  v_notification_message text;
+BEGIN
+  IF p_profile_ids IS NULL OR array_length(p_profile_ids, 1) IS NULL THEN
+    RETURN jsonb_build_object('error', 'No profiles selected');
+  END IF;
+  IF p_amount IS NULL OR p_amount <= 0 THEN
+    RETURN jsonb_build_object('error', 'Amount must be a positive number');
+  END IF;
+  IF p_amount > 1000 THEN
+    RETURN jsonb_build_object('error', 'Cannot grant more than 1000 spins per user per call');
+  END IF;
+  IF p_claim_deadline_seconds IS NOT NULL AND p_claim_deadline_seconds <= 0 THEN
+    RETURN jsonb_build_object('error', 'Claim deadline must be positive or null');
+  END IF;
+  IF p_usage_expiry_seconds IS NOT NULL AND p_usage_expiry_seconds <= 0 THEN
+    RETURN jsonb_build_object('error', 'Usage expiry must be positive or null');
+  END IF;
+
+  v_is_bulk := array_length(p_profile_ids, 1) > 1;
+  v_claim_deadline := CASE
+    WHEN p_claim_deadline_seconds IS NOT NULL THEN now() + (p_claim_deadline_seconds || ' seconds')::interval
+    ELSE NULL
+  END;
+  v_expires_at := v_claim_deadline;
+
+  FOREACH v_id IN ARRAY p_profile_ids LOOP
+    PERFORM 1 FROM public.profiles WHERE id = v_id;
+    IF NOT FOUND THEN
+      v_skipped := v_skipped + 1;
+      CONTINUE;
+    END IF;
+
+    INSERT INTO public.bonus_spin_grants (
+      profile_id, amount, remaining, reason, granted_by, claim_deadline,
+      usage_expiry_seconds, status, expires_at, batch_key
+    )
+    VALUES (
+      v_id, p_amount, p_amount, p_reason, p_actor, v_claim_deadline,
+      p_usage_expiry_seconds, 'granted', v_expires_at, p_batch_key
+    )
+    ON CONFLICT (batch_key, profile_id) WHERE batch_key IS NOT NULL DO NOTHING
+    RETURNING id INTO v_grant_id;
+
+    IF v_grant_id IS NULL THEN
+      v_duplicate := v_duplicate + 1;
+      CONTINUE;
+    END IF;
+
+    INSERT INTO public.bonus_spin_grant_audit (
+      grant_id, profile_id, action, amount, remaining_after, reason, actor, expires_at_after
+    )
+    VALUES (
+      v_grant_id, v_id, CASE WHEN v_is_bulk THEN 'bulk_grant' ELSE 'grant' END,
+      p_amount, p_amount, p_reason, p_actor, v_expires_at
+    );
+
+    v_notification_message := format(
+      'You received %s bonus spin%s. %s',
+      p_amount,
+      CASE WHEN p_amount = 1 THEN '' ELSE 's' END,
+      CASE
+        WHEN v_claim_deadline IS NULL THEN 'Claim them anytime from Spin & Win.'
+        ELSE 'Claim them before ' || to_char(v_claim_deadline AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC.'
+      END
+    );
+
+    INSERT INTO public.notifications (
+      profile_id, title, message, type, delivery_channel, event_key
+    )
+    VALUES (
+      v_id,
+      'Bonus Spins Available',
+      v_notification_message,
+      'reward',
+      'both',
+      'bonus_grant:' || v_grant_id::text
+    )
+    ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
+
+    v_grants := v_grants || jsonb_build_array(jsonb_build_object(
+      'id', v_grant_id,
+      'profile_id', v_id,
+      'amount', p_amount,
+      'claim_deadline', v_claim_deadline
+    ));
+    v_count := v_count + 1;
+  END LOOP;
+
+  RETURN jsonb_build_object(
+    'success', true,
+    'granted_count', v_count,
+    'skipped_count', v_skipped,
+    'duplicate_count', v_duplicate,
+    'grants', v_grants
+  );
+END;
+$function$;
+
+REVOKE EXECUTE ON FUNCTION public.admin_grant_bonus_spins(uuid[], int, int, int, text, text, text) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.admin_grant_bonus_spins(uuid[], int, int, int, text, text, text) FROM anon, authenticated;

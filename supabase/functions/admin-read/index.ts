@@ -1,0 +1,414 @@
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey, X-Admin-Secret',
+};
+const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
+
+const USER_SORTS = ['newest', 'referrals', 'mnx', 'ton'];
+
+type PlanRow = { id: string; name: string };
+type SpecialAccessProfile = { id: string; username: string | null; first_name: string | null; tg_id: number; balance: number; total_deposited: number; created_at: string; plan_id: string | null };
+type SpecialAccessRow = { profile_id: string; enabled: boolean; eligible_5: boolean; eligible_10: boolean; eligible_25: boolean; eligible_50: boolean; granted_at: string | null; updated_at: string | null; granted_by: string | null; profile: SpecialAccessProfile | null };
+type BonusGrantProfile = { id: string; username: string | null; first_name: string | null; tg_id: number; bonus_spins: number; plan_id: string | null };
+type BonusGrantRow = { profile: BonusGrantProfile | null; plan_id?: string | null; [key: string]: unknown };
+type BonusSpinSummary = { id: string; username: string | null; first_name: string | null; tg_id: number; bonus_spins: number; plan_name: string | null };
+
+function response(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
+}
+
+function isAdmin(req: Request) {
+  const expected = Deno.env.get('ADMIN_SECRET');
+  return Boolean(expected && req.headers.get('x-admin-secret') === expected);
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 200, headers: corsHeaders });
+  if (req.method !== 'GET') return response({ error: 'Method not allowed' }, 405);
+  if (!isAdmin(req)) return response({ error: 'Unauthorized' }, 401);
+
+  try {
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (!supabaseUrl || !serviceKey) return response({ error: 'Server misconfiguration' }, 500);
+    const supabase = createClient(supabaseUrl, serviceKey);
+    const url = new URL(req.url);
+    const resource = url.searchParams.get('resource') ?? 'verify';
+    const status = url.searchParams.get('status');
+
+    if (resource === 'verify') return response({ valid: true });
+
+    if (resource === 'retry-pending-deposits') {
+      const { data: pendingRows, error: pendingError } = await supabase
+        .from('deposit_verifications')
+        .select('id, profile_id, tx_hash, token, amount, receiving_address, sender_address, plan_id, profile:profiles!profile_id(tg_id, wallet_address)')
+        .eq('status', 'pending')
+        .order('created_at', { ascending: true })
+        .limit(50);
+      if (pendingError) return response({ error: 'Could not load pending deposits' }, 500);
+
+      const results = await Promise.all((pendingRows ?? []).map(async (deposit) => {
+        const profile = Array.isArray(deposit.profile) ? deposit.profile[0] : deposit.profile;
+        const retryResponse = await fetch(`${supabaseUrl}/functions/v1/verify-deposit`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${serviceKey}`,
+            Apikey: serviceKey,
+            'x-admin-secret': Deno.env.get('ADMIN_SECRET') ?? '',
+          },
+          body: JSON.stringify({
+            profileId: deposit.profile_id,
+            txHash: deposit.tx_hash,
+            token: deposit.token,
+            amount: Number(deposit.amount),
+            receivingAddress: deposit.receiving_address,
+            senderAddress: deposit.sender_address ?? profile?.wallet_address ?? null,
+            planId: deposit.plan_id,
+          }),
+        });
+        const result = await retryResponse.json().catch(() => ({ status: 'failed' }));
+        return { id: deposit.id, status: result.status ?? 'failed' };
+      }));
+      return response({ results });
+    }
+
+    if (resource === 'stats') {
+      const [profiles, deposits, withdrawals, plans, referrals] = await Promise.all([
+        supabase.from('profiles').select('total_deposited, total_mined'),
+        supabase.from('deposit_verifications').select('amount, status'),
+        supabase.from('withdrawal_requests').select('amount, status'),
+        supabase.from('user_plans').select('id').eq('is_active', true),
+        supabase.from('referrals').select('id'),
+      ]);
+      if (profiles.error || deposits.error || withdrawals.error || plans.error || referrals.error) {
+        return response({ error: 'Could not load admin statistics' }, 500);
+      }
+      return response({
+        stats: {
+          totalUsers: profiles.data.length,
+          totalDeposited: profiles.data.reduce((sum, row) => sum + Number(row.total_deposited || 0), 0),
+          totalWithdrawn: withdrawals.data.filter((row) => row.status === 'paid').reduce((sum, row) => sum + Number(row.amount || 0), 0),
+          pendingDeposits: deposits.data.filter((row) => row.status === 'pending').length,
+          pendingWithdrawals: withdrawals.data.filter((row) => row.status === 'pending').length,
+          totalMined: profiles.data.reduce((sum, row) => sum + Number(row.total_mined || 0), 0),
+          activePlans: plans.data.length,
+          totalReferrals: referrals.data.length,
+        },
+      });
+    }
+
+    if (resource === 'users') {
+      const search = url.searchParams.get('search')?.trim() || null;
+      const sort = url.searchParams.get('sort') ?? 'newest';
+      const direction = url.searchParams.get('direction') ?? 'desc';
+      const limit = Number.parseInt(url.searchParams.get('limit') ?? '200', 10);
+      const offset = Number.parseInt(url.searchParams.get('offset') ?? '0', 10);
+      if (!USER_SORTS.includes(sort) || !['asc', 'desc'].includes(direction)) return response({ error: 'Invalid sort' }, 400);
+      if (!Number.isFinite(limit) || !Number.isFinite(offset)) return response({ error: 'Invalid paging' }, 400);
+      const { data, error } = await supabase.rpc('admin_list_users', {
+        p_search: search,
+        p_sort: sort,
+        p_direction: direction,
+        p_limit: limit,
+        p_offset: offset,
+      });
+      if (error || !data) return response({ error: 'Could not load users' }, 500);
+      return response({ users: data.users ?? [], total: data.total ?? 0 });
+    }
+
+    if (resource === 'banned-users') {
+      const { data: users, error } = await supabase.from('profiles').select('id, username, first_name, tg_id, balance, total_deposited, created_at, is_banned').eq('is_banned', true).order('created_at', { ascending: false }).limit(200);
+      if (error) return response({ error: 'Could not load banned users' }, 500);
+      return response({ users: users ?? [] });
+    }
+
+    if (resource === 'special-spin-access-users') {
+      const { data: rows, error } = await supabase
+        .from('special_spin_access')
+        .select('profile_id, enabled, eligible_5, eligible_10, eligible_25, eligible_50, granted_at, updated_at, granted_by, profile:profiles!profile_id(id, username, first_name, tg_id, balance, total_deposited, created_at, plan_id)')
+        .order('updated_at', { ascending: false })
+        .limit(200);
+      if (error) return response({ error: 'Could not load special spin access users' }, 500);
+      const planIds = [...new Set((rows ?? []).map((row: SpecialAccessRow) => row.profile?.plan_id).filter(Boolean))] as string[];
+      const { data: plans } = planIds.length
+        ? await supabase.from('investment_plans').select('id, name').in('id', planIds)
+        : { data: [] };
+      const planMap = Object.fromEntries((plans ?? []).map((plan: PlanRow) => [plan.id, plan.name]));
+      return response({
+        users: (rows ?? []).map((row: SpecialAccessRow) => ({
+          id: row.profile_id,
+          enabled: row.enabled,
+          eligible_5: row.eligible_5,
+          eligible_10: row.eligible_10,
+          eligible_25: row.eligible_25,
+          eligible_50: row.eligible_50,
+          granted_at: row.granted_at,
+          updated_at: row.updated_at,
+          granted_by: row.granted_by,
+          profile: row.profile
+            ? {
+                ...row.profile,
+                plan_name: row.profile.plan_id ? planMap[row.profile.plan_id] ?? null : null,
+              }
+            : null,
+        })),
+      });
+    }
+
+    if (resource === 'bonus-spin-grants') {
+      const [{ data: grants, error }, { data: allGrantAmounts, error: totalsError }] = await Promise.all([
+        supabase
+          .from('bonus_spin_grants')
+          .select('id, profile_id, amount, remaining, reason, granted_by, granted_at, is_active, status, claim_deadline, usage_expiry_seconds, claimed_at, expires_at, used_count, profile:profiles!profile_id(id, username, first_name, tg_id, bonus_spins, plan_id)')
+          .order('granted_at', { ascending: false })
+          .limit(200),
+        supabase.from('bonus_spin_grants').select('amount').limit(100000),
+      ]);
+      if (error || totalsError) return response({ error: 'Could not load bonus spin grants' }, 500);
+      const planIds = [...new Set((grants ?? []).map((row: BonusGrantRow) => row.profile?.plan_id).filter(Boolean))] as string[];
+      const { data: plans } = planIds.length
+        ? await supabase.from('investment_plans').select('id, name').in('id', planIds)
+        : { data: [] };
+      const planMap = Object.fromEntries((plans ?? []).map((plan: PlanRow) => [plan.id, plan.name]));
+      return response({
+        grants: (grants ?? []).map((row: BonusGrantRow) => ({
+          ...row,
+          profile: row.profile
+            ? { ...row.profile, plan_name: row.profile.plan_id ? planMap[row.profile.plan_id] ?? null : null }
+            : null,
+        })),
+        totalGrantedAllTime: (allGrantAmounts ?? []).reduce((sum, row) => sum + Number(row.amount ?? 0), 0),
+      });
+    }
+
+    if (resource === 'bonus-spin-grants-summary') {
+      const { data: grants, error } = await supabase
+        .from('bonus_spin_grants')
+        .select('profile_id, remaining, status, is_active, expires_at, profile:profiles!profile_id(id, username, first_name, tg_id, plan_id)')
+        .gt('remaining', 0)
+        .eq('is_active', true)
+        .limit(1000);
+      if (error) return response({ error: 'Could not load bonus spin balances' }, 500);
+
+      const now = Date.now();
+      const activeGrants = (grants ?? []).filter((grant: BonusGrantRow) =>
+        grant.status !== 'revoked' && grant.status !== 'expired' &&
+        (!grant.expires_at || new Date(grant.expires_at as string).getTime() > now),
+      );
+      const usersById = new Map<string, BonusSpinSummary>();
+      for (const grant of activeGrants) {
+        if (!grant.profile) continue;
+        const existing = usersById.get(grant.profile.id);
+        const remaining = Number(grant.remaining ?? 0);
+        if (existing) {
+          existing.bonus_spins += remaining;
+        } else {
+          usersById.set(grant.profile.id, {
+            id: grant.profile.id,
+            username: grant.profile.username,
+            first_name: grant.profile.first_name,
+            tg_id: grant.profile.tg_id,
+            bonus_spins: remaining,
+            plan_name: null,
+          });
+        }
+      }
+
+      const users = [...usersById.values()].sort((left, right) => right.bonus_spins - left.bonus_spins).slice(0, 200);
+      const planIds = [...new Set(users.map((user) => activeGrants.find((grant) => grant.profile?.id === user.id)?.profile?.plan_id).filter(Boolean))] as string[];
+      const { data: plans } = planIds.length
+        ? await supabase.from('investment_plans').select('id, name').in('id', planIds)
+        : { data: [] };
+      const planMap = Object.fromEntries((plans ?? []).map((plan: PlanRow) => [plan.id, plan.name]));
+      return response({
+        users: users.map((user) => ({
+          ...user,
+          plan_name: planMap[activeGrants.find((grant) => grant.profile?.id === user.id)?.profile?.plan_id ?? ''] ?? null,
+        })),
+      });
+    }
+
+    if (resource === 'user-detail') {
+      const profileId = url.searchParams.get('profileId');
+      if (!profileId) return response({ error: 'Profile ID required' }, 400);
+      const [profileResult, withdrawalsResult, depositsResult, transactionsResult, plansResult, referralsResult, spinsResult, swapsResult] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', profileId).maybeSingle(),
+        supabase.from('withdrawal_requests').select('*').eq('profile_id', profileId).order('created_at', { ascending: false }).limit(100),
+        supabase.from('deposit_verifications').select('*').eq('profile_id', profileId).order('created_at', { ascending: false }).limit(100),
+        supabase.from('transactions').select('*').eq('profile_id', profileId).order('created_at', { ascending: false }).limit(100),
+        supabase.from('user_plans').select('*, plan:investment_plans!plan_id(name)').eq('profile_id', profileId).order('created_at', { ascending: false }).limit(50),
+        supabase.from('referrals').select('*, referrer:profiles!referrer_id(username, first_name, tg_id), referred:profiles!referred_id(username, first_name, tg_id)').or(`referrer_id.eq.${profileId},referred_id.eq.${profileId}`).order('created_at', { ascending: false }).limit(100),
+        supabase.from('spin_history').select('*').eq('profile_id', profileId).order('spun_at', { ascending: false }).limit(100),
+        supabase.from('swap_transactions').select('*').eq('profile_id', profileId).order('created_at', { ascending: false }).limit(100),
+      ]);
+      if (profileResult.error || withdrawalsResult.error || depositsResult.error || transactionsResult.error || plansResult.error || referralsResult.error || spinsResult.error || swapsResult.error || !profileResult.data) {
+        return response({ error: 'Could not load user details' }, 500);
+      }
+      const referrerId = profileResult.data.referred_by;
+      const referrerResult = referrerId ? await supabase.from('profiles').select('id, username, first_name, tg_id').eq('id', referrerId).maybeSingle() : { data: null, error: null };
+      const currentPlanName = (plansResult.data ?? []).find((plan) => plan.is_active && plan.plan_id === profileResult.data.plan_id)?.plan?.name ?? null;
+      const { data: specialAccess, error: specialAccessError } = await supabase
+        .rpc('admin_get_special_spin_access', { p_profile_id: profileId });
+      if (specialAccessError) {
+        return response({ error: 'Could not load user details' }, 500);
+      }
+      const { data: bonusGrants } = await supabase.rpc('admin_list_bonus_spin_grants', { p_profile_id: profileId });
+      return response({
+        user: { ...profileResult.data, plan_name: currentPlanName, referrer: referrerResult.data },
+        withdrawals: withdrawalsResult.data ?? [],
+        deposits: depositsResult.data ?? [],
+        transactions: transactionsResult.data ?? [],
+        plans: plansResult.data ?? [],
+        referrals: referralsResult.data ?? [],
+        spins: spinsResult.data ?? [],
+        swaps: swapsResult.data ?? [],
+        specialSpinAccess: specialAccess ?? { enabled: false, eligible_25: false, eligible_50: false, exists: false },
+        bonusSpinGrants: bonusGrants ?? { balance: 0, grants: [] },
+      });
+    }
+
+    if (resource === 'user-referrals') {
+      const profileId = url.searchParams.get('profileId');
+      if (!profileId) return response({ error: 'Profile ID required' }, 400);
+      const { data: rows, error: rowsError } = await supabase
+        .from('referrals')
+        .select('id, referred_id, created_at, referred:profiles!referred_id(username, first_name, tg_id, wallet_address)')
+        .eq('referrer_id', profileId)
+        .order('created_at', { ascending: false })
+        .limit(5000);
+      if (rowsError) return response({ error: 'Could not load referral history' }, 500);
+
+      const referredIds = (rows ?? []).map((row) => row.referred_id as string);
+      const depositorIds = new Set<string>();
+      for (let index = 0; index < referredIds.length; index += 200) {
+        const batch = referredIds.slice(index, index + 200);
+        const { data: deposits, error: depositsError } = await supabase
+          .from('deposit_verifications')
+          .select('profile_id')
+          .in('profile_id', batch)
+          .eq('status', 'confirmed')
+          .eq('credited', true)
+          .gt('amount', 0);
+        if (depositsError) return response({ error: 'Could not load referral deposits' }, 500);
+        (deposits ?? []).forEach((deposit) => depositorIds.add(deposit.profile_id as string));
+      }
+
+      const referralRows = (rows ?? []).map((row) => {
+        const referred = row.referred as { username: string | null; first_name: string | null; tg_id: number | null; wallet_address: string | null } | null;
+        const walletConnected = Boolean(referred?.wallet_address?.trim());
+        const hasConfirmedDeposit = depositorIds.has(row.referred_id as string);
+        return {
+          id: row.id as string,
+          referred_id: row.referred_id as string,
+          username: referred?.username ?? null,
+          first_name: referred?.first_name ?? null,
+          tg_id: referred?.tg_id ?? null,
+          wallet_connected: walletConnected,
+          has_confirmed_deposit: hasConfirmedDeposit,
+          active: walletConnected && hasConfirmedDeposit,
+          joined_at: row.created_at as string,
+        };
+      });
+      const activeCount = referralRows.filter((referral) => referral.active).length;
+      return response({
+        summary: {
+          total: referralRows.length,
+          active: activeCount,
+          inactive: referralRows.length - activeCount,
+        },
+        referrals: referralRows,
+      });
+    }
+
+    const queries: Record<string, PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>> = {
+      deposits: supabase.from('deposit_verifications').select('*, profile:profiles!profile_id(id, username, first_name, tg_id)').order('created_at', { ascending: false }).limit(100),
+      withdrawals: supabase.from('withdrawal_requests').select('*, profile:profiles!profile_id(id, username, first_name, tg_id, wallet_address)').order('created_at', { ascending: false }).limit(100),
+      transactions: supabase.from('transactions').select('*, profile:profiles!profile_id(id, username, first_name, tg_id)').order('created_at', { ascending: false }).limit(100),
+      referrals: supabase.from('referrals').select('*, referrer:profiles!referrer_id(id, username, first_name, tg_id), referred:profiles!referred_id(id, username, first_name, tg_id)').order('created_at', { ascending: false }).limit(200),
+      plans: supabase.from('investment_plans').select('*').order('sort_order', { ascending: true }),
+      'user-plans': supabase.from('user_plans').select('*, profile:profiles!profile_id(id, username, first_name, tg_id), plan:investment_plans!plan_id(name)').order('created_at', { ascending: false }).limit(100),
+      spins: supabase.from('spin_history').select('*, profile:profiles!profile_id(id, username, first_name, tg_id)').order('spun_at', { ascending: false }).limit(100),
+    };
+
+    if (resource === 'tasks') {
+      const { data: tasks, error } = await supabase.from('tasks').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: true });
+      if (error) return response({ error: 'Could not load tasks' }, 500);
+      const taskIds = (tasks ?? []).map((task) => task.id);
+      const { data: completions, error: completionError } = taskIds.length ? await supabase.from('task_completions').select('task_id').in('task_id', taskIds) : { data: [], error: null };
+      if (completionError) return response({ error: 'Could not load task activity' }, 500);
+      const counts: Record<string, number> = {};
+      (completions ?? []).forEach((completion) => { counts[completion.task_id] = (counts[completion.task_id] ?? 0) + 1; });
+      return response({ tasks: (tasks ?? []).map((task) => ({ ...task, completion_count: counts[task.id] ?? 0 })) });
+    }
+
+    if (resource === 'spin-prizes') {
+      const { data: prizes, error } = await supabase
+        .from('spin_prizes')
+        .select('*')
+        .order('prize_order', { ascending: true });
+      if (error) return response({ error: 'Could not load spin prizes' }, 500);
+      return response({ prizes: prizes ?? [] });
+    }
+
+    if (resource === 'task-completions') {
+      const page = Math.max(1, parseInt(url.searchParams.get('page') ?? '1', 10) || 1);
+      const pageSize = 200 as number;
+      const offset = (page - 1) * pageSize;
+      const { data: completions, error } = await supabase
+        .from('task_completions')
+        .select('id, profile_id, task_id, completed_at, channel_id, reward, profile:profiles!profile_id(id, username, first_name, tg_id), task:tasks!task_id(title, reward, icon)')
+        .order('completed_at', { ascending: false })
+        .range(offset, offset + pageSize - 1);
+      if (error) return response({ error: 'Could not load task completions' }, 500);
+      return response({ completions: completions ?? [], hasMore: (completions ?? []).length === pageSize });
+    }
+
+    if (resource === 'deposit-settings') {
+      const { data: settings, error: settingsError } = await supabase
+        .from('deposit_settings')
+        .select('id, ton_receiving_address, updated_at, updated_by')
+        .eq('id', 1)
+        .maybeSingle();
+      if (settingsError) return response({ error: 'Could not load deposit settings' }, 500);
+      return response({ depositSettings: settings ?? null });
+    }
+
+    if (resource === 'deposit-address-audit-log') {
+      const { data: logRows, error: logError } = await supabase
+        .from('deposit_address_audit_log')
+        .select('id, old_address, new_address, updated_by, changed_at')
+        .order('changed_at', { ascending: false })
+        .limit(100);
+      if (logError) return response({ error: 'Could not load deposit address audit log' }, 500);
+      return response({ auditLog: logRows ?? [] });
+    }
+
+    if (resource === 'withdrawal-settings') {
+      const { data: settings, error: settingsError } = await supabase
+        .from('withdrawal_settings')
+        .select('id, free_withdrawal_enabled, minimum_withdrawal_ton, updated_at, updated_by')
+        .eq('id', 1)
+        .maybeSingle();
+      if (settingsError) return response({ error: 'Could not load withdrawal settings' }, 500);
+      return response({ withdrawalSettings: settings ?? null });
+    }
+
+    const query = queries[resource];
+    if (!query) return response({ error: 'Unknown resource' }, 400);
+    const result = await query;
+    if (result.error) return response({ error: 'Could not load admin data' }, 500);
+    let rows = result.data ?? [];
+    if (status && status !== 'all' && ['deposits', 'withdrawals'].includes(resource)) {
+      rows = rows.filter((row) => (row as { status?: string }).status === status);
+    }
+    return response({ [resource]: rows });
+  } catch (error) {
+    console.error('admin-read error:', error);
+    return response({ error: 'Could not load admin data' }, 500);
+  }
+});
+// admin-read v3

@@ -1,0 +1,459 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useProfile } from '@/hooks/useProfile';
+import { useInterval } from '@/hooks/useInterval';
+import { useLanguage } from '@/hooks/useLanguage';
+import { useSound } from '@/hooks/useSound';
+import { processSpin, fetchSpinHistory, fetchTotalSpinCount, fetchSpinPrizes, fetchClaimableBonusGrants, claimBonusSpinGrant, expireBonusSpins, type BonusSpinClaimState } from '@/lib/api';
+import { haptic } from '@/lib/telegram';
+import { AlertCircle, CheckCircle2, Clock3, Gift, LoaderCircle, ArrowLeft, Sparkles, Timer } from 'lucide-react';
+import type { SpinHistory, SpinPrize } from '@/lib/supabase';
+import { PageShell } from '@/components/PageShell';
+
+const WHEEL_COLORS = [
+  '#19c94b', '#ff9418', '#ed1ca8', '#7926dc', '#3036d9',
+  '#087bf0', '#079fd4', '#0ac4a6', '#08b94d', '#4fc923',
+];
+
+const HISTORY_PAGE_SIZE = 5;
+
+const FALLBACK_PRIZES: SpinPrize[] = [
+  { id: 'f0', prize_value: 0.05, label: '0.05 MNX', prize_order: 0, color: WHEEL_COLORS[0], is_active: true, probability: 30 },
+  { id: 'f1', prize_value: 0.10, label: '0.10 MNX', prize_order: 1, color: WHEEL_COLORS[1], is_active: true, probability: 25 },
+  { id: 'f2', prize_value: 0.25, label: '0.25 MNX', prize_order: 2, color: WHEEL_COLORS[2], is_active: true, probability: 15 },
+  { id: 'f3', prize_value: 0.50, label: '0.50 MNX', prize_order: 3, color: WHEEL_COLORS[3], is_active: true, probability: 10 },
+  { id: 'f4', prize_value: 1.00, label: '1.00 MNX', prize_order: 4, color: WHEEL_COLORS[4], is_active: true, probability: 8 },
+  { id: 'f5', prize_value: 2.00, label: '2.00 MNX', prize_order: 5, color: WHEEL_COLORS[5], is_active: true, probability: 5 },
+  { id: 'f6', prize_value: 5.00, label: '5.00 MNX', prize_order: 6, color: WHEEL_COLORS[6], is_active: true, probability: 4 },
+  { id: 'f7', prize_value: 10.00, label: '10.00 MNX', prize_order: 7, color: WHEEL_COLORS[7], is_active: true, probability: 2 },
+  { id: 'f8', prize_value: 25.00, label: '25.00 MNX', prize_order: 8, color: WHEEL_COLORS[8], is_active: true, probability: 0.8 },
+  { id: 'f9', prize_value: 50.00, label: '50.00 MNX', prize_order: 9, color: WHEEL_COLORS[9], is_active: true, probability: 0.2 },
+];
+
+function formatPrize(value: number): string {
+  return value.toFixed(4);
+}
+
+function formatWheelValue(value: number): string {
+  return formatPrize(value);
+}
+
+function formatPrizeLabel(value: number): string {
+  return `${formatPrize(value)} MNX`;
+}
+
+function formatCountdown(ms: number): string {
+  if (ms <= 0) return '0m';
+  const totalSeconds = Math.floor(ms / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes}m`;
+}
+
+function polarPoint(cx: number, cy: number, radius: number, angle: number): [number, number] {
+  const radians = (angle - 90) * Math.PI / 180;
+  return [cx + radius * Math.cos(radians), cy + radius * Math.sin(radians)];
+}
+
+function segmentPath(index: number, total: number): string {
+  const startAngle = index * (360 / total);
+  const endAngle = (index + 1) * (360 / total);
+  const [startX, startY] = polarPoint(50, 50, 47, startAngle);
+  const [endX, endY] = polarPoint(50, 50, 47, endAngle);
+  return `M 50 50 L ${startX} ${startY} A 47 47 0 0 1 ${endX} ${endY} Z`;
+}
+
+export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive: boolean }) {
+  const { profile, refresh } = useProfile();
+  const { t } = useLanguage();
+  const { play, startSpin, stopSpin } = useSound();
+  const spinTimeoutRef = useRef<number | null>(null);
+  const [spinning, setSpinning] = useState(false);
+  const [rotation, setRotation] = useState(0);
+  const [result, setResult] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [prizes, setPrizes] = useState<SpinPrize[]>(FALLBACK_PRIZES);
+  const [history, setHistory] = useState<SpinHistory[]>([]);
+  const [totalSpins, setTotalSpins] = useState(0);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
+  const [bonusClaim, setBonusClaim] = useState<BonusSpinClaimState | null>(null);
+  const [claimingGrantId, setClaimingGrantId] = useState<string | null>(null);
+  const [bonusClaimMsg, setBonusClaimMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useInterval(() => setNow(Date.now()), bonusClaim ? 1000 : null);
+
+  useEffect(() => {
+    fetchSpinPrizes().then((data) => {
+      if (data.length > 0) setPrizes(data);
+    }).catch(() => { /* keep fallback */ });
+  }, []);
+
+  useEffect(() => {
+    if (!profile) return;
+
+    let active = true;
+    setHistory([]);
+    setHistoryError(null);
+    setHistoryLoading(true);
+
+    fetchSpinHistory(profile.id, profile.tg_id, HISTORY_PAGE_SIZE, 0).then((response) => {
+      if (!active) return;
+      setHistory(response.data);
+      setHistoryHasMore(response.data.length === HISTORY_PAGE_SIZE);
+      setHistoryError(response.error);
+      setHistoryLoading(false);
+    });
+
+    fetchTotalSpinCount(profile.id, profile.tg_id).then((response) => {
+      if (active && !response.error) setTotalSpins(response.data);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [profile?.id, profile?.tg_id]);
+
+  useEffect(() => {
+    if (!profile || !isActive) return;
+    let active = true;
+    fetchTotalSpinCount(profile.id, profile.tg_id).then((response) => {
+      if (active && !response.error) setTotalSpins(response.data);
+    });
+    return () => { active = false; };
+  }, [isActive, profile?.id, profile?.tg_id]);
+
+  const wheelSegments = useMemo(
+    () => [...prizes].sort((a, b) => a.prize_order - b.prize_order),
+    [prizes],
+  );
+
+  useEffect(() => () => { if (spinTimeoutRef.current) clearTimeout(spinTimeoutRef.current); stopSpin(); }, [stopSpin]);
+
+  useEffect(() => {
+    if (!profile || !isActive) return;
+    void refresh();
+  }, [isActive, profile?.id, profile?.tg_id, refresh]);
+
+  useEffect(() => {
+    if (!profile || !isActive) return;
+    let active = true;
+    fetchClaimableBonusGrants(profile.id, profile.tg_id).then((res) => {
+      if (!active) return;
+      setBonusClaim(res.data);
+      if (res.data) {
+        const expiredGrants = res.data.claimable.filter((g) => g.claim_deadline && new Date(g.claim_deadline) < new Date());
+        if (expiredGrants.length > 0) {
+          void expireBonusSpins(profile.id, profile.tg_id).then((expireRes) => {
+            if (expireRes.error || !active) return;
+            fetchClaimableBonusGrants(profile.id, profile.tg_id).then((refreshed) => {
+              if (active) setBonusClaim(refreshed.data);
+            });
+          });
+        }
+      }
+    });
+    return () => { active = false; };
+  }, [isActive, profile?.id, profile?.tg_id, profile?.bonus_spins]);
+
+  if (!profile) return null;
+
+  const today = new Date().toISOString().split('T')[0];
+  const alreadySpun = profile.last_spin_at === today;
+  const bonusSpins = profile.bonus_spins ?? 0;
+  const canSpin = !alreadySpun || bonusSpins > 0;
+  const segmentAngle = 360 / wheelSegments.length;
+
+  const loadMoreHistory = async () => {
+    if (!profile || historyLoading || !historyHasMore) return;
+
+    setHistoryLoading(true);
+    setHistoryError(null);
+    const response = await fetchSpinHistory(profile.id, profile.tg_id, HISTORY_PAGE_SIZE, history.length);
+    setHistory((current) => [...current, ...response.data]);
+    setHistoryHasMore(response.data.length === HISTORY_PAGE_SIZE);
+    setHistoryError(response.error);
+    setHistoryLoading(false);
+  };
+
+  const handleClaimBonus = async (grantId: string) => {
+    if (!profile || claimingGrantId) return;
+    setClaimingGrantId(grantId);
+    setBonusClaimMsg(null);
+    const res = await claimBonusSpinGrant(profile.id, profile.tg_id, grantId);
+    setClaimingGrantId(null);
+    if (res.error) {
+      haptic('error');
+      setBonusClaimMsg({ type: 'error', text: res.error });
+    } else {
+      haptic('success');
+      play('reward');
+      setBonusClaimMsg({ type: 'success', text: t.bonus_claimed_success.replace('{count}', String(res.claimedAmount ?? 0)) });
+      await refresh();
+    }
+    const refreshed = await fetchClaimableBonusGrants(profile.id, profile.tg_id);
+    setBonusClaim(refreshed.data);
+    window.setTimeout(() => setBonusClaimMsg(null), 4000);
+  };
+
+  const handleSpin = async () => {
+    if (!canSpin || spinning) return;
+
+    setSpinning(true);
+    setError(null);
+    setResult(null);
+
+    const data = await processSpin(profile.id, profile.tg_id);
+    if (data && !data.error && typeof data.prize === 'number' && typeof data.index === 'number') {
+      haptic('success');
+      startSpin();
+      const desiredFinal = (360 - data.index * segmentAngle - segmentAngle / 2) % 360;
+      setRotation((current) => {
+        const currentMod = ((current % 360) + 360) % 360;
+        let delta = desiredFinal - currentMod;
+        if (delta < 0) delta += 360;
+        return current + 360 * 5 + delta;
+      });
+
+      spinTimeoutRef.current = window.setTimeout(async () => {
+        spinTimeoutRef.current = null;
+        stopSpin();
+        setResult(data.prize);
+        setSpinning(false);
+        play('reward');
+        await refresh();
+        const [updatedHistory, updatedTotal] = await Promise.all([
+          fetchSpinHistory(profile.id, profile.tg_id, HISTORY_PAGE_SIZE, 0),
+          fetchTotalSpinCount(profile.id, profile.tg_id),
+        ]);
+        setHistory(updatedHistory.data);
+        if (!updatedTotal.error) setTotalSpins(updatedTotal.data);
+        setHistoryHasMore(updatedHistory.data.length === HISTORY_PAGE_SIZE);
+        setHistoryError(updatedHistory.error);
+      }, 4000);
+      return;
+    }
+
+    haptic('error');
+    play('error');
+    setError(data?.error || t.failed_spin);
+    setSpinning(false);
+  };
+
+  return (
+    <PageShell centered>
+      <div className="relative w-full mb-4">
+        <button onClick={onBack} className="absolute left-0 top-1/2 -translate-y-1/2 p-2 rounded-xl glass-card btn-press">
+          <ArrowLeft size={20} className="text-neon-cyan" />
+        </button>
+        <h1 className="text-3xl sm:text-4xl font-extrabold gradient-text text-center">{t.spin_title}</h1>
+      </div>
+      <p className="text-sm sm:text-base text-gray-300 mb-5 text-center">{t.one_free_spin}</p>
+
+      <div className="glass-card rounded-xl px-5 py-2.5 mb-6 border border-neon-cyan/30 flex items-center gap-4">
+        <div>
+          <span className="text-xs text-gray-300">{t.total_spins}</span>
+          <span className="numeric-display text-sm font-bold text-neon-cyan">{totalSpins}</span>
+        </div>
+        {bonusSpins > 0 && (
+          <div className="border-l border-neon-cyan/30 pl-4">
+            <span className="text-xs text-gray-300">{t.bonus_spins}</span>
+            <span className="numeric-display text-sm font-bold text-neon-green">{bonusSpins}</span>
+          </div>
+        )}
+      </div>
+
+      {bonusClaim && bonusClaim.claimable.length > 0 && (
+        <div className="w-full mb-5 rounded-2xl border border-yellow-400/40 bg-yellow-400/5 p-4">
+          <div className="flex items-center gap-2 mb-2">
+            <Sparkles size={16} className="text-yellow-400" />
+            <h3 className="text-sm font-bold text-white">{t.claim_bonus}</h3>
+          </div>
+          <div className="space-y-2">
+            {bonusClaim.claimable.map((grant) => {
+              const deadlineMs = grant.claim_deadline ? new Date(grant.claim_deadline).getTime() - now : null;
+              const urgent = deadlineMs !== null && deadlineMs < 3600000;
+              return (
+                <button
+                  key={grant.id}
+                  type="button"
+                  onClick={() => void handleClaimBonus(grant.id)}
+                  disabled={claimingGrantId === grant.id}
+                  className="w-full flex items-center justify-between gap-3 rounded-xl border border-yellow-400/20 bg-navy-100/60 px-3 py-2.5 text-left btn-press disabled:opacity-50"
+                >
+                  <div className="min-w-0">
+                    <p className="numeric-display text-sm font-bold text-yellow-400">+{grant.amount} {t.bonus_spins}</p>
+                    {grant.claim_deadline && (
+                      <p className={`text-[10px] flex items-center gap-1 mt-0.5 ${urgent ? 'text-red-400' : 'text-gray-400'}`}>
+                        <Timer size={10} />
+                        {deadlineMs !== null && deadlineMs > 0
+                          ? t.claim_deadline_remaining.replace('{time}', formatCountdown(deadlineMs))
+                          : t.bonus_expired}
+                      </p>
+                    )}
+                    {grant.reason && <p className="text-[10px] text-gray-500 mt-0.5 truncate">{grant.reason}</p>}
+                  </div>
+                  <span className="flex-shrink-0 text-xs font-bold text-yellow-400">
+                    {claimingGrantId === grant.id ? t.claiming_bonus : t.claim_bonus}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {bonusClaimMsg && (
+        <div className={`w-full rounded-xl p-3 mb-4 text-center text-sm font-semibold ${bonusClaimMsg.type === 'error' ? 'bg-red-500/10 border border-red-500/20 text-red-300' : 'bg-neon-green/10 border border-neon-green/20 text-neon-green'} animate-bounce-in`}>
+          {bonusClaimMsg.text}
+        </div>
+      )}
+
+      <div className="relative w-[min(88vw,360px)] aspect-square mb-7">
+        <div className="absolute inset-0 rounded-full border-2 border-neon-green shadow-[0_0_18px_rgba(0,255,157,0.5)] bg-navy-300 p-1.5">
+          <div
+            className="wheel-transition w-full h-full rounded-full"
+            style={{ transform: `rotate(${rotation}deg)` }}
+          >
+            <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-[0_0_12px_rgba(0,255,157,0.55)]" role="img" aria-label="Spin and Win prize wheel">
+              <circle cx="50" cy="50" r="48" fill="#07142f" />
+              {wheelSegments.map((prize, index) => {
+                const middleAngle = index * segmentAngle + segmentAngle / 2;
+                const [labelX, labelY] = polarPoint(50, 50, 30, middleAngle);
+                return (
+                  <g key={prize.id}>
+                    <path d={segmentPath(index, wheelSegments.length)} fill={WHEEL_COLORS[index] ?? prize.color} stroke="#061a35" strokeWidth="0.8" />
+                    <text x={labelX} y={labelY} textAnchor="middle" dominantBaseline="middle" fontSize="4.2" fontWeight="800" fill="white" stroke="#07142f" strokeWidth="0.35" paintOrder="stroke">
+                      {formatWheelValue(prize.prize_value)}
+                    </text>
+                  </g>
+                );
+              })}
+              <circle cx="50" cy="50" r="46.5" fill="none" stroke="#00e5ff" strokeWidth="0.8" opacity="0.9" />
+            </svg>
+          </div>
+        </div>
+
+        <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-20 drop-shadow-[0_0_10px_rgba(0,255,157,0.9)]">
+          <div className="w-0 h-0 border-l-[15px] border-r-[15px] border-t-[26px] border-l-transparent border-r-transparent border-t-neon-green" />
+        </div>
+
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 w-24 h-24 rounded-full bg-navy-300 border-4 border-neon-green shadow-neon-green-lg flex items-center justify-center">
+          <span className="text-sm font-extrabold text-white">{t.spin_label}</span>
+        </div>
+      </div>
+
+      {result !== null && (
+        <div className="w-full rounded-2xl p-4 sm:p-5 mb-5 text-center border border-neon-cyan/70 bg-navy-100/80 shadow-[0_0_24px_rgba(0,229,255,0.2)] animate-bounce-in">
+          <div className="flex items-center justify-center gap-3">
+            <Gift size={38} className="text-neon-green flex-shrink-0" />
+            <div>
+              <p className="text-xl sm:text-2xl font-extrabold text-neon-green glow-green">{t.congratulations}</p>
+              <p className="numeric-display text-sm sm:text-base font-bold text-white mt-1">{t.won_mnx.replace('{amount}', formatPrize(result))}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <button
+        onClick={handleSpin}
+        disabled={!canSpin || spinning}
+        className={`w-full py-4 rounded-2xl font-extrabold text-base btn-press transition-all flex items-center justify-center ${
+          !canSpin || spinning
+            ? 'bg-navy-100 text-gray-500'
+            : 'bg-gradient-to-r from-neon-green to-neon-cyan text-navy-300 shadow-neon-green-lg'
+        }`}
+      >
+        {spinning ? t.spinning : !canSpin ? t.come_back_tomorrow : alreadySpun && bonusSpins > 0 ? t.spin_now_bonus.replace('{count}', String(bonusSpins)) : t.spin_now}
+      </button>
+
+      {error && <p className="text-sm text-red-400 text-center mt-3">{error}</p>}
+
+      <section className="possible-prizes-section w-full mt-8 rounded-2xl border border-neon-cyan/40 bg-navy-100/55 p-4 sm:p-5">
+        <h2 className="text-base sm:text-lg font-extrabold text-white mb-3">{t.possible_prizes}</h2>
+        <div className="grid grid-cols-5 gap-1.5 sm:gap-2.5">
+          {wheelSegments.map((prize, index) => (
+            <div
+              key={prize.id}
+              className="possible-prize-card min-w-0 rounded-lg px-1 py-2 sm:rounded-xl sm:px-2 sm:py-3 text-center border border-white/20 shadow-lg"
+              style={{ background: `linear-gradient(145deg, ${WHEEL_COLORS[index]} 0%, #07142f 150%)` }}
+            >
+              <p className="numeric-display text-[8px] sm:text-xs font-extrabold whitespace-nowrap" style={{ color: '#FFFFFF', textShadow: '0 1px 2px rgba(7, 20, 47, 0.85)' }}>{formatPrizeLabel(prize.prize_value)}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="w-full mt-5 rounded-2xl border border-neon-cyan/40 bg-navy-100/55 p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <h2 className="text-base sm:text-lg font-extrabold text-white">{t.spin_history}</h2>
+          {history.length > 0 && <span className="text-[10px] text-gray-400">{t.latest_spins}</span>}
+        </div>
+
+        {historyLoading && history.length === 0 && (
+          <div className="flex items-center justify-center gap-2 py-6 text-sm text-gray-300">
+            <LoaderCircle size={18} className="animate-spin text-neon-cyan" />
+            {t.loading_history}
+          </div>
+        )}
+
+        {!historyLoading && historyError && history.length === 0 && (
+          <div className="flex items-center gap-2 rounded-xl border border-red-400/30 bg-red-400/10 p-3 text-sm text-red-300">
+            <AlertCircle size={18} className="flex-shrink-0" />
+            {historyError}
+          </div>
+        )}
+
+        {!historyLoading && !historyError && history.length === 0 && (
+          <p className="py-5 text-center text-sm text-gray-400">{t.no_spin_history}</p>
+        )}
+
+        {history.length > 0 && (
+          <div className="space-y-2">
+            {history.map((spin) => (
+              <div key={spin.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-navy-300/70 px-3 py-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="numeric-display text-sm font-extrabold text-neon-green">{formatPrize(spin.prize_amount)} MNX</p>
+                    {spin.is_bonus && (
+                      <span className="rounded-md border border-yellow-400/30 bg-yellow-400/10 px-1.5 py-0.5 text-[10px] font-bold text-yellow-300">
+                        {t.bonus_spin}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-400">
+                    <span>{new Date(spin.spun_at).toLocaleDateString()}</span>
+                    <span>{new Date(spin.spun_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  </div>
+                </div>
+                <span className={`flex flex-shrink-0 items-center gap-1 text-[11px] font-bold ${
+                  spin.reward_status === 'credited' ? 'text-neon-cyan' : spin.reward_status === 'pending' ? 'text-yellow-300' : 'text-red-300'
+                }`}>
+                  {spin.reward_status === 'credited' ? <CheckCircle2 size={15} /> : spin.reward_status === 'failed' ? <AlertCircle size={15} /> : <Clock3 size={15} />}
+                  {spin.reward_status === 'credited' ? t.credited : spin.reward_status === 'pending' ? t.pending : t.failed}
+                </span>
+              </div>
+            ))}
+
+            {historyHasMore && (
+              <button
+                type="button"
+                onClick={loadMoreHistory}
+                disabled={historyLoading}
+                className="w-full rounded-xl border border-neon-cyan/40 py-2.5 text-sm font-bold text-neon-cyan transition-colors hover:bg-neon-cyan/10 disabled:opacity-50"
+              >
+                {historyLoading ? t.loading_dots : t.load_more}
+              </button>
+            )}
+
+            {historyError && <p className="text-center text-xs text-red-300">{historyError}</p>}
+          </div>
+        )}
+      </section>
+    </PageShell>
+  );
+}

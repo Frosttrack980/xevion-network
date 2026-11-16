@@ -1,0 +1,982 @@
+import { supabase } from './supabase';
+import type { Profile, Notification, Transaction, Task, TaskCompletion, Referral, InvestmentPlan, UserPlan, DepositVerification, WithdrawalRequest, SpinPrize, SpinHistory, SwapTransaction, SwapSettings } from './supabase';
+import { getTGUser, getStartParam, getInitData, isInsideTelegram, isDemoMode } from './telegram';
+import { isValidTonAddress } from './format';
+
+const DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
+const DEMO_ACTION_ERROR = 'Open Mintrix in Telegram to use this feature.';
+const REFERRAL_KEY = 'mintrix_referral_code';
+
+function getReferralCode(): string | null {
+  if (typeof window === 'undefined') return null;
+  const startParam = getStartParam();
+  const fromLink = startParam?.startsWith('ref_') ? startParam.slice(4) : null;
+  if (fromLink) {
+    try { localStorage.setItem(REFERRAL_KEY, fromLink); } catch { /* ignore */ }
+    return fromLink;
+  }
+  try {
+    const stored = localStorage.getItem(REFERRAL_KEY);
+    return stored || null;
+  } catch {
+    return null;
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function verifiedRpc<T = any>(rpc: string, params: Record<string, unknown>): Promise<{ data: T | null; error: string | null }> {
+  const initData = getInitData();
+  if (!initData) return { data: null, error: DEMO_ACTION_ERROR };
+  const { data, error } = await supabase.functions.invoke('rpc', { body: { initData, rpc, params } });
+  if (error) return { data: null, error: 'Request could not be completed' };
+  if (data?.error) {
+    return {
+      data: null,
+      error: typeof data.message === 'string' ? data.message : data.error,
+    };
+  }
+  return { data: (data?.data ?? null) as T | null, error: null };
+}
+const DEMO_BALANCES_KEY = 'mintrix_demo_balances_v2';
+const DEMO_SWAP_HISTORY_KEY = 'mintrix_demo_swap_history';
+
+type DemoBalances = { balance: number; ton_balance: number };
+
+function readDemoBalances(): DemoBalances {
+  if (typeof sessionStorage === 'undefined') return { balance: 1240, ton_balance: 2500 };
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(DEMO_BALANCES_KEY) ?? 'null') as Partial<DemoBalances> | null;
+    if (typeof stored?.balance === 'number' && typeof stored.ton_balance === 'number') return stored as DemoBalances;
+  } catch {
+    // Use the default demo balances.
+  }
+  return { balance: 1240, ton_balance: 2500 };
+}
+
+function getDemoProfile(): Profile {
+  const now = new Date().toISOString();
+  return {
+    id: DEMO_PROFILE_ID,
+    tg_id: 999999999,
+    username: 'demouser',
+    first_name: 'Demo',
+    last_name: 'User',
+    photo_url: null,
+    balance: readDemoBalances().balance,
+    mining_power: 0.42,
+    energy: 86,
+    max_energy: 100,
+    last_mine_at: now,
+    total_mined: 8420,
+    referral_code: 'demo2026',
+    referred_by: null,
+    daily_streak: 7,
+    last_daily_claim: null,
+    last_spin_at: null,
+    spin_count: 3,
+    created_at: now,
+    plan_id: null,
+    total_deposited: 25,
+    withdrawable_balance: 18.5,
+    wallet_address: null,
+    withdrawal_verified: false,
+    verified_deposit: true,
+    bonus_spins: 2,
+    notifications_enabled: true,
+    is_banned: false,
+    ton_balance: readDemoBalances().ton_balance,
+    eligible_mnx: 18.5,
+    eligible_ton: Math.max(readDemoBalances().ton_balance - 250, 0),
+  };
+}
+
+export async function getOrCreateProfile(): Promise<Profile | null> {
+  const initData = getInitData();
+  if (!isInsideTelegram()) return getDemoProfile();
+  if (!initData) throw new Error('Telegram session data is missing. Open Mintrix from the bot menu.');
+
+  const tgUser = getTGUser();
+  if (!tgUser) throw new Error('Telegram user data is missing. Reopen Mintrix from Telegram.');
+
+  let existing: Profile | null = null;
+  try {
+    const { data: verifyResult, error: verifyError } = await supabase.functions.invoke('verify-auth', {
+      body: { initData, referralCode: getReferralCode() },
+    });
+    if (verifyError) throw new Error('Telegram verification service is unavailable');
+    if (!verifyResult?.valid) throw new Error(verifyResult?.error ?? 'Telegram session is invalid or expired');
+    if (verifyResult.user?.id !== tgUser.id) throw new Error('Telegram account could not be verified');
+    // verify-auth now returns the caller's profile row via the service role, so
+    // we never need a direct anon SELECT on profiles (which is now denied).
+    if (verifyResult.profile) existing = verifyResult.profile as Profile;
+  } catch (error) {
+    throw error instanceof Error ? error : new Error('Telegram verification failed');
+  }
+
+  const refCode = getReferralCode();
+
+  if (existing) {
+    if (refCode && !existing.referred_by) {
+      const applyParams = {
+        p_new_profile_id: existing.id,
+        p_referral_code: refCode,
+        p_tg_id: tgUser.id,
+      };
+      let result = await verifiedRpc('apply_referral', applyParams);
+      if (result.error) result = await verifiedRpc('apply_referral', applyParams);
+      if (result.error && result.error !== 'Referral already applied') {
+        console.warn('apply_referral failed:', result.error);
+      } else {
+        try { localStorage.removeItem(REFERRAL_KEY); } catch { /* ignore */ }
+        // Re-fetch the profile so referred_by reflects the applied referral
+        const { data: refreshed } = await supabase.functions.invoke('verify-auth', {
+          body: { initData },
+        });
+        if (refreshed?.profile) existing = refreshed.profile as Profile;
+      }
+    }
+    return existing as Profile;
+  }
+
+  // New Telegram users have their profile created server-side by verify-auth
+  // (profiles INSERT is no longer granted to anon/authenticated). If verify-auth
+  // could not create it, we cannot proceed.
+  throw new Error('Could not create your profile. Please reopen Mintrix from Telegram and try again.');
+}
+
+export async function fetchNotifications(profileId: string): Promise<{ data: Notification[]; error: string | null }> {
+  if (!profileId) return { data: [], error: null };
+  if (!getInitData() && !isDemoMode()) return { data: [], error: null };
+  if (!getInitData() && isDemoMode()) {
+    return {
+      data: [{
+        id: 'demo-welcome-notification',
+        profile_id: profileId,
+        title: 'Welcome to Mintrix',
+        message: 'Your notifications will appear here. Stay tuned for rewards, updates, and account activity.',
+        type: 'info',
+        delivery_channel: 'both',
+        support_message_id: null,
+        campaign_id: null,
+        event_key: null,
+        withdrawal_request_id: null,
+        read_at: null,
+        recalled_at: null,
+        created_at: new Date().toISOString(),
+      }],
+      error: null,
+    };
+  }
+  const { data, error } = await supabase.functions.invoke('manage-notifications', {
+    body: { initData: getInitData(), action: 'list' },
+  });
+  if (error || data?.error) return { data: [], error: 'Could not load notifications' };
+  return { data: (data?.notifications ?? []) as Notification[], error: null };
+}
+
+export async function markNotificationRead(notificationId: string): Promise<{ error: string | null }> {
+  if (!getInitData()) return { error: null };
+  const { data, error } = await supabase.functions.invoke('manage-notifications', {
+    body: { initData: getInitData(), action: 'read', notificationId },
+  });
+  return { error: error || data?.error ? 'Could not update notification' : null };
+}
+
+export async function markAllNotificationsRead(): Promise<{ error: string | null }> {
+  if (!getInitData()) return { error: null };
+  const { data, error } = await supabase.functions.invoke('manage-notifications', {
+    body: { initData: getInitData(), action: 'read_all' },
+  });
+  return { error: error || data?.error ? 'Could not update notifications' : null };
+}
+
+export async function fetchTransactions(
+  profileId: string,
+  tgId: number,
+  type?: Transaction['type'],
+  offset = 0,
+  limit = 50,
+): Promise<Transaction[]> {
+  if (isDemoMode() || profileId === DEMO_PROFILE_ID) return [];
+
+  const { data, error } = await verifiedRpc<Transaction[]>('get_my_transactions', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+    p_type: type ?? null,
+    p_limit: limit,
+    p_offset: offset,
+  });
+  if (error) return [];
+  return (data ?? []).map((row) => {
+    const value = row as Transaction & {
+      out_id?: string;
+      out_profile_id?: string;
+      out_type?: Transaction['type'];
+      out_amount?: number;
+      out_status?: Transaction['status'];
+      out_description?: string | null;
+      out_created_at?: string;
+      out_tx_hash?: string | null;
+      out_token?: string | null;
+      out_admin_note?: string | null;
+    };
+    return {
+      id: value.id ?? value.out_id ?? '',
+      profile_id: value.profile_id ?? value.out_profile_id ?? profileId,
+      type: value.type ?? value.out_type ?? 'verification',
+      amount: Number(value.amount ?? value.out_amount ?? 0),
+      status: value.status ?? value.out_status ?? 'failed',
+      description: value.description ?? value.out_description ?? null,
+      created_at: value.created_at ?? value.out_created_at ?? '',
+      tx_hash: value.tx_hash ?? value.out_tx_hash ?? null,
+      token: value.token ?? value.out_token ?? null,
+      admin_note: value.admin_note ?? value.out_admin_note ?? null,
+    };
+  });
+}
+
+export async function fetchTasks(): Promise<Task[]> {
+  const { data, error } = await supabase
+    .from('tasks')
+    .select('*')
+    .eq('is_active', true)
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true });
+  if (error) return [];
+  return data as Task[];
+}
+
+export async function fetchTaskCompletions(profileId: string, tgId: number): Promise<TaskCompletion[]> {
+  if (isDemoMode() || profileId === DEMO_PROFILE_ID) return [];
+  const { data, error } = await verifiedRpc<Array<TaskCompletion & {
+    out_id?: string;
+    out_profile_id?: string;
+    out_task_id?: string;
+    out_completed_at?: string;
+    out_verified_at?: string | null;
+    out_channel_id?: string | null;
+    out_reward?: number | null;
+  }>>('get_my_task_completions', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+  });
+  if (error) return [];
+  return (data ?? []).map((row) => ({
+    id: row.id ?? row.out_id ?? '',
+    profile_id: row.profile_id ?? row.out_profile_id ?? profileId,
+    task_id: row.task_id ?? row.out_task_id ?? '',
+    completed_at: row.completed_at ?? row.out_completed_at ?? '',
+    channel_id: row.channel_id ?? row.out_channel_id ?? null,
+    reward: row.reward ?? row.out_reward ?? null,
+  }));
+}
+
+export async function fetchReferrals(referrerId: string, tgId: number): Promise<Referral[]> {
+  if (isDemoMode() || referrerId === DEMO_PROFILE_ID) return [];
+  const { data, error } = await verifiedRpc<Array<Referral & {
+    out_id?: string;
+    out_referrer_id?: string;
+    out_referred_id?: string;
+    out_bonus_paid?: boolean;
+    out_created_at?: string;
+    out_referred_username?: string | null;
+    out_referred_first_name?: string | null;
+    out_referred_last_name?: string | null;
+    out_referred_verified_deposit?: boolean;
+    out_referred_wallet_address?: string | null;
+    out_referred_total_deposited?: number;
+    out_referred_has_confirmed_deposit?: boolean;
+  }>>('get_my_referrals', {
+    p_profile_id: referrerId,
+    p_tg_id: tgId,
+  });
+  if (error) return [];
+  return (data ?? []).map((row) => ({
+    id: row.id ?? row.out_id ?? '',
+    referrer_id: row.referrer_id ?? row.out_referrer_id ?? referrerId,
+    referred_id: row.referred_id ?? row.out_referred_id ?? '',
+    bonus_paid: row.bonus_paid ?? row.out_bonus_paid ?? false,
+    created_at: row.created_at ?? row.out_created_at ?? '',
+    referred_username: row.referred_username ?? row.out_referred_username ?? null,
+    referred_first_name: row.referred_first_name ?? row.out_referred_first_name ?? null,
+    referred_last_name: row.referred_last_name ?? row.out_referred_last_name ?? null,
+    referred_verified_deposit: row.referred_verified_deposit ?? row.out_referred_verified_deposit ?? false,
+    referred_wallet_address: row.referred_wallet_address ?? row.out_referred_wallet_address ?? null,
+    referred_total_deposited: row.referred_total_deposited ?? row.out_referred_total_deposited ?? 0,
+    referred_has_confirmed_deposit: row.referred_has_confirmed_deposit ?? row.out_referred_has_confirmed_deposit ?? false,
+  }));
+}
+
+export type ReferralStats = {
+  total_referrals: number;
+  active_referrals: number;
+  total_earnings: number;
+};
+
+export async function fetchReferralStats(
+  profileId: string,
+  tgId: number,
+): Promise<{ data: ReferralStats | null; error: string | null }> {
+  if (isDemoMode() || profileId === DEMO_PROFILE_ID) {
+    return { data: { total_referrals: 0, active_referrals: 0, total_earnings: 0 }, error: null };
+  }
+  const { data, error } = await verifiedRpc<ReferralStats>('get_referral_stats', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+  });
+  if (error) return { data: null, error };
+  if (data && typeof data === 'object' && 'error' in data) {
+    return { data: null, error: 'Could not verify referral statistics' };
+  }
+  return { data: data as ReferralStats, error: null };
+}
+
+export async function claimDailyReward(profileId: string, tgId: number) {
+  if (isDemoMode()) return { error: DEMO_ACTION_ERROR };
+  const { data, error } = await verifiedRpc('claim_daily_reward', { p_profile_id: profileId, p_tg_id: tgId });
+  if (error) return { error };
+  return data;
+}
+
+export async function fetchWithdrawalTimingNotice(tgId: number): Promise<boolean> {
+  if (isDemoMode()) return false;
+  const { data, error } = await verifiedRpc<boolean>('get_withdrawal_timing_notice', { p_tg_id: tgId });
+  return !error && data === true;
+}
+
+export async function fetchWithdrawalMinimum(): Promise<number | null> {
+  const { data, error } = await supabase.rpc('get_withdrawal_minimum');
+  if (error) return null;
+  const minimum = Number(data);
+  return Number.isFinite(minimum) && minimum > 0 ? minimum : null;
+}
+
+export async function processSpin(profileId: string, tgId: number) {
+  if (isDemoMode()) return { error: DEMO_ACTION_ERROR };
+  const { data, error } = await verifiedRpc('process_spin', { p_profile_id: profileId, p_tg_id: tgId });
+  if (error) return { error };
+  return data;
+}
+
+export type ClaimableBonusGrant = {
+  id: string;
+  amount: number;
+  remaining: number;
+  reason: string | null;
+  granted_at: string;
+  claim_deadline: string | null;
+};
+
+export type ClaimedBonusGrant = {
+  id: string;
+  remaining: number;
+  expires_at: string | null;
+};
+
+export type BonusSpinClaimState = {
+  balance: number;
+  claimable: ClaimableBonusGrant[];
+  claimed: ClaimedBonusGrant[];
+};
+
+export async function fetchClaimableBonusGrants(
+  profileId: string,
+  tgId: number,
+): Promise<{ data: BonusSpinClaimState | null; error: string | null }> {
+  if (isDemoMode()) {
+    return { data: { balance: 0, claimable: [], claimed: [] }, error: null };
+  }
+  const { data, error } = await verifiedRpc('get_claimable_bonus_grants', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+  });
+  if (error) return { data: null, error };
+  if (data && data.error) return { data: null, error: data.error };
+  return { data: data as BonusSpinClaimState, error: null };
+}
+
+export async function claimBonusSpinGrant(
+  profileId: string,
+  tgId: number,
+  grantId: string,
+): Promise<{ error: string | null; claimedAmount?: number; expiresAt?: string | null }> {
+  if (isDemoMode()) return { error: DEMO_ACTION_ERROR };
+  const { data, error } = await verifiedRpc('claim_bonus_spin_grant', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+    p_grant_id: grantId,
+  });
+  if (error) return { error };
+  if (data && data.error) return { error: data.error };
+  return { error: null, claimedAmount: data?.claimed_amount, expiresAt: data?.expires_at };
+}
+
+export async function expireBonusSpins(
+  profileId: string,
+  tgId: number,
+): Promise<{ error: string | null; expiredDeadline?: number; expiredUsage?: number }> {
+  if (isDemoMode()) return { error: null };
+  const { data, error } = await verifiedRpc('expire_bonus_spins', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+  });
+  if (error) return { error };
+  if (data && data.error) return { error: data.error };
+  return { error: null, expiredDeadline: data?.expired_deadline, expiredUsage: data?.expired_usage };
+}
+
+export async function completeTask(profileId: string, taskId: string, tgId: number) {
+  if (isDemoMode()) return { error: DEMO_ACTION_ERROR };
+  const { data, error } = await verifiedRpc<{ success?: boolean; reward?: number; error?: string }>('complete_task', {
+    p_profile_id: profileId,
+    p_task_id: taskId,
+    p_tg_id: tgId,
+  });
+  if (error) return { error };
+  if (!data || data.error || data.success !== true) return { error: data?.error || 'Task completion failed' };
+  return data;
+}
+
+export type WithdrawalErrorCode =
+  | 'AMOUNT_INVALID'
+  | 'MINIMUM_WITHDRAWAL'
+  | 'WALLET_REQUIRED'
+  | 'WALLET_INVALID'
+  | 'WALLET_MISMATCH'
+  | 'DAILY_LIMIT'
+  | 'EXCEEDS_WITHDRAWABLE'
+  | 'FREE_MEMBER_BLOCKED'
+  | 'TELEGRAM_REQUIRED'
+  | 'IDENTITY_UNVERIFIED'
+  | 'SERVICE_UNAVAILABLE'
+  | 'WITHDRAWAL_FAILED'
+  | 'WITHDRAWAL_UNCONFIRMED';
+
+const WITHDRAWAL_ERROR_CODES = new Set<string>([
+  'AMOUNT_INVALID', 'MINIMUM_WITHDRAWAL', 'WALLET_REQUIRED', 'WALLET_INVALID', 'WALLET_MISMATCH',
+  'DAILY_LIMIT', 'EXCEEDS_WITHDRAWABLE', 'FREE_MEMBER_BLOCKED', 'TELEGRAM_REQUIRED',
+  'IDENTITY_UNVERIFIED', 'SERVICE_UNAVAILABLE', 'WITHDRAWAL_FAILED', 'WITHDRAWAL_UNCONFIRMED',
+]);
+
+function isWithdrawalErrorCode(value: unknown): value is WithdrawalErrorCode {
+  return typeof value === 'string' && WITHDRAWAL_ERROR_CODES.has(value);
+}
+
+async function readFunctionErrorBody(error: unknown): Promise<Record<string, unknown> | null> {
+  const context = (error as { context?: unknown } | null)?.context;
+  if (!(context instanceof Response)) return null;
+  try {
+    const body: unknown = await context.json();
+    return body && typeof body === 'object' ? (body as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function submitWithdrawal(
+  profileId: string,
+  amount: number,
+  wallet: string,
+  tgId: number,
+): Promise<{ error: WithdrawalErrorCode | null; withdrawable?: number; min?: number }> {
+  if (isDemoMode()) return { error: 'TELEGRAM_REQUIRED' };
+  if (amount <= 0) return { error: 'AMOUNT_INVALID' };
+  if (!wallet) return { error: 'WALLET_REQUIRED' };
+  if (!isValidTonAddress(wallet)) return { error: 'WALLET_INVALID' };
+
+  const initData = getInitData();
+  if (!initData) return { error: 'TELEGRAM_REQUIRED' };
+
+  const { data, error } = await supabase.functions.invoke('request-withdrawal', {
+    body: { profileId, amount, wallet, tgId, initData },
+  });
+
+  if (error) {
+    const body = await readFunctionErrorBody(error);
+    if (body && isWithdrawalErrorCode(body.error)) {
+      return {
+        error: body.error,
+        withdrawable: typeof body.withdrawable === 'number' ? body.withdrawable : undefined,
+        min: typeof body.min === 'number' ? body.min : undefined,
+      };
+    }
+
+    const recentRequests = await fetchWithdrawalRequests(profileId, tgId);
+    const requestWasSaved = (recentRequests ?? []).some((request) =>
+      request.status === 'pending'
+      && Number(request.amount) === amount
+      && request.wallet_address.toLowerCase() === wallet.toLowerCase()
+      && Date.now() - new Date(request.created_at).getTime() < 120000
+    );
+    if (requestWasSaved) return { error: null };
+    return { error: 'WITHDRAWAL_UNCONFIRMED' };
+  }
+  if (data?.error) {
+    if (isWithdrawalErrorCode(data.error)) {
+      return {
+        error: data.error,
+        withdrawable: data.withdrawable,
+        min: data.min,
+      };
+    }
+    return { error: 'WITHDRAWAL_FAILED' };
+  }
+  return { error: null };
+}
+
+export async function submitDeposit(
+  profileId: string,
+  amount: number,
+  token: 'TON' | 'USDT',
+  txHash: string,
+  receivingAddress: string,
+  senderAddress?: string | null,
+  planId?: string | null,
+): Promise<{ error: string | null; status?: string }> {
+  if (isDemoMode()) return { error: DEMO_ACTION_ERROR };
+  if (amount <= 0) return { error: 'Amount must be positive' };
+  if (amount < 5) return { error: 'Minimum deposit is 5 TON' };
+  if (!txHash) return { error: 'Transaction hash required' };
+
+  const initData = getInitData();
+  if (!initData) return { error: 'Open Mintrix in Telegram to submit a deposit.' };
+
+  try {
+    const { data, error: fnError } = await supabase.functions.invoke('verify-deposit', {
+      body: { profileId, txHash, token, amount, receivingAddress, senderAddress: senderAddress ?? null, planId: planId ?? null, initData },
+    });
+
+    if (fnError) return { error: null, status: 'pending' };
+    if (data && data.error) return { error: data.error, status: data.status || 'failed' };
+    return { error: null, status: data?.status || 'confirmed' };
+  } catch {
+    return { error: 'Deposit submission failed. Please try again.', status: 'failed' };
+  }
+}
+
+export async function fetchInvestmentPlans(): Promise<InvestmentPlan[]> {
+  const { data, error } = await supabase
+    .from('investment_plans')
+    .select('*')
+    .eq('is_active', true)
+    .order('sort_order', { ascending: true });
+  if (error) return [];
+  return data as InvestmentPlan[];
+}
+
+export async function fetchUserPlans(profileId: string, tgId: number): Promise<UserPlan[]> {
+  if (isDemoMode() || profileId === DEMO_PROFILE_ID) return [];
+  const { data, error } = await verifiedRpc<UserPlan[]>('get_my_user_plans', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+  });
+  if (error) return [];
+  return (data ?? []) as UserPlan[];
+}
+
+export async function purchasePlan(profileId: string, planId: string, tgId: number) {
+  if (isDemoMode()) return { error: DEMO_ACTION_ERROR };
+  const { data, error } = await verifiedRpc('purchase_plan', {
+    p_profile_id: profileId,
+    p_plan_id: planId,
+    p_tg_id: tgId,
+  });
+  if (error) return { error };
+  return data;
+}
+
+export type MiningClaimResult = {
+  success?: boolean;
+  earned?: number;
+  rate?: number;
+  balance?: number;
+  total_mined?: number;
+  withdrawable_balance?: number;
+  eligible_mnx?: number;
+  last_mine_at?: string;
+  error?: string;
+  message?: string;
+};
+
+export async function claimMining(profileId: string, tgId: number): Promise<MiningClaimResult> {
+  if (isDemoMode()) return { error: DEMO_ACTION_ERROR };
+  const { data, error } = await verifiedRpc<MiningClaimResult>('claim_mining', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+  });
+  if (error) return { error };
+  return (data ?? {}) as MiningClaimResult;
+}
+
+export function miningClaimProfilePatch(result: MiningClaimResult): Partial<Profile> {
+  const patch: Partial<Profile> = {};
+  if (!result.success || result.error) return patch;
+  if (typeof result.balance === 'number') patch.balance = result.balance;
+  if (typeof result.total_mined === 'number') patch.total_mined = result.total_mined;
+  if (typeof result.withdrawable_balance === 'number') patch.withdrawable_balance = result.withdrawable_balance;
+  if (typeof result.eligible_mnx === 'number') patch.eligible_mnx = result.eligible_mnx;
+  if (typeof result.last_mine_at === 'string') patch.last_mine_at = result.last_mine_at;
+  return patch;
+}
+
+type WalletMutationResult = {
+  success?: boolean;
+  error?: string;
+  message?: string;
+};
+
+export async function connectWallet(
+  profileId: string,
+  walletAddress: string,
+  tgId: number,
+): Promise<WalletMutationResult> {
+  if (isDemoMode()) return { error: DEMO_ACTION_ERROR };
+  const { data, error } = await verifiedRpc<WalletMutationResult>('connect_wallet', {
+    p_profile_id: profileId,
+    p_wallet_address: walletAddress,
+    p_tg_id: tgId,
+  });
+  if (error) return { error: 'Could not connect this wallet' };
+  return (data ?? {}) as WalletMutationResult;
+}
+
+export async function disconnectWallet(
+  profileId: string,
+  tgId: number,
+): Promise<WalletMutationResult> {
+  if (isDemoMode()) return { error: DEMO_ACTION_ERROR };
+  const { data, error } = await verifiedRpc<WalletMutationResult>('disconnect_wallet', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+  });
+  if (error) return { error: 'Could not disconnect this wallet' };
+  return (data ?? {}) as WalletMutationResult;
+}
+
+export async function setNotificationPreference(
+  profileId: string,
+  tgId: number,
+  enabled: boolean,
+): Promise<{ error: string | null }> {
+  if (isDemoMode()) return { error: DEMO_ACTION_ERROR };
+  const { data, error } = await verifiedRpc('set_notification_preference', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+    p_enabled: enabled,
+  });
+  if (error) return { error };
+  if (data && (data as { error?: string }).error) return { error: (data as { error: string }).error };
+  return { error: null };
+}
+
+export async function fetchDepositVerifications(profileId: string, tgId: number): Promise<DepositVerification[]> {
+  if (isDemoMode() || profileId === DEMO_PROFILE_ID) return [];
+  const { data, error } = await verifiedRpc<Array<DepositVerification & {
+    out_id?: string;
+    out_profile_id?: string;
+    out_tx_hash?: string;
+    out_token?: 'TON' | 'USDT';
+    out_amount?: number;
+    out_status?: DepositVerification['status'];
+    out_receiving_address?: string;
+    out_verified_at?: string | null;
+    out_credited?: boolean;
+    out_created_at?: string;
+    out_plan_id?: string | null;
+    out_on_chain_tx_hash?: string | null;
+    out_sender_address?: string | null;
+    out_failure_reason?: string | null;
+  }>>('get_my_deposit_verifications', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+  });
+  if (error) return [];
+  return (data ?? []).map((row) => ({
+    id: row.id ?? row.out_id ?? '',
+    profile_id: row.profile_id ?? row.out_profile_id ?? profileId,
+    tx_hash: row.tx_hash ?? row.out_tx_hash ?? '',
+    token: row.token ?? row.out_token ?? 'TON',
+    amount: Number(row.amount ?? row.out_amount ?? 0),
+    status: row.status ?? row.out_status ?? 'failed',
+    receiving_address: row.receiving_address ?? row.out_receiving_address ?? '',
+    verified_at: row.verified_at ?? row.out_verified_at ?? null,
+    credited: row.credited ?? row.out_credited ?? false,
+    created_at: row.created_at ?? row.out_created_at ?? '',
+    plan_id: row.plan_id ?? row.out_plan_id ?? null,
+    on_chain_tx_hash: row.on_chain_tx_hash ?? row.out_on_chain_tx_hash ?? null,
+    sender_address: row.sender_address ?? row.out_sender_address ?? null,
+    failure_reason: row.failure_reason ?? row.out_failure_reason ?? null,
+  }));
+}
+
+export async function retryPendingDeposits(profileId: string, tgId: number): Promise<boolean> {
+  const initData = getInitData();
+  if (!initData || isDemoMode()) return false;
+
+  const deposits = await fetchDepositVerifications(profileId, tgId);
+  const pending = deposits.filter((deposit) => {
+    if (deposit.status === 'pending') return true;
+    if (deposit.status === 'failed' && deposit.failure_reason === 'record "v_referrer" is not assigned yet') return true;
+    return deposit.status === 'confirmed'
+      && Boolean(deposit.plan_id)
+      && Date.now() - new Date(deposit.created_at).getTime() < 24 * 60 * 60 * 1000;
+  });
+  if (pending.length === 0) return false;
+
+  let confirmed = false;
+  for (const deposit of pending) {
+    const { data, error } = await supabase.functions.invoke('verify-deposit', {
+      body: {
+        profileId,
+        txHash: deposit.tx_hash,
+        token: deposit.token,
+        amount: Number(deposit.amount),
+        receivingAddress: deposit.receiving_address,
+        senderAddress: deposit.sender_address,
+        planId: deposit.plan_id,
+        initData,
+      },
+    });
+    if (!error && data?.status === 'confirmed') confirmed = true;
+  }
+  return confirmed;
+}
+
+export async function fetchWithdrawalRequests(profileId: string, tgId: number): Promise<WithdrawalRequest[] | null> {
+  if (isDemoMode() || profileId === DEMO_PROFILE_ID) return [];
+  const { data, error } = await verifiedRpc<WithdrawalRequest[]>('get_my_withdrawal_requests', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+  });
+  if (error) return null;
+  return (data ?? []).map((row) => {
+    const value = row as WithdrawalRequest & {
+      out_id?: string;
+      out_profile_id?: string;
+      out_amount?: number;
+      out_wallet_address?: string;
+      out_token?: WithdrawalRequest['token'];
+      out_status?: WithdrawalRequest['status'];
+      out_admin_note?: string | null;
+      out_processed_at?: string | null;
+      out_tx_hash?: string | null;
+      out_created_at?: string;
+    };
+    return {
+      id: value.id ?? value.out_id ?? '',
+      profile_id: value.profile_id ?? value.out_profile_id ?? profileId,
+      amount: Number(value.amount ?? value.out_amount ?? 0),
+      wallet_address: value.wallet_address ?? value.out_wallet_address ?? '',
+      token: value.token ?? value.out_token ?? 'TON',
+      status: value.status ?? value.out_status ?? 'pending',
+      admin_note: value.admin_note ?? value.out_admin_note ?? null,
+      processed_at: value.processed_at ?? value.out_processed_at ?? null,
+      tx_hash: value.tx_hash ?? value.out_tx_hash ?? null,
+      created_at: value.created_at ?? value.out_created_at ?? '',
+    };
+  });
+}
+
+export async function fetchSpinPrizes(): Promise<SpinPrize[]> {
+  const { data, error } = await supabase
+    .from('spin_prizes')
+    .select('id, prize_value, label, prize_order, color, is_active')
+    .eq('is_active', true)
+    .order('prize_order', { ascending: true });
+  if (error) return [];
+  return data as SpinPrize[];
+}
+
+export async function verifyChannelAndCompleteTask(
+  profileId: string,
+  taskId: string,
+  tgId: number,
+  channelId: string,
+  channelUsername: string,
+): Promise<{ joined: boolean; verified: boolean; success: boolean; alreadyCompleted?: boolean; reward?: number; error?: string }> {
+  if (isDemoMode()) return { joined: false, verified: false, success: false, error: DEMO_ACTION_ERROR };
+  const { data, error } = await supabase.functions.invoke('verify-task', {
+    body: { profileId, taskId, tgId, channelId, channelUsername, initData: getInitData() },
+  });
+  if (error) return { joined: false, verified: false, success: false, error: 'Verification service unavailable' };
+  return data;
+}
+
+export async function fetchTotalSpinCount(
+  profileId: string,
+  tgId: number,
+): Promise<{ data: number; error: string | null }> {
+  const { data, error } = await verifiedRpc<number>('get_total_spin_count', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+  });
+  if (error || typeof data !== 'number') return { data: 0, error: 'Could not load total spins.' };
+  return { data, error: null };
+}
+
+export async function fetchSpinHistory(
+  profileId: string,
+  tgId: number,
+  limit: number,
+  offset: number,
+): Promise<{ data: SpinHistory[]; error: string | null }> {
+  const { data, error } = await verifiedRpc<SpinHistory[]>('fetch_spin_history', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+    p_limit: limit,
+    p_offset: offset,
+  });
+
+  if (error) return { data: [], error: 'Could not load spin history.' };
+  return { data: (data ?? []) as SpinHistory[], error: null };
+}
+
+export async function fetchSwapSettings(): Promise<SwapSettings> {
+  const { data, error } = await supabase
+    .from('swap_settings')
+    .select('mnx_to_ton_rate, swap_fee_mnx, swap_fee_ton')
+    .eq('id', 1)
+    .maybeSingle();
+  if (error || !data) return { mnx_to_ton_rate: 1, swap_fee_mnx: 0.1, swap_fee_ton: 0.1 };
+  return data as SwapSettings;
+}
+
+export async function fetchSwapHistory(profileId: string, tgId: number): Promise<SwapTransaction[]> {
+  if (isDemoMode() || profileId === DEMO_PROFILE_ID) {
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(DEMO_SWAP_HISTORY_KEY) ?? '[]') as SwapTransaction[];
+      return stored.filter((item) => item.profile_id === profileId);
+    } catch {
+      return [];
+    }
+  }
+  const { data, error } = await verifiedRpc<SwapTransaction[]>('get_my_swap_transactions', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+  });
+  if (error) return [];
+  return (data ?? []).map((row) => {
+    const value = row as SwapTransaction & {
+      out_id?: string;
+      out_profile_id?: string;
+      out_direction?: SwapTransaction['direction'];
+      out_amount_in?: number;
+      out_amount_out?: number;
+      out_fee?: number;
+      out_rate?: number;
+      out_status?: SwapTransaction['status'];
+      out_created_at?: string;
+    };
+    return {
+      id: value.id ?? value.out_id ?? '',
+      profile_id: value.profile_id ?? value.out_profile_id ?? profileId,
+      direction: value.direction ?? value.out_direction ?? 'mnx_to_ton',
+      amount_in: Number(value.amount_in ?? value.out_amount_in ?? 0),
+      amount_out: Number(value.amount_out ?? value.out_amount_out ?? 0),
+      fee: Number(value.fee ?? value.out_fee ?? 0),
+      rate: Number(value.rate ?? value.out_rate ?? 0),
+      status: value.status ?? value.out_status ?? 'failed',
+      created_at: value.created_at ?? value.out_created_at ?? '',
+    };
+  }).filter((row) => row.id && Number.isFinite(row.amount_in) && Number.isFinite(row.amount_out) && row.created_at);
+}
+
+export async function executeSwap(
+  profileId: string,
+  tgId: number,
+  direction: 'mnx_to_ton' | 'ton_to_mnx',
+  amountIn: number,
+  tonMarketPrice: number,
+): Promise<{ error: string | null; data?: Record<string, unknown> }> {
+  if (isDemoMode() || profileId === DEMO_PROFILE_ID) {
+    if (amountIn < 1) return { error: 'Minimum swap amount is 1.' };
+    const fee = 0.1;
+    const rate = tonMarketPrice > 0 ? tonMarketPrice : 1;
+    const amountOut = direction === 'mnx_to_ton' ? amountIn / rate : amountIn * rate;
+    const balances = readDemoBalances();
+    const nextBalances = direction === 'mnx_to_ton'
+      ? { balance: balances.balance - amountIn - fee, ton_balance: balances.ton_balance + amountOut }
+      : { balance: balances.balance + amountOut, ton_balance: balances.ton_balance - amountIn - fee };
+    if (nextBalances.balance < 0 || nextBalances.ton_balance < 0) return { error: 'Insufficient demo balance.' };
+    sessionStorage.setItem(DEMO_BALANCES_KEY, JSON.stringify(nextBalances));
+    const transaction: SwapTransaction = {
+      id: crypto.randomUUID(),
+      profile_id: profileId,
+      direction,
+      amount_in: amountIn,
+      amount_out: amountOut,
+      fee,
+      rate,
+      status: 'completed',
+      created_at: new Date().toISOString(),
+    };
+    const history = JSON.parse(sessionStorage.getItem(DEMO_SWAP_HISTORY_KEY) ?? '[]') as SwapTransaction[];
+    sessionStorage.setItem(DEMO_SWAP_HISTORY_KEY, JSON.stringify([transaction, ...history].slice(0, 20)));
+    return { error: null, data: transaction as unknown as Record<string, unknown> };
+  }
+  const { data, error } = await verifiedRpc('swap_mnx_ton', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+    p_direction: direction,
+    p_amount_in: amountIn,
+    p_ton_market_price: tonMarketPrice,
+  });
+  if (error) return { error: 'Swap failed. Please try again.' };
+  if (data && (data as { error?: string }).error) return { error: (data as { message?: string }).message || 'Swap failed. Please try again.', data };
+  return { error: null, data };
+}
+
+export type SupportMessage = {
+  id: string;
+  subject: string;
+  message: string;
+  status: string;
+  admin_reply: string | null;
+  replied_at: string | null;
+  created_at: string;
+};
+
+export async function fetchSupportMessages(profileId: string, tgId: number): Promise<SupportMessage[]> {
+  if (isDemoMode() || profileId === DEMO_PROFILE_ID) return [];
+  const { data, error } = await verifiedRpc<Array<SupportMessage & {
+    out_id?: string;
+    out_subject?: string;
+    out_message?: string;
+    out_status?: string;
+    out_admin_reply?: string | null;
+    out_replied_at?: string | null;
+    out_created_at?: string;
+  }>>('get_my_support_messages', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+  });
+  if (error) return [];
+  return (data ?? []).map((row) => ({
+    id: row.id ?? row.out_id ?? '',
+    subject: row.subject ?? row.out_subject ?? 'Support Request',
+    message: row.message ?? row.out_message ?? '',
+    status: row.status ?? row.out_status ?? 'open',
+    admin_reply: row.admin_reply ?? row.out_admin_reply ?? null,
+    replied_at: row.replied_at ?? row.out_replied_at ?? null,
+    created_at: row.created_at ?? row.out_created_at ?? '',
+  }));
+}
+
+export async function submitSupportMessage(
+  profileId: string,
+  tgId: number,
+  subject: string,
+  message: string,
+): Promise<{ error: string | null }> {
+  if (isDemoMode()) return { error: DEMO_ACTION_ERROR };
+  const { data, error } = await verifiedRpc<{ id?: string; error?: string }>('submit_support_message', {
+    p_profile_id: profileId,
+    p_tg_id: tgId,
+    p_subject: subject,
+    p_message: message,
+  });
+  if (error) return { error: 'Could not send your message. Please try again.' };
+  if (data && data.error) return { error: data.error };
+  return { error: null };
+}
+

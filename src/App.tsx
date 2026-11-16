@@ -1,0 +1,263 @@
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { ProfileProvider, useProfile } from '@/hooks/useProfile';
+import { WalletProvider, useWallet } from '@/hooks/useWallet';
+import { LanguageProvider } from '@/hooks/useLanguage';
+import { SoundProvider } from '@/hooks/useSound';
+import { ThemeProvider } from '@/hooks/useTheme';
+import { BottomNav } from '@/components/BottomNav';
+import type { Screen } from '@/components/BottomNav';
+import { DesktopSidebar } from '@/components/DesktopSidebar';
+import { DashboardScreen } from '@/screens/DashboardScreen';
+import { MiningScreen } from '@/screens/MiningScreen';
+import { EarningsScreen } from '@/screens/EarningsScreen';
+import { TasksScreen } from '@/screens/TasksScreen';
+import { ReferralsScreen } from '@/screens/ReferralsScreen';
+import { RewardsScreen } from '@/screens/RewardsScreen';
+import { SpinScreen } from '@/screens/SpinScreen';
+import { DepositScreen } from '@/screens/DepositScreen';
+import { WithdrawScreen } from '@/screens/WithdrawScreen';
+import { SwapScreen } from '@/screens/SwapScreen';
+import { SettingsScreen } from '@/screens/SettingsScreen';
+import { NotificationsScreen } from '@/screens/NotificationsScreen';
+import { FaqScreen } from '@/screens/FaqScreen';
+import { SupportScreen } from '@/screens/SupportScreen';
+import { AdminScreen } from '@/screens/AdminScreen';
+import { MintrixLogo } from '@/components/Logo';
+import { isInsideTelegram } from '@/lib/telegram';
+import { claimMining, miningClaimProfilePatch, retryPendingDeposits } from '@/lib/api';
+import { useInterval } from '@/hooks/useInterval';
+import { Info } from 'lucide-react';
+
+function isAdminRoute(): boolean {
+  return typeof window !== 'undefined' && window.location.hash.replace(/^#\/?/, '') === 'admin';
+}
+
+function initialScreen(): Screen {
+  if (typeof window === 'undefined') return 'dashboard';
+  const route = window.location.hash.replace(/^#\/?/, '').split('?')[0] as Screen;
+  const validScreens: Screen[] = [
+    'dashboard', 'mining', 'earnings', 'tasks', 'referrals', 'rewards', 'spin',
+    'deposit', 'withdraw', 'swap', 'settings', 'notifications', 'faq', 'support',
+  ];
+  return validScreens.includes(route) ? route : 'dashboard';
+}
+
+function AppContent() {
+  const { profile, loading, error, refresh, updateProfile } = useProfile();
+  const { connected } = useWallet();
+  const [screen, setScreen] = useState<Screen>(initialScreen);
+  const [visitedScreens, setVisitedScreens] = useState<Screen[]>(() => [initialScreen()]);
+  const [, setNavigationStack] = useState<Screen[]>([]);
+  const [adminMode, setAdminMode] = useState(() => isAdminRoute());
+  const [supportMessageId, setSupportMessageId] = useState<string | undefined>();
+  const [focusWithdrawalId, setFocusWithdrawalId] = useState<string | undefined>();
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const miningClaimedRef = useRef(false);
+  const miningClaimInFlightRef = useRef(false);
+  const pendingDepositCheckRef = useRef(false);
+  const profileId = profile?.id;
+  const telegramId = profile?.tg_id;
+
+  const doMiningClaim = useCallback(async () => {
+    if (!profileId || telegramId === undefined || !connected || miningClaimInFlightRef.current) return;
+    miningClaimInFlightRef.current = true;
+    try {
+      const result = await claimMining(profileId, telegramId);
+      const patch = miningClaimProfilePatch(result);
+      if (Object.keys(patch).length > 0) updateProfile(patch);
+    } finally {
+      miningClaimInFlightRef.current = false;
+    }
+  }, [profileId, telegramId, connected, updateProfile]);
+
+  useEffect(() => {
+    miningClaimedRef.current = false;
+    miningClaimInFlightRef.current = false;
+  }, [telegramId]);
+
+  // Claim mining immediately on connection or when the app returns to the foreground.
+  useEffect(() => {
+    if (!profileId || !connected || miningClaimedRef.current) return;
+    miningClaimedRef.current = true;
+    void doMiningClaim();
+  }, [profileId, connected, doMiningClaim]);
+
+  useEffect(() => {
+    const claimOnResume = () => {
+      if (document.visibilityState === 'visible') {
+        void doMiningClaim();
+      }
+    };
+
+    window.addEventListener('focus', claimOnResume);
+    window.addEventListener('pageshow', claimOnResume);
+    document.addEventListener('visibilitychange', claimOnResume);
+    return () => {
+      window.removeEventListener('focus', claimOnResume);
+      window.removeEventListener('pageshow', claimOnResume);
+      document.removeEventListener('visibilitychange', claimOnResume);
+    };
+  }, [doMiningClaim]);
+
+  useInterval(doMiningClaim, profileId && connected ? 10000 : null);
+
+  const checkPendingDeposits = useCallback(async () => {
+    if (!profileId || pendingDepositCheckRef.current) return;
+    pendingDepositCheckRef.current = true;
+    try {
+      if (await retryPendingDeposits(profileId, profile?.tg_id ?? 0)) await refresh();
+    } finally {
+      pendingDepositCheckRef.current = false;
+    }
+  }, [profileId, refresh]);
+
+  useEffect(() => {
+    pendingDepositCheckRef.current = false;
+    void checkPendingDeposits();
+  }, [profileId, checkPendingDeposits]);
+
+  useInterval(checkPendingDeposits, profileId ? 30000 : null);
+
+  useEffect(() => {
+    scrollContainerRef.current?.scrollTo({ top: 0 });
+  }, [screen]);
+
+  useEffect(() => {
+    const onHashChange = () => setAdminMode(isAdminRoute());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hash = window.location.hash;
+    const match = hash.match(/bonus-grant=([0-9a-fA-F-]{36})/);
+    if (match) {
+      navigate('spin');
+    }
+  }, []);
+
+  const navigate = (nextScreen: Screen) => {
+    if (nextScreen === screen) return;
+    if (connected && profileId) void doMiningClaim();
+    const isTab = ['dashboard', 'mining', 'earnings', 'tasks', 'referrals'].includes(nextScreen);
+    setVisitedScreens((visited) => visited.includes(nextScreen) ? visited : [...visited, nextScreen]);
+    if (isTab) {
+      setNavigationStack([]);
+    } else {
+      setNavigationStack((stack) => [...stack, screen]);
+    }
+    setScreen(nextScreen);
+  };
+
+  const goBack = () => {
+    setNavigationStack((stack) => {
+      const previousScreen = stack.length > 0 ? stack[stack.length - 1] : 'dashboard';
+      setScreen(previousScreen);
+      return stack.slice(0, -1);
+    });
+  };
+
+  const renderVisitedScreen = (target: Screen, content: React.ReactNode) => (
+    <div className={screen === target ? 'block' : 'hidden'}>
+      {visitedScreens.includes(target) ? content : null}
+    </div>
+  );
+
+  if (adminMode) {
+    const exitAdmin = () => {
+      window.location.hash = '';
+      setAdminMode(false);
+    };
+    return <AdminScreen onExit={exitAdmin} />;
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-navy-300 flex flex-col items-center justify-center gap-4">
+        <div className="animate-float">
+          <MintrixLogo size={64} />
+        </div>
+        <p className="text-neon-green text-sm animate-pulse">Loading Mintrix...</p>
+      </div>
+    );
+  }
+
+  if (error || !profile) {
+    return (
+      <div className="min-h-screen bg-navy-300 flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <MintrixLogo size={64} />
+        <p className="text-white text-lg font-bold">Welcome to Mintrix</p>
+        <p className="text-gray-400 text-sm">
+          Please open this app through Telegram via @MintrixEarnBot to start earning.
+        </p>
+      </div>
+    );
+  }
+
+  const inTelegram = isInsideTelegram();
+  const showBottomNav = ['dashboard', 'mining', 'earnings', 'tasks', 'referrals'].includes(screen);
+
+  return (
+    <div className="bg-gradient-animated flex h-[100dvh] min-h-0 flex-col">
+      <DesktopSidebar current={screen} onNavigate={navigate} />
+      <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain no-scrollbar lg:pl-64">
+        {!inTelegram && (
+          <div className="bg-yellow-500/10 border-b border-yellow-500/20 px-4 py-2 flex items-center gap-2 justify-center">
+            <Info size={14} className="text-yellow-400 flex-shrink-0" />
+            <p className="text-[11px] text-yellow-400/80">Demo Mode - Open via Telegram for full features</p>
+          </div>
+        )}
+      {renderVisitedScreen('dashboard', <DashboardScreen onNavigate={navigate} />)}
+      {renderVisitedScreen('mining', <MiningScreen />)}
+      {renderVisitedScreen('earnings', <EarningsScreen onNavigate={navigate} />)}
+      {renderVisitedScreen('tasks', <TasksScreen />)}
+      {renderVisitedScreen('referrals', <ReferralsScreen />)}
+      {renderVisitedScreen('rewards', <RewardsScreen onBack={goBack} />)}
+      {renderVisitedScreen('spin', <SpinScreen onBack={goBack} isActive={screen === 'spin'} />)}
+      {renderVisitedScreen('deposit', <DepositScreen onBack={goBack} />)}
+      {renderVisitedScreen('withdraw', <WithdrawScreen onBack={goBack} focusRequestId={focusWithdrawalId} />)}
+      {renderVisitedScreen('swap', <SwapScreen onBack={goBack} />)}
+      {renderVisitedScreen('settings', <SettingsScreen onNavigate={navigate} onBack={goBack} />)}
+      {renderVisitedScreen('notifications', <NotificationsScreen onBack={goBack} onOpenSupport={(messageId) => {
+        navigate('support');
+        if (messageId) setSupportMessageId(messageId);
+      }} onOpenWithdrawal={(requestId) => {
+        setFocusWithdrawalId(requestId);
+        navigate('withdraw');
+      }} onOpenSpin={() => {
+        navigate('spin');
+      }} onOpenDeposit={() => {
+        navigate('deposit');
+      }} onOpenReferrals={() => {
+        navigate('referrals');
+      }} />)}
+      {renderVisitedScreen('faq', <FaqScreen onBack={goBack} />)}
+      {renderVisitedScreen('support', <SupportScreen onBack={goBack} focusMessageId={supportMessageId} />)}
+      </div>
+      {showBottomNav && (
+        <div className="lg:hidden">
+          <BottomNav current={screen} onNavigate={navigate} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function App() {
+  return (
+    <ThemeProvider>
+      <LanguageProvider>
+        <SoundProvider>
+          <ProfileProvider>
+            <WalletProvider>
+              <AppContent />
+            </WalletProvider>
+          </ProfileProvider>
+        </SoundProvider>
+      </LanguageProvider>
+    </ThemeProvider>
+  );
+}
+
+export default App;

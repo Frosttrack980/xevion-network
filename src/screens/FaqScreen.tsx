@@ -1,0 +1,68 @@
+import { useEffect, useState } from 'react';
+import { useLanguage } from '@/hooks/useLanguage';
+import { faqTranslations } from '@/lib/i18n';
+import { fetchWithdrawalMinimum } from '@/lib/api';
+import { haptic } from '@/lib/telegram';
+import { useSound } from '@/hooks/useSound';
+import { ChevronDown, ArrowLeft } from 'lucide-react';
+import { PageShell } from '@/components/PageShell';
+
+export function FaqScreen({ onBack }: { onBack: () => void }) {
+  const { t, lang } = useLanguage();
+  const { play } = useSound();
+  const [expanded, setExpanded] = useState<number | null>(0);
+  const [minimum, setMinimum] = useState<number | null | undefined>(undefined);
+
+  useEffect(() => {
+    let active = true;
+    void fetchWithdrawalMinimum().then((value) => {
+      if (active) setMinimum(value);
+    });
+    return () => { active = false; };
+  }, []);
+
+  const faqs = faqTranslations[lang] ?? faqTranslations.en;
+
+  return (
+    <PageShell>
+      <div className="flex items-center gap-3 mb-6">
+        <button onClick={onBack} className="p-2 rounded-xl glass-card btn-press">
+          <ArrowLeft size={20} className="text-neon-cyan" />
+        </button>
+        <h1 className="text-2xl font-bold gradient-text">{t.faq_title}</h1>
+      </div>
+
+      <div className="space-y-2">
+        {faqs.map((faq, i) => {
+          const isOpen = expanded === i;
+          return (
+            <div key={i} className="glass-card rounded-2xl overflow-hidden">
+              <button
+                onClick={() => {
+                  haptic('light');
+                  play('tap');
+                  setExpanded(isOpen ? null : i);
+                }}
+                className="w-full p-4 flex items-center justify-between text-left btn-press"
+              >
+                <span className="text-sm font-medium text-white pr-3">{faq.q}</span>
+                <ChevronDown
+                  size={18}
+                  className={`text-gray-400 flex-shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+              {isOpen && (
+                <div className="px-4 pb-4 text-sm text-gray-400 animate-slide-up">
+                  {faq.a.replace(
+                    /\{minimum\}/g,
+                    minimum === undefined ? t.loading_dots : minimum === null ? t.min_withdrawal_unavailable : String(minimum),
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </PageShell>
+  );
+}

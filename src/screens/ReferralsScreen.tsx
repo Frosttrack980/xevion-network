@@ -1,0 +1,208 @@
+import { useState, useEffect, useCallback } from 'react';
+import { useProfile } from '@/hooks/useProfile';
+import { useLanguage } from '@/hooks/useLanguage';
+import { useSound } from '@/hooks/useSound';
+import { formatDate, formatBalance } from '@/lib/format';
+import { copyText } from '@/lib/clipboard';
+import { haptic, shareOnTelegram } from '@/lib/telegram';
+import { fetchReferrals, fetchReferralStats } from '@/lib/api';
+import type { Referral } from '@/lib/supabase';
+import { Users, Copy, Check, Share2, Gift, UserPlus, TrendingUp } from 'lucide-react';
+import { PageShell } from '@/components/PageShell';
+
+type ReferralStatsState = {
+  total_referrals: number;
+  active_referrals: number;
+  total_earnings: number;
+};
+
+export function ReferralsScreen() {
+  const { profile } = useProfile();
+  const { t } = useLanguage();
+  const { play } = useSound();
+  const [referrals, setReferrals] = useState<Referral[]>([]);
+  const [stats, setStats] = useState<ReferralStatsState>({ total_referrals: 0, active_referrals: 0, total_earnings: 0 });
+  const [copied, setCopied] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const profileId = profile?.id;
+  const telegramId = profile?.tg_id;
+
+  const loadReferralData = useCallback(async () => {
+    if (!profileId || telegramId === undefined) return;
+
+    setLoading(true);
+    setLoadError(null);
+    const [referralData, statsResult] = await Promise.all([
+      fetchReferrals(profileId, telegramId),
+      fetchReferralStats(profileId, telegramId),
+    ]);
+
+    if (statsResult.error) {
+      setLoadError(statsResult.error);
+      setLoading(false);
+      return;
+    }
+
+    setReferrals(referralData);
+    if (statsResult.data) setStats(statsResult.data as ReferralStatsState);
+    setLoading(false);
+  }, [profileId, telegramId]);
+
+  useEffect(() => {
+    void loadReferralData();
+  }, [loadReferralData]);
+
+  useEffect(() => {
+    const refreshReferralData = () => {
+      if (document.visibilityState === 'visible') void loadReferralData();
+    };
+
+    window.addEventListener('focus', refreshReferralData);
+    document.addEventListener('visibilitychange', refreshReferralData);
+    return () => {
+      window.removeEventListener('focus', refreshReferralData);
+      document.removeEventListener('visibilitychange', refreshReferralData);
+    };
+  }, [loadReferralData]);
+
+  if (!profile) return null;
+
+  const referralStartParam = `ref_${profile.tg_id}`;
+  const refLink = `https://t.me/MintrixEarnBot?start=${encodeURIComponent(referralStartParam)}`;
+
+  const handleCopy = async (value: string = refLink) => {
+    const copied = await copyText(value);
+    if (!copied) return;
+    haptic('success');
+    play('tap');
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleShare = () => {
+    haptic('light');
+    play('tap');
+    const text = t.share_text.replace(/\s*\{link\}/, '');
+    shareOnTelegram(refLink, text);
+  };
+
+  return (
+    <PageShell>
+      <h1 className="text-2xl font-bold gradient-text mb-2">{t.referrals_title}</h1>
+      <p className="text-sm text-gray-400 mb-6">{t.invite_friends_desc}</p>
+
+      {/* Stats — Total, Active, Earnings */}
+      <div className="grid grid-cols-3 gap-2 mb-6">
+        <div className="glass-card rounded-2xl p-3 text-center min-w-0 overflow-hidden">
+          <Users size={20} className="text-blue-400 mx-auto mb-1" />
+          <p className="text-xl font-bold text-white">{stats.total_referrals}</p>
+          <p className="text-[10px] text-gray-500">{t.total_referrals}</p>
+        </div>
+        <div className="glass-card-cyan rounded-2xl p-3 text-center min-w-0 overflow-hidden">
+          <TrendingUp size={20} className="text-neon-cyan mx-auto mb-1" />
+          <p className="text-xl font-bold text-neon-cyan">{stats.active_referrals}</p>
+          <p className="text-[10px] text-gray-500">{t.active_referrals}</p>
+        </div>
+        <div className="glass-card rounded-2xl p-3 text-center min-w-0 overflow-hidden">
+          <Gift size={20} className="text-neon-green mx-auto mb-1" />
+          <p className="text-[clamp(0.9rem,5vw,1.25rem)] leading-tight font-bold text-neon-green tabular-nums break-all">{formatBalance(stats.total_earnings)}</p>
+          <p className="text-[10px] text-gray-500">{t.referral_earnings}</p>
+        </div>
+      </div>
+
+      {/* 15% bonus info banner */}
+      <div className="bg-neon-green/10 border border-neon-green/20 rounded-xl p-3 mb-6 flex items-start gap-2">
+        <Gift size={16} className="text-neon-green flex-shrink-0 mt-0.5" />
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-neon-green break-words">{t.deposit_bonus}</p>
+          <p className="text-[11px] text-neon-green/70 mt-0.5 break-words">
+            {t.bonus_desc}
+          </p>
+        </div>
+      </div>
+
+      {/* Referral Link Card */}
+      <div className="glass-card rounded-2xl p-5 mb-6">
+        <div className="flex items-center gap-2 mb-3">
+          <UserPlus size={18} className="text-neon-cyan" />
+          <p className="text-sm font-semibold text-white">{t.your_referral_link}</p>
+        </div>
+        <div className="bg-navy-300 rounded-xl p-3 mb-3">
+          <p className="text-xs text-gray-400 font-mono break-all">{refLink}</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            onClick={() => handleCopy()}
+            className="py-2.5 rounded-xl bg-neon-green/10 border border-neon-green/30 text-neon-green font-medium text-sm btn-press flex items-center justify-center gap-2"
+          >
+            {copied ? <Check size={16} /> : <Copy size={16} />}
+            {copied ? t.copied : t.copy}
+          </button>
+          <button
+            onClick={handleShare}
+            className="py-2.5 rounded-xl bg-neon-cyan/10 border border-neon-cyan/30 text-neon-cyan font-medium text-sm btn-press flex items-center justify-center gap-2"
+          >
+            <Share2 size={16} /> {t.share}
+          </button>
+        </div>
+      </div>
+
+
+      {/* Referral List */}
+      <h2 className="text-sm font-semibold text-gray-300 mb-3">{t.invited_friends}</h2>
+      <div className="space-y-2">
+        {loading && (
+          <div className="glass-card rounded-xl p-6 text-center">
+            <p className="text-sm text-gray-500">{t.loading_dots}</p>
+          </div>
+        )}
+        {!loading && loadError && (
+          <div className="glass-card rounded-xl p-5 text-center">
+            <p className="text-sm text-red-400">{loadError}</p>
+            <button onClick={() => void loadReferralData()} className="mt-3 rounded-lg border border-neon-cyan/30 px-3 py-2 text-xs font-semibold text-neon-cyan btn-press">
+              {t.try_again}
+            </button>
+          </div>
+        )}
+        {!loading && !loadError && referrals.length === 0 && (
+          <div className="glass-card rounded-xl p-6 text-center">
+            <Users size={32} className="text-gray-600 mx-auto mb-2" />
+            <p className="text-sm text-gray-500">{t.no_referrals}</p>
+            <p className="text-xs text-gray-600 mt-1">{t.share_to_earn}</p>
+          </div>
+        )}
+        {referrals.map((ref) => {
+          const name = ref.referred_username
+            ? `@${ref.referred_username}`
+            : ref.referred_first_name || t.anonymous;
+          const isActive = ref.referred_has_confirmed_deposit;
+          return (
+            <div key={ref.id} className="glass-card rounded-xl p-3 flex items-center justify-between gap-3 min-w-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-neon-green/20 to-neon-cyan/20 flex items-center justify-center">
+                  <Users size={16} className="text-neon-cyan" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-white truncate">{name}</p>
+                  <p className="text-[10px] text-gray-500">{formatDate(ref.created_at)}</p>
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                {isActive ? (
+                  <span className="text-[10px] font-bold text-neon-green flex items-center gap-1">
+                    <TrendingUp size={10} /> {t.active}
+                  </span>
+                ) : (
+                  <span className="text-[10px] text-gray-500">{t.inactive}</span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </PageShell>
+  );
+}
+
+

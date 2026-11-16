@@ -1,0 +1,147 @@
+export function formatBalance(amount: number): string {
+  return Number.isFinite(amount) ? amount.toFixed(6) : '0.000000';
+}
+
+export function formatMiningRate(rate: number): string {
+  return rate.toFixed(6);
+}
+
+export function formatNumber(amount: number): string {
+  if (amount >= 1000000) return (amount / 1000000).toFixed(2) + 'M';
+  if (amount >= 1000) return (amount / 1000).toFixed(2) + 'K';
+  return amount.toFixed(0);
+}
+
+const APP_TIME_ZONE = 'Asia/Dhaka';
+
+export function getAppDateKey(date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: APP_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
+
+export function formatDate(date: string): string {
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+export function formatTime(date: string): string {
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+}
+
+export function formatDateTime(date: string): string {
+  return `${formatDate(date)} ${formatTime(date)}`;
+}
+
+export function timeUntilTomorrow(): string {
+  const now = new Date();
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(0, 0, 0, 0);
+  const diff = tomorrow.getTime() - now.getTime();
+  const hours = Math.floor(diff / (1000 * 60 * 60));
+  const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+  return `${hours}h ${minutes}m`;
+}
+
+const BOUNCEABLE_TAG = 0x11;
+const NON_BOUNCEABLE_TAG = 0x51;
+
+function hexToBytes(hex: string): Uint8Array {
+  const cleanHex = hex.startsWith('0x') ? hex.slice(2) : hex;
+  const bytes = new Uint8Array(cleanHex.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(cleanHex.substr(i * 2, 2), 16);
+  }
+  return bytes;
+}
+
+function crc16(data: Uint8Array): number {
+  let crc = 0;
+  for (let i = 0; i < data.length; i++) {
+    crc ^= data[i] << 8;
+    for (let j = 0; j < 8; j++) {
+      crc = (crc & 0x8000) !== 0 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+    }
+  }
+  return crc & 0xffff;
+}
+
+function bytesToBase64Url(data: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < data.length; i++) {
+    binary += String.fromCharCode(data[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToBytes(value: string): Uint8Array | null {
+  try {
+    const normalized = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4);
+    const binary = atob(normalized);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+export function isValidTonAddress(address: string): boolean {
+  const value = address.trim();
+  if (/^-?\d:[0-9a-fA-F]{64}$/.test(value)) {
+    const workchain = Number(value.split(':')[0]);
+    return workchain === 0 || workchain === -1;
+  }
+
+  if (!/^[A-Za-z0-9_-]{48}$/.test(value)) return false;
+  const bytes = base64UrlToBytes(value);
+  if (!bytes || bytes.length !== 36) return false;
+  if ((bytes[0] & 0x3f) !== BOUNCEABLE_TAG && (bytes[0] & 0x3f) !== NON_BOUNCEABLE_TAG) return false;
+
+  const payload = bytes.slice(0, 34);
+  const expectedCrc = (bytes[34] << 8) | bytes[35];
+  return crc16(payload) === expectedCrc;
+}
+
+export function toUserFriendlyAddress(rawAddress: string, bounceable = true): string {
+  if (!rawAddress) return rawAddress;
+
+  let workchain: number;
+  let keyBytes: Uint8Array;
+  if (/^[A-Za-z0-9\-_]{48}$/.test(rawAddress)) {
+    const bytes = base64UrlToBytes(rawAddress);
+    if (!bytes || bytes.length !== 36 || (bytes[0] & 0x3f) !== BOUNCEABLE_TAG && (bytes[0] & 0x3f) !== NON_BOUNCEABLE_TAG) return rawAddress;
+    const payload = bytes.slice(0, 34);
+    const expectedCrc = (bytes[34] << 8) | bytes[35];
+    if (crc16(payload) !== expectedCrc) return rawAddress;
+    workchain = payload[1] === 0xff ? -1 : payload[1];
+    keyBytes = payload.slice(2);
+  } else {
+    const parts = rawAddress.split(':');
+    if (parts.length !== 2) return rawAddress;
+    workchain = parseInt(parts[0], 10);
+    keyBytes = hexToBytes(parts[1]);
+  }
+
+  if (!Number.isInteger(workchain) || (workchain !== 0 && workchain !== -1) || keyBytes.length !== 32) return rawAddress;
+
+  const preimage = new Uint8Array(34);
+  preimage[0] = bounceable ? BOUNCEABLE_TAG : NON_BOUNCEABLE_TAG;
+  preimage[1] = workchain < 0 ? 0xff : workchain & 0xff;
+  preimage.set(keyBytes, 2);
+
+  const crc = crc16(preimage);
+  const fullData = new Uint8Array(36);
+  fullData.set(preimage, 0);
+  fullData[34] = (crc >> 8) & 0xff;
+  fullData[35] = crc & 0xff;
+
+  return bytesToBase64Url(fullData);
+}

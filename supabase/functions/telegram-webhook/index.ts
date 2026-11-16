@@ -1,0 +1,156 @@
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey, X-Telegram-Bot-Api-Secret-Token',
+};
+
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
+
+function response(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { status: 200, headers: corsHeaders });
+  }
+
+  try {
+    if (req.method !== 'POST') return response({ ok: true });
+
+    const webhookSecret = Deno.env.get('ADMIN_SECRET')?.replace(/[^A-Za-z0-9_-]/g, '');
+    if (!webhookSecret || req.headers.get('x-telegram-bot-api-secret-token') !== webhookSecret) {
+      return response({ error: 'Unauthorized' }, 401);
+    }
+
+    const update = await req.json() as {
+      message?: {
+        chat?: { id?: number };
+        text?: string;
+      };
+      chat_join_request?: {
+        chat?: { id?: number };
+        from?: { id?: number; username?: string };
+      };
+    };
+
+    if (update.chat_join_request) {
+      const joinChatId = update.chat_join_request.chat?.id;
+      const joinTgId = update.chat_join_request.from?.id;
+      const supabaseUrl = Deno.env.get('SUPABASE_URL');
+      const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+      if (!joinChatId || !joinTgId || !supabaseUrl || !serviceKey) return response({ ok: true });
+
+      const supabase = createClient(supabaseUrl, serviceKey);
+      const chatIdText = String(joinChatId);
+      const { data: joinTask, error: joinTaskError } = await supabase
+        .from('tasks')
+        .select('id')
+        .eq('verification_type', 'channel_join_request')
+        .eq('verification_channel_id', chatIdText)
+        .maybeSingle();
+      if (joinTaskError) {
+        console.error('Join request task lookup failed:', joinTaskError);
+        return response({ error: 'Join request could not be recorded' }, 500);
+      }
+      if (joinTask) {
+        const { error: insertError } = await supabase
+          .from('channel_join_requests')
+          .upsert(
+            {
+              tg_id: joinTgId,
+              chat_id: chatIdText,
+              username: update.chat_join_request.from?.username ?? null,
+            },
+            { onConflict: 'tg_id,chat_id', ignoreDuplicates: true },
+          );
+        if (insertError) {
+          console.error('Join request could not be saved:', insertError);
+          return response({ error: 'Join request could not be recorded' }, 500);
+        }
+
+        const { data: joinProfile } = await supabase
+          .from('profiles')
+          .select('id')
+          .eq('tg_id', joinTgId)
+          .maybeSingle();
+        if (joinProfile) {
+          const { data: joinToken, error: joinTokenError } = await supabase.rpc('create_task_verification_token', {
+            p_profile_id: joinProfile.id,
+            p_task_id: joinTask.id,
+            p_tg_id: joinTgId,
+          });
+          if (joinTokenError) console.error('Join reward token failed:', joinTokenError);
+          if (joinToken) {
+            const { data: joinResult, error: joinRewardError } = await supabase.rpc('complete_task', {
+              p_profile_id: joinProfile.id,
+              p_task_id: joinTask.id,
+              p_tg_id: joinTgId,
+              p_verification_token: joinToken,
+            });
+            if (joinRewardError || joinResult?.error) {
+              console.error('Join reward not granted:', joinRewardError ?? joinResult?.error);
+            }
+          }
+        }
+      }
+      return response({ ok: true });
+    }
+    const chatId = update.message?.chat?.id;
+    const messageParts = update.message?.text?.trim().split(/\s+/) ?? [];
+    const command = messageParts[0]?.split('@', 1)[0].toLowerCase();
+    const referralPayload = messageParts[1]?.match(/^ref_[A-Za-z0-9_-]{1,64}$/)?.[0];
+
+    if (!chatId || (command !== '/start' && command !== '/restart')) {
+      return response({ ok: true });
+    }
+
+    const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
+    if (!botToken) {
+      console.error('Telegram welcome message could not be sent: bot token is unavailable');
+      return response({ error: 'Telegram service unavailable' }, 500);
+    }
+
+    const webAppUrl = new URL('https://mintrix-preview.pages.dev/');
+    if (referralPayload) webAppUrl.searchParams.set('startapp', referralPayload);
+
+    const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: [
+          '🚀 <b>Welcome to Mintrix — Cloud Mining & MNX Rewards</b>',
+          '',
+          '⛏️ Activate mining plans, earn MNX, complete tasks, spin daily, and invite friends for 15% deposit rewards.',
+          '',
+          '💰 Start mining and grow your rewards.',
+          '🎯 Complete tasks and claim bonuses.',
+          '🎁 Spin daily and unlock prizes.',
+          '👥 Invite friends and earn together.',
+          '',
+          '<b>Mine · Earn · Evolve. 💎</b>',
+        ].join('\n'),
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [[
+            { text: 'Open Mintrix', web_app: { url: webAppUrl.toString() } },
+          ]],
+        },
+      }),
+    });
+
+    const telegramResult = await telegramResponse.json().catch(() => null) as { ok?: boolean } | null;
+    if (!telegramResponse.ok || !telegramResult?.ok) {
+      console.error('Telegram welcome message failed:', telegramResult);
+      return response({ error: 'Telegram message could not be sent' }, 502);
+    }
+
+    return response({ ok: true });
+  } catch (error) {
+    console.error('telegram-webhook error:', error);
+    return response({ error: 'Webhook processing failed' }, 500);
+  }
+});
