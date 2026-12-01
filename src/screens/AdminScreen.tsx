@@ -70,7 +70,6 @@ export function AdminScreen({ onExit }: { onExit: () => void }) {
         setAuthError('Your admin session has expired.');
       } else {
         setAuthed(true);
-        void configureTelegramBot();
       }
       setCheckingSession(false);
     });
@@ -91,7 +90,6 @@ export function AdminScreen({ onExit }: { onExit: () => void }) {
     }
     setAdminSecret(trimmedSecret);
     setAuthed(true);
-    void configureTelegramBot();
     setAuthError('');
     setCheckingSession(false);
   };
@@ -107,7 +105,7 @@ export function AdminScreen({ onExit }: { onExit: () => void }) {
       <div className="min-h-screen bg-navy-300 bg-gradient-animated flex flex-col items-center justify-center px-6">
         <div className="glass-card rounded-3xl p-8 w-full max-w-sm border-aurevix-electric/25 shadow-aurevix">
           <div className="flex items-center gap-3.5 mb-6">
-            <AurevixLogo size="md" />
+            <AurevixLogo size={40} />
             <div>
               <h1 className="font-display text-xl font-bold text-white tracking-tight">Admin Panel</h1>
               <p className="text-xs text-aurevix-silver">AUREVIX Control Center</p>
@@ -206,7 +204,7 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
       <div className="sticky top-0 z-40 bg-navy-200/95 backdrop-blur-xl border-b border-aurevix-electric/20">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <AurevixLogo size="sm" />
+            <AurevixLogo size={32} />
             <span className="font-display text-sm font-bold text-white tracking-tight">AUREVIX Admin</span>
           </div>
           <div className="flex items-center gap-2">
@@ -793,6 +791,60 @@ function AdminSettingsTab() {
   );
 }
 
+function AdminConfirmModal({
+  title,
+  message,
+  confirmLabel = 'Confirm',
+  danger = false,
+  loading = false,
+  onCancel,
+  onConfirm,
+}: {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  danger?: boolean;
+  loading?: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={onCancel}>
+      <div className="glass-card rounded-2xl p-5 w-full max-w-sm border border-white/10" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-base font-bold text-white">{title}</h3>
+          <button type="button" onClick={onCancel} disabled={loading} className="text-gray-400 hover:text-white disabled:opacity-50">
+            <X size={18} />
+          </button>
+        </div>
+        <p className="text-xs text-gray-300 leading-relaxed mb-5">{message}</p>
+        <div className="flex gap-2.5">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={loading}
+            className="flex-1 py-2.5 rounded-xl border border-white/10 text-gray-300 text-sm font-medium hover:bg-white/5 disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={loading}
+            className={`flex-1 py-2.5 rounded-xl border font-semibold text-sm btn-press disabled:opacity-50 ${
+              danger
+                ? 'bg-red-500/15 border-red-500/35 text-red-400'
+                : 'bg-aurevix-electric/15 border-aurevix-electric/40 text-aurevix-sky'
+            }`}
+          >
+            {loading ? 'Processing...' : confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function StatusRow({ label, value, good }: { label: string; value: string; good: boolean }) {
   return <div className="flex items-center justify-between gap-3"><span className="text-gray-500">{label}</span><span className={good ? 'text-emerald-400' : 'text-orange-300'}>{value}</span></div>;
 }
@@ -801,6 +853,8 @@ function OverviewTab({ stats, loading, onStatsRefresh }: { stats: AdminStats | n
   const [bannedUsers, setBannedUsers] = useState<BannedUser[]>([]);
   const [bannedLoading, setBannedLoading] = useState(false);
   const [unbanning, setUnbanning] = useState<string | null>(null);
+  const [confirmUnbanUser, setConfirmUnbanUser] = useState<BannedUser | null>(null);
+  const [banNotice, setBanNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const loadBanned = useCallback(async () => {
     setBannedLoading(true);
@@ -811,17 +865,18 @@ function OverviewTab({ stats, loading, onStatsRefresh }: { stats: AdminStats | n
 
   useEffect(() => { void loadBanned(); }, [loadBanned]);
 
-  const handleUnban = async (user: BannedUser) => {
-    const label = user.username ? `@${user.username}` : user.first_name ?? 'this user';
-    if (!window.confirm(`Unban ${label}? They will regain full access to the app.`)) return;
+  const executeUnban = async (user: BannedUser) => {
     setUnbanning(user.id);
+    setBanNotice(null);
     const result = await setUserBanStatus(user.id, false);
     setUnbanning(null);
+    setConfirmUnbanUser(null);
     if (result.error) {
-      window.alert(result.error);
+      setBanNotice({ type: 'error', message: result.error });
       return;
     }
     setBannedUsers((current) => current.filter((u) => u.id !== user.id));
+    setBanNotice({ type: 'success', message: `${user.username ? `@${user.username}` : user.first_name ?? 'User'} has been unbanned.` });
     onStatsRefresh();
   };
 
@@ -845,6 +900,11 @@ function OverviewTab({ stats, loading, onStatsRefresh }: { stats: AdminStats | n
 
       <div>
         <SectionHeader title="Banned Users" count={bannedUsers.length} />
+        {banNotice && (
+          <div className={`mb-3 rounded-xl border px-3 py-2 text-xs ${banNotice.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>
+            {banNotice.message}
+          </div>
+        )}
         {bannedLoading ? (
           <div className="text-center text-gray-500 py-8">Loading...</div>
         ) : bannedUsers.length === 0 ? (
@@ -868,7 +928,7 @@ function OverviewTab({ stats, loading, onStatsRefresh }: { stats: AdminStats | n
                     </div>
                   </div>
                   <button
-                    onClick={() => void handleUnban(user)}
+                    onClick={() => setConfirmUnbanUser(user)}
                     disabled={unbanning === user.id}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold btn-press disabled:opacity-50 flex-shrink-0"
                   >
@@ -881,6 +941,16 @@ function OverviewTab({ stats, loading, onStatsRefresh }: { stats: AdminStats | n
           </div>
         )}
       </div>
+      {confirmUnbanUser && (
+        <AdminConfirmModal
+          title="Unban User"
+          message={`Unban ${confirmUnbanUser.username ? `@${confirmUnbanUser.username}` : confirmUnbanUser.first_name ?? 'this user'}? They will regain full access to the app.`}
+          confirmLabel="Unban User"
+          loading={unbanning === confirmUnbanUser.id}
+          onCancel={() => setConfirmUnbanUser(null)}
+          onConfirm={() => void executeUnban(confirmUnbanUser)}
+        />
+      )}
     </div>
   );
 }
@@ -1159,6 +1229,7 @@ function UserDetailModal({ user, detail, onClose, onBanStatusChange, onDetailCha
 }) {
   const [banLoading, setBanLoading] = useState(false);
   const [banError, setBanError] = useState('');
+  const [confirmBanNext, setConfirmBanNext] = useState<boolean | null>(null);
   const [walletCopied, setWalletCopied] = useState(false);
   const [bonusBalance, setBonusBalance] = useState(user.bonus_spins);
   useEffect(() => { setBonusBalance(user.bonus_spins); }, [user.bonus_spins]);
@@ -1208,16 +1279,7 @@ function UserDetailModal({ user, detail, onClose, onBanStatusChange, onDetailCha
         </div>
         {banError && <p className="text-xs text-red-400 mb-3">{banError}</p>}
         <button
-          onClick={async () => {
-            const nextBanned = !user.is_banned;
-            const action = nextBanned ? 'ban' : 'unban';
-            if (!window.confirm(`Are you sure you want to ${action} this user?`)) return;
-            setBanLoading(true);
-            setBanError('');
-            const error = await onBanStatusChange(nextBanned);
-            setBanLoading(false);
-            if (error) setBanError(error);
-          }}
+          onClick={() => setConfirmBanNext(!user.is_banned)}
           disabled={banLoading}
           className={`w-full mb-4 py-2.5 rounded-xl text-sm font-semibold btn-press disabled:opacity-50 ${
             user.is_banned
@@ -1227,6 +1289,25 @@ function UserDetailModal({ user, detail, onClose, onBanStatusChange, onDetailCha
         >
           {banLoading ? 'Updating...' : user.is_banned ? 'Unban User' : 'Ban User'}
         </button>
+        {confirmBanNext !== null && (
+          <AdminConfirmModal
+            title={confirmBanNext ? 'Ban User' : 'Unban User'}
+            message={`Are you sure you want to ${confirmBanNext ? 'ban' : 'unban'} this user?`}
+            confirmLabel={confirmBanNext ? 'Ban User' : 'Unban User'}
+            danger={confirmBanNext}
+            loading={banLoading}
+            onCancel={() => setConfirmBanNext(null)}
+            onConfirm={async () => {
+              const target = confirmBanNext;
+              setBanLoading(true);
+              setBanError('');
+              const error = await onBanStatusChange(target);
+              setBanLoading(false);
+              setConfirmBanNext(null);
+              if (error) setBanError(error);
+            }}
+          />
+        )}
         {detail && (
           <SpecialSpinAccessSection
             profileId={user.id}
@@ -1859,7 +1940,9 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
     });
   };
 
-  const handleSubmit = async () => {
+  const [confirmGrantOpen, setConfirmGrantOpen] = useState(false);
+
+  const handleSubmit = () => {
     const amt = parseInt(amount, 10);
     if (!Number.isInteger(amt) || amt <= 0 || amt > 1000) {
       setError('Enter a whole number between 1 and 1000.');
@@ -1870,14 +1953,6 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
       setError('Select at least one member.');
       return;
     }
-    const confirmMsg = scope === 'all'
-      ? `Grant ${amt} bonus spins to ALL members?`
-      : `Grant ${amt} bonus spins to ${targetIds.length} member${targetIds.length > 1 ? 's' : ''}?`;
-    if (!window.confirm(confirmMsg)) return;
-
-    const trimmedReason = reason.trim() || undefined;
-    let claimDeadlineSeconds: number | null = null;
-    let usageExpirySeconds: number | null = null;
     const cdh = parseFloat(claimDeadlineHours);
     const ueh = parseFloat(usageExpiryHours);
     if (claimDeadlineHours.trim() !== '' && (!Number.isFinite(cdh) || cdh <= 0)) {
@@ -1888,8 +1963,19 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
       setError('Usage expiry must be a positive number of hours (or leave blank for none).');
       return;
     }
-    if (claimDeadlineHours.trim() !== '') claimDeadlineSeconds = Math.round(cdh * 3600);
-    if (usageExpiryHours.trim() !== '') usageExpirySeconds = Math.round(ueh * 3600);
+    setError('');
+    setConfirmGrantOpen(true);
+  };
+
+  const executeGrant = async () => {
+    setConfirmGrantOpen(false);
+    const amt = parseInt(amount, 10);
+    const targetIds = scope === 'all' ? [] : [...selected];
+    const trimmedReason = reason.trim() || undefined;
+    const cdh = parseFloat(claimDeadlineHours);
+    const ueh = parseFloat(usageExpiryHours);
+    const claimDeadlineSeconds = claimDeadlineHours.trim() !== '' ? Math.round(cdh * 3600) : null;
+    const usageExpirySeconds = usageExpiryHours.trim() !== '' ? Math.round(ueh * 3600) : null;
     const sendKey = JSON.stringify([scope, [...targetIds].sort(), amt, trimmedReason ?? '', claimDeadlineSeconds, usageExpirySeconds]);
     const pending = loadPendingBonusSend();
     const sendId = pending?.key === sendKey ? pending.sendId : crypto.randomUUID();
@@ -2065,6 +2151,17 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
             : completed ? 'Done' : `Grant ${amount || '0'} spins${scope === 'all' ? ' to all' : ''}`}
         </button>
       </div>
+      {confirmGrantOpen && (
+        <AdminConfirmModal
+          title="Confirm Bonus Spin Grant"
+          message={scope === 'all'
+            ? `Grant ${parseInt(amount, 10) || 0} bonus spins to ALL members?`
+            : `Grant ${parseInt(amount, 10) || 0} bonus spins to ${selected.size} member${selected.size > 1 ? 's' : ''}?`}
+          confirmLabel="Grant Spins"
+          onCancel={() => setConfirmGrantOpen(false)}
+          onConfirm={() => void executeGrant()}
+        />
+      )}
     </div>
   );
 }
@@ -2083,9 +2180,10 @@ function BonusSpinsSection({ profileId, balance, grants, onChanged }: { profileI
   }, 0);
   const [revokeAmount, setRevokeAmount] = useState('1');
   const [submitting, setSubmitting] = useState(false);
+  const [confirmRevokeAmt, setConfirmRevokeAmt] = useState<number | null>(null);
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const handleRevoke = async () => {
+  const handleRevoke = () => {
     const amt = parseInt(revokeAmount, 10);
     if (!Number.isInteger(amt) || amt <= 0) {
       setMsg({ type: 'error', text: 'Enter a positive whole number.' });
@@ -2095,11 +2193,15 @@ function BonusSpinsSection({ profileId, balance, grants, onChanged }: { profileI
       setMsg({ type: 'error', text: `Only ${revocableBalance} usable spins remain.` });
       return;
     }
-    if (!window.confirm(`Revoke ${Math.min(amt, revocableBalance)} unused bonus spins from this member?`)) return;
+    setConfirmRevokeAmt(amt);
+  };
+
+  const executeRevoke = async (amt: number) => {
     setSubmitting(true);
     setMsg(null);
     const result = await revokeBonusSpins(profileId, amt);
     setSubmitting(false);
+    setConfirmRevokeAmt(null);
     if (result.error) {
       setMsg({ type: 'error', text: result.error });
       return;
@@ -2167,6 +2269,17 @@ function BonusSpinsSection({ profileId, balance, grants, onChanged }: { profileI
       )}
 
       {msg && <p className={`text-[11px] mt-2 ${msg.type === 'error' ? 'text-red-400' : 'text-emerald-400'}`}>{msg.text}</p>}
+      {confirmRevokeAmt !== null && (
+        <AdminConfirmModal
+          title="Revoke Bonus Spins"
+          message={`Revoke ${Math.min(confirmRevokeAmt, revocableBalance)} unused bonus spins from this member?`}
+          confirmLabel="Revoke Spins"
+          danger
+          loading={submitting}
+          onCancel={() => setConfirmRevokeAmt(null)}
+          onConfirm={() => void executeRevoke(confirmRevokeAmt)}
+        />
+      )}
     </div>
   );
 }
@@ -2192,6 +2305,8 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
   const [confirmDeposit, setConfirmDeposit] = useState<AdminDeposit | null>(null);
   const [failDepositId, setFailDepositId] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [depositNotice, setDepositNotice] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -2213,24 +2328,29 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
 
   const handleFailDeposit = async (depositId: string) => {
     setActionLoading(depositId);
+    setDepositNotice(null);
     const { error } = await failAdminDeposit(depositId);
     setActionLoading(null);
     setFailDepositId(null);
     if (error) {
-      alert(`Error: ${error}`);
+      setDepositNotice({ type: 'error', message: error });
     } else {
+      setDepositNotice({ type: 'success', message: 'Deposit marked as failed.' });
       load();
     }
   };
 
   const handleConfirmDeposit = async (depositId: string, onChainTxHash?: string) => {
     setActionLoading(depositId);
+    setConfirmError(null);
+    setDepositNotice(null);
     const { error } = await confirmAdminDeposit(depositId, onChainTxHash);
     setActionLoading(null);
     if (error) {
-      alert(`Error: ${error}`);
+      setConfirmError(error);
     } else {
       setConfirmDeposit(null);
+      setDepositNotice({ type: 'success', message: 'Deposit confirmed and credited.' });
       load();
     }
   };
@@ -2240,6 +2360,11 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
   return (
     <div>
       <SectionHeader title="Deposits" count={deposits.length} />
+      {depositNotice && (
+        <div className={`mb-4 rounded-xl border px-3 py-2 text-xs ${depositNotice.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>
+          {depositNotice.message}
+        </div>
+      )}
       <div className="flex gap-2 mb-4">
         {filters.map(f => (
           <button
@@ -2360,9 +2485,10 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
       {confirmDeposit && (
         <ConfirmDepositModal
           deposit={confirmDeposit}
-          onClose={() => setConfirmDeposit(null)}
+          onClose={() => { setConfirmDeposit(null); setConfirmError(null); }}
           onConfirm={(onChainTxHash) => handleConfirmDeposit(confirmDeposit.id, onChainTxHash)}
           loading={actionLoading === confirmDeposit.id}
+          error={confirmError}
         />
       )}
     </div>
@@ -2370,12 +2496,13 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
 }
 
 function ConfirmDepositModal({
-  deposit, onClose, onConfirm, loading,
+  deposit, onClose, onConfirm, loading, error,
 }: {
   deposit: AdminDeposit;
   onClose: () => void;
   onConfirm: (onChainTxHash: string) => void;
   loading: boolean;
+  error: string | null;
 }) {
   const [onChainTxHash, setOnChainTxHash] = useState(deposit.on_chain_tx_hash ?? '');
 
@@ -2410,6 +2537,12 @@ function ConfirmDepositModal({
           </div>
         </div>
 
+        {error && (
+          <div className="mb-3 rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+            {error}
+          </div>
+        )}
+
         <button
           onClick={() => onConfirm(onChainTxHash.trim())}
           disabled={loading || !onChainTxHash.trim()}
@@ -2429,6 +2562,8 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [actionModal, setActionModal] = useState<{ withdrawal: AdminWithdrawal; action: 'approve' | 'reject' | 'paid' | 'undo_paid' | 'correct_hash' } | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [withdrawalNotice, setWithdrawalNotice] = useState<{ type: 'error' | 'warning' | 'success'; message: string } | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -2449,14 +2584,18 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
 
   const handleAction = async (requestId: string, action: 'approve' | 'reject' | 'paid' | 'undo_paid' | 'correct_hash', adminNote?: string, txHash?: string) => {
     setActionLoading(requestId);
+    setActionError(null);
+    setWithdrawalNotice(null);
     const { error, warning } = await processWithdrawalAction(requestId, action, adminNote, txHash);
     setActionLoading(null);
     if (error) {
-      alert(`Error: ${error}`);
+      setActionError(error);
     } else {
       setActionModal(null);
       load();
-      if (warning) alert(warning);
+      if (warning) {
+        setWithdrawalNotice({ type: 'warning', message: warning });
+      }
     }
   };
 
@@ -2465,6 +2604,17 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
   return (
     <div>
       <SectionHeader title="Withdrawals" count={withdrawals.length} />
+      {withdrawalNotice && (
+        <div className={`mb-4 rounded-xl border px-3 py-2 text-xs ${
+          withdrawalNotice.type === 'error'
+            ? 'border-red-500/20 bg-red-500/10 text-red-300'
+            : withdrawalNotice.type === 'warning'
+              ? 'border-amber-500/25 bg-amber-500/10 text-amber-300'
+              : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
+        }`}>
+          {withdrawalNotice.message}
+        </div>
+      )}
       <div className="flex gap-2 mb-4 overflow-x-auto no-scrollbar">
         {filters.map(f => (
           <button
@@ -2611,9 +2761,10 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
         <WithdrawalActionModal
           withdrawal={actionModal.withdrawal}
           action={actionModal.action}
-          onClose={() => setActionModal(null)}
+          onClose={() => { setActionModal(null); setActionError(null); }}
           onConfirm={(note, txHash) => handleAction(actionModal.withdrawal.id, actionModal.action, note, txHash)}
           loading={actionLoading === actionModal.withdrawal.id}
+          error={actionError}
         />
       )}
     </div>
@@ -2621,13 +2772,14 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
 }
 
 function WithdrawalActionModal({
-  withdrawal, action, onClose, onConfirm, loading,
+  withdrawal, action, onClose, onConfirm, loading, error,
 }: {
   withdrawal: AdminWithdrawal;
   action: 'approve' | 'reject' | 'paid' | 'undo_paid' | 'correct_hash';
   onClose: () => void;
   onConfirm: (note: string, txHash: string) => void;
   loading: boolean;
+  error: string | null;
 }) {
   const [note, setNote] = useState('');
   const [txHash, setTxHash] = useState(action === 'correct_hash' ? withdrawal.tx_hash ?? '' : '');
@@ -2693,6 +2845,11 @@ function WithdrawalActionModal({
             className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none resize-none"
           />
         </div>
+        {error && (
+          <div className="mb-3 rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+            {error}
+          </div>
+        )}
         <button
           onClick={() => onConfirm(note, txHash)}
           disabled={loading || ((action === 'paid' || action === 'correct_hash') && !txHash.trim())}
@@ -2772,6 +2929,7 @@ function TasksTab() {
   const [editChannelId, setEditChannelId] = useState('');
   const [taskSaving, setTaskSaving] = useState(false);
   const [taskNotice, setTaskNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [pendingTaskUpdates, setPendingTaskUpdates] = useState<{ taskId: string; updates: { title?: string; verificationChannelId?: string; reward?: number } } | null>(null);
 
   useEffect(() => {
     fetchAdminTasks().then(data => {
@@ -2815,6 +2973,20 @@ function TasksTab() {
     setTaskNotice(null);
   };
 
+  const executeSaveTask = async (taskId: string, updates: { title?: string; verificationChannelId?: string; reward?: number }) => {
+    setTaskSaving(true);
+    const result = await updateAdminTask(taskId, updates);
+    setTaskSaving(false);
+    setPendingTaskUpdates(null);
+    if (result.error || !result.task) {
+      setEditError(result.error ?? 'Could not update task.');
+      return;
+    }
+    applyTaskUpdate(result.task);
+    setEditingTask(null);
+    setTaskNotice({ type: 'success', message: 'Task updated.' });
+  };
+
   const handleSaveTask = async () => {
     if (!editingTask) return;
     const updates: { title?: string; verificationChannelId?: string; reward?: number } = {};
@@ -2830,23 +3002,15 @@ function TasksTab() {
     const channelId = editChannelId.trim();
     const channelChanged = hasChannel && channelId !== (editingTask.verification_channel_id ?? '');
     if (channelChanged) {
-      if (!window.confirm('Changing the channel ID re-opens this task for every user, including those who already completed it. Continue?')) return;
       updates.verificationChannelId = channelId;
+      setPendingTaskUpdates({ taskId: editingTask.id, updates });
+      return;
     }
     if (Object.keys(updates).length === 0) {
       setEditingTask(null);
       return;
     }
-    setTaskSaving(true);
-    const result = await updateAdminTask(editingTask.id, updates);
-    setTaskSaving(false);
-    if (result.error || !result.task) {
-      setEditError(result.error ?? 'Could not update task.');
-      return;
-    }
-    applyTaskUpdate(result.task);
-    setEditingTask(null);
-    setTaskNotice({ type: 'success', message: 'Task updated.' });
+    await executeSaveTask(editingTask.id, updates);
   };
 
   const activeTasks = tasks.filter((task) => task.is_active);
@@ -2985,6 +3149,17 @@ function TasksTab() {
               </div>
             </div>
           </div>
+        )}
+        {pendingTaskUpdates && (
+          <AdminConfirmModal
+            title="Re-open Task For All Users?"
+            message="Changing the channel ID re-opens this task for every user, including those who already completed it. Continue?"
+            confirmLabel="Save & Re-open"
+            danger
+            loading={taskSaving}
+            onCancel={() => setPendingTaskUpdates(null)}
+            onConfirm={() => void executeSaveTask(pendingTaskUpdates.taskId, pendingTaskUpdates.updates)}
+          />
         )}
     </div>
   );
@@ -3416,6 +3591,7 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
   const [sending, setSending] = useState(false);
   const [replyResult, setReplyResult] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [supportNotice, setSupportNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -3463,11 +3639,11 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
     load();
   };
 
-  const handleDeleteMessage = async (messageId: string) => {
-    if (!window.confirm('Delete this support message? This removes it from the user inbox and Telegram when possible.')) return;
+  const executeDeleteMessage = async (messageId: string) => {
     setSending(true);
     const result = await deleteSupportMessageReply(messageId);
     setSending(false);
+    setConfirmDeleteId(null);
     if (result.error) {
       setSupportNotice({ type: 'error', message: result.error });
     } else {
@@ -3480,10 +3656,25 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
     }
   };
 
+  const handleDeleteMessage = (messageId: string) => {
+    setConfirmDeleteId(messageId);
+  };
+
   const filters = ['open', 'answered', 'deleted', 'all'];
 
   return (
     <div>
+      {confirmDeleteId && (
+        <AdminConfirmModal
+          title="Delete Support Message"
+          message="Delete this support message? This removes it from the user inbox and Telegram when possible."
+          confirmLabel="Delete Message"
+          danger
+          loading={sending}
+          onCancel={() => setConfirmDeleteId(null)}
+          onConfirm={() => void executeDeleteMessage(confirmDeleteId)}
+        />
+      )}
       <SectionHeader title="Support Messages" count={messages.length} />
       {supportNotice && (
         <div className={`mb-4 rounded-xl border px-3 py-2 text-xs ${supportNotice.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>
@@ -3675,6 +3866,12 @@ function NotificationsAdminTab() {
   const [editTitle, setEditTitle] = useState('');
   const [editMessage, setEditMessage] = useState('');
   const [notice, setNotice] = useState<{ type: 'success' | 'warning' | 'error'; message: string } | null>(null);
+  const [confirmAction, setConfirmAction] = useState<
+    | { kind: 'send'; audience: string }
+    | { kind: 'edit' }
+    | { kind: 'recall'; campaign: NotificationCampaign }
+    | null
+  >(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -3690,10 +3887,9 @@ function NotificationsAdminTab() {
     return () => window.clearTimeout(timer);
   }, [search, targetType]);
 
-  const handleSend = async () => {
+  const executeSend = async () => {
     if (!title.trim() || !message.trim() || (targetType === 'specific' && !selectedUser)) return;
-    const audience = targetType === 'all' ? 'all users' : selectedUser?.username ? `@${selectedUser.username}` : selectedUser?.first_name ?? 'the selected user';
-    if (!window.confirm(`Send this notification to ${audience}?`)) return;
+    setConfirmAction(null);
     setSending(true);
     const result = await sendNotificationCampaign({ title: title.trim(), message: message.trim(), type, targetType, targetProfileId: selectedUser?.id, deliveryChannel });
     setSending(false);
@@ -3711,10 +3907,18 @@ function NotificationsAdminTab() {
     if (!result.error) { setTitle(''); setMessage(''); setSelectedUser(null); setSearch(''); await load(); }
   };
 
-  const handleEdit = async () => {
+  const handleSend = () => {
+    if (!title.trim() || !message.trim() || (targetType === 'specific' && !selectedUser)) return;
+    const audience = targetType === 'all' ? 'all users' : selectedUser?.username ? `@${selectedUser.username}` : selectedUser?.first_name ?? 'the selected user';
+    setConfirmAction({ kind: 'send', audience });
+  };
+
+  const executeEdit = async () => {
     if (!editing || !editTitle.trim() || !editMessage.trim()) return;
-    if (!window.confirm('Update this notification in every recipient inbox?')) return;
+    setSending(true);
     const result = await editNotificationCampaign(editing.id, editTitle.trim(), editMessage.trim());
+    setSending(false);
+    setConfirmAction(null);
     setNotice(result.error
       ? { type: 'error', message: result.error }
       : {
@@ -3724,9 +3928,16 @@ function NotificationsAdminTab() {
     if (!result.error) { setEditing(null); await load(); }
   };
 
-  const handleRecall = async (campaign: NotificationCampaign) => {
-    if (!window.confirm('Recall this notification from every recipient inbox?')) return;
+  const handleEdit = () => {
+    if (!editing || !editTitle.trim() || !editMessage.trim()) return;
+    setConfirmAction({ kind: 'edit' });
+  };
+
+  const executeRecall = async (campaign: NotificationCampaign) => {
+    setSending(true);
     const result = await recallNotificationCampaign(campaign.id);
+    setSending(false);
+    setConfirmAction(null);
     setNotice(result.error
       ? { type: 'error', message: result.error }
       : {
@@ -3734,6 +3945,10 @@ function NotificationsAdminTab() {
           message: `Notification removed from in-app inboxes and ${result.telegramDeletedCount} Telegram chat${result.telegramDeletedCount === 1 ? '' : 's'}${result.telegramFailureCount > 0 ? `; ${result.telegramFailureCount} Telegram message${result.telegramFailureCount === 1 ? '' : 's'} could not be removed.` : '.'}`,
         });
     if (!result.error) await load();
+  };
+
+  const handleRecall = (campaign: NotificationCampaign) => {
+    setConfirmAction({ kind: 'recall', campaign });
   };
 
   return (
@@ -3755,8 +3970,29 @@ function NotificationsAdminTab() {
         {notice && <p className={`text-xs mb-3 ${notice.type === 'error' ? 'text-red-400' : notice.type === 'warning' ? 'text-amber-300' : 'text-emerald-400'}`}>{notice.message}</p>}
         <button onClick={handleSend} disabled={sending || !title.trim() || !message.trim() || (targetType === 'specific' && !selectedUser)} className="w-full py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm disabled:opacity-50">{sending ? 'Sending...' : 'Send notification'}</button>
       </div>
-      <div><SectionHeader title="Notification history" count={campaigns.length} />{loading ? <div className="text-center text-gray-500 py-8">Loading...</div> : campaigns.length === 0 ? <EmptyState message="No announcements sent yet" /> : <div className="space-y-2">{campaigns.map((campaign) => <div key={campaign.id} className="glass-card rounded-xl p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-semibold text-white">{campaign.title}</p><p className="text-xs text-gray-400 mt-1 whitespace-pre-wrap">{campaign.message}</p></div><StatusBadge status={campaign.status} /></div><div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 text-[10px] text-gray-500"><span>{campaign.target_type === 'all' ? 'All users' : campaign.target_profile?.username ? `@${campaign.target_profile.username}` : 'Specific user'}</span><span className={`font-semibold px-2 py-0.5 rounded border ${campaign.delivery_channel === 'chat' ? 'bg-aurevix-electric/15 text-aurevix-sky border-aurevix-electric/30' : campaign.delivery_channel === 'bot' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'}`}>{campaign.delivery_channel === 'chat' ? 'Chat only' : campaign.delivery_channel === 'bot' ? 'In-app bot only' : 'In-app bot and chat'}</span><span>{campaign.recipient_count} recipient{campaign.recipient_count === 1 ? '' : 's'}</span><span>{formatDateTime(campaign.created_at)}</span><span>Sent by {campaign.sender_label}</span></div>{campaign.status === 'active' && <div className="flex gap-2 mt-3"><button onClick={() => { setEditing(campaign); setEditTitle(campaign.title); setEditMessage(campaign.message); }} className="flex-1 py-1.5 rounded-lg bg-aurevix-electric/15 border border-aurevix-electric/35 text-aurevix-sky text-xs flex items-center justify-center gap-1"><Edit3 size={12} /> Edit</button><button onClick={() => void handleRecall(campaign)} className="flex-1 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-center justify-center gap-1"><Trash2 size={12} /> Recall</button></div>}</div>)}</div>}</div>
-      {editing && <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditing(null)}><div className="glass-card rounded-2xl p-5 w-full max-w-md" onClick={(event) => event.stopPropagation()}><div className="flex items-center justify-between mb-4"><h3 className="text-base font-bold text-white">Edit notification</h3><button onClick={() => setEditing(null)} className="text-gray-400"><X size={20} /></button></div><input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} maxLength={120} className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none" /><textarea value={editMessage} onChange={(e) => setEditMessage(e.target.value)} maxLength={5000} rows={5} className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white resize-none mb-4 focus:border-aurevix-electric/60 focus:outline-none" /><button onClick={() => void handleEdit()} className="w-full py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm">Save changes</button></div></div>}
+      <div><SectionHeader title="Notification history" count={campaigns.length} />{loading ? <div className="text-center text-gray-500 py-8">Loading...</div> : campaigns.length === 0 ? <EmptyState message="No announcements sent yet" /> : <div className="space-y-2">{campaigns.map((campaign) => <div key={campaign.id} className="glass-card rounded-xl p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-semibold text-white">{campaign.title}</p><p className="text-xs text-gray-400 mt-1 whitespace-pre-wrap">{campaign.message}</p></div><StatusBadge status={campaign.status} /></div><div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 text-[10px] text-gray-500"><span>{campaign.target_type === 'all' ? 'All users' : campaign.target_profile?.username ? `@${campaign.target_profile.username}` : 'Specific user'}</span><span className={`font-semibold px-2 py-0.5 rounded border ${campaign.delivery_channel === 'chat' ? 'bg-aurevix-electric/15 text-aurevix-sky border-aurevix-electric/30' : campaign.delivery_channel === 'bot' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'}`}>{campaign.delivery_channel === 'chat' ? 'Chat only' : campaign.delivery_channel === 'bot' ? 'In-app bot only' : 'In-app bot and chat'}</span><span>{campaign.recipient_count} recipient{campaign.recipient_count === 1 ? '' : 's'}</span><span>{formatDateTime(campaign.created_at)}</span><span>Sent by {campaign.sender_label}</span></div>{campaign.status === 'active' && <div className="flex gap-2 mt-3"><button onClick={() => { setEditing(campaign); setEditTitle(campaign.title); setEditMessage(campaign.message); }} className="flex-1 py-1.5 rounded-lg bg-aurevix-electric/15 border border-aurevix-electric/35 text-aurevix-sky text-xs flex items-center justify-center gap-1"><Edit3 size={12} /> Edit</button><button onClick={() => handleRecall(campaign)} className="flex-1 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-center justify-center gap-1"><Trash2 size={12} /> Recall</button></div>}</div>)}</div>}</div>
+      {editing && <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditing(null)}><div className="glass-card rounded-2xl p-5 w-full max-w-md" onClick={(event) => event.stopPropagation()}><div className="flex items-center justify-between mb-4"><h3 className="text-base font-bold text-white">Edit notification</h3><button onClick={() => setEditing(null)} className="text-gray-400"><X size={20} /></button></div><input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} maxLength={120} className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none" /><textarea value={editMessage} onChange={(e) => setEditMessage(e.target.value)} maxLength={5000} rows={5} className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white resize-none mb-4 focus:border-aurevix-electric/60 focus:outline-none" /><button onClick={handleEdit} disabled={sending} className="w-full py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm disabled:opacity-50">Save changes</button></div></div>}
+      {confirmAction && (
+        <AdminConfirmModal
+          title={confirmAction.kind === 'send' ? 'Send Notification' : confirmAction.kind === 'edit' ? 'Update Notification' : 'Recall Notification'}
+          message={
+            confirmAction.kind === 'send'
+              ? `Send this notification to ${confirmAction.audience}?`
+              : confirmAction.kind === 'edit'
+                ? 'Update this notification in every recipient inbox?'
+                : 'Recall this notification from every recipient inbox?'
+          }
+          confirmLabel={confirmAction.kind === 'send' ? 'Send' : confirmAction.kind === 'edit' ? 'Save Changes' : 'Recall'}
+          danger={confirmAction.kind === 'recall'}
+          loading={sending}
+          onCancel={() => setConfirmAction(null)}
+          onConfirm={() => {
+            if (confirmAction.kind === 'send') void executeSend();
+            else if (confirmAction.kind === 'edit') void executeEdit();
+            else void executeRecall(confirmAction.campaign);
+          }}
+        />
+      )}
     </div>
   );
 }

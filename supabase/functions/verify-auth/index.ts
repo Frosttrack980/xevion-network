@@ -5,122 +5,54 @@
 // and returns it, so the frontend never needs direct anon SELECT on profiles.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
-};
-const jsonHeaders = { ...corsHeaders, "Content-Type": "application/json" };
+import {
+  corsPreflightResponse,
+  createJsonResponder,
+  verifyTelegramInitDataHmac,
+} from "../_shared/config.ts";
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
-    return new Response(null, { status: 200, headers: corsHeaders });
+    return corsPreflightResponse(req, "POST, OPTIONS");
+  }
+  const response = createJsonResponder(req, "POST, OPTIONS");
+  if (req.method !== "POST") {
+    return response({ valid: false, error: "Method not allowed" }, 405);
   }
 
   try {
-    const body = await req.json();
-    const initData = body.initData;
+    const body = await req.json().catch(() => null) as { initData?: unknown; referralCode?: unknown } | null;
+    const initData = body?.initData;
 
-    if (!initData) {
-      return new Response(
-        JSON.stringify({ valid: false, error: "Missing initData" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
+    if (typeof initData !== "string" || !initData) {
+      return response({ valid: false, error: "Missing initData" }, 400);
     }
 
     const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
     if (!botToken) {
-      return new Response(
-        JSON.stringify({ valid: false, error: "Bot token not configured" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
+      return response({ valid: false, error: "Bot token not configured" }, 500);
     }
 
-    // Parse initData
     const params = new URLSearchParams(initData);
     const hash = params.get("hash");
     if (!hash) {
-      return new Response(
-        JSON.stringify({ valid: false, error: "Missing hash in initData" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
+      return response({ valid: false, error: "Missing hash in initData" }, 400);
     }
 
-    // Build the data-check string
-    params.delete("hash");
-    // Sort using byte ordering (< / >) as required by Telegram's spec
-    const dataCheckString = Array.from(params.entries())
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([key, value]) => `${key}=${value}`)
-      .join("\n");
+    const authDateRaw = params.get("auth_date");
+    const authDate = authDateRaw ? Number.parseInt(authDateRaw, 10) : Number.NaN;
+    const ageSeconds = Date.now() / 1000 - authDate;
+    const authDateValid = Number.isFinite(authDate) && ageSeconds >= 0 && ageSeconds < 86400;
 
-    // Create secret key from bot token
-    const encoder = new TextEncoder();
-    const secretKey = await crypto.subtle.importKey(
-      "raw",
-      encoder.encode("WebAppData"),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"],
-    );
-    const secretKeyData = await crypto.subtle.sign("HMAC", secretKey, encoder.encode(botToken));
+    const user = await verifyTelegramInitDataHmac(initData, botToken);
+    const isValid = Boolean(user) && authDateValid;
 
-    // Compute HMAC of data-check string
-    const hmacKey = await crypto.subtle.importKey(
-      "raw",
-      secretKeyData,
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"],
-    );
-    const computedHash = await crypto.subtle.sign("HMAC", hmacKey, encoder.encode(dataCheckString));
-
-    // Convert to hex string
-    const hashHex = Array.from(new Uint8Array(computedHash))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-
-    // Constant-time comparison to avoid leaking the expected hash via timing.
-    let difference = 0;
-    if (hashHex.length !== hash.length) {
-      difference = 1;
-    } else {
-      for (let i = 0; i < hashHex.length; i++) {
-        difference |= hashHex.charCodeAt(i) ^ hash.charCodeAt(i);
-      }
-    }
-    const valid = difference === 0;
-
-    // Check auth_date freshness (within 24 hours)
-    let authDateValid = false;
-    const authDate = params.get("auth_date");
-    if (authDate) {
-      const ageSeconds = Date.now() / 1000 - parseInt(authDate, 10);
-      authDateValid = ageSeconds >= 0 && ageSeconds < 86400;
-    }
-
-    const isValid = valid && authDateValid;
-
-    // Only include user when fully valid to prevent callers trusting stale identity
-    let user = null;
-    if (isValid) {
-      const userJson = params.get("user");
-      if (userJson) {
-        try {
-          user = JSON.parse(userJson);
-        } catch {
-          // ignore parse error
-        }
-      }
-    }
-
-    const referralCode = typeof body.referralCode === "string" && body.referralCode.trim()
+    const referralCode = typeof body?.referralCode === "string" && body.referralCode.trim()
       ? body.referralCode.trim()
       : null;
 
     let profile: unknown | null = null;
-    if (isValid && user && typeof user.id === "number") {
+    if (isValid && user && Number.isSafeInteger(user.id)) {
       profile = await fetchProfile(user.id);
       if (!profile) {
         profile = await createProfile(user, referralCode);
@@ -130,24 +62,15 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    return new Response(
-      JSON.stringify({
-        valid: isValid,
-        user,
-        auth_date_valid: authDateValid,
-        profile,
-      }),
-      {
-        status: 200,
-        headers: jsonHeaders,
-      },
-    );
+    return response({
+      valid: isValid,
+      user: isValid ? user : null,
+      auth_date_valid: authDateValid,
+      profile,
+    }, 200);
   } catch (err) {
-    console.error('verify-auth error:', err);
-    return new Response(
-      JSON.stringify({ valid: false, error: 'Verification failed' }),
-      { status: 500, headers: jsonHeaders },
-    );
+    console.error("verify-auth error:", err);
+    return response({ valid: false, error: "Verification failed" }, 500);
   }
 });
 

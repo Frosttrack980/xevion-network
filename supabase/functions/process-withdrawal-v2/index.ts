@@ -1,17 +1,14 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
-  buildCorsHeaders,
+  corsPreflightResponse,
+  createJsonResponder,
+  escapeHtml,
   getAppUrl,
   isAdminAuthorized,
+  isUuid,
 } from '../_shared/config.ts';
 
-const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'X-Admin-Secret');
-const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
-const functionVersion = '2026-10-26-withdrawal-telegram-cleanup-v4';
-
-function response(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
-}
+const functionVersion = '2026-10-26-withdrawal-telegram-cleanup-v5';
 
 async function callAdminRpc(name: string, payload: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { message: string } | null }> {
   const url = Deno.env.get('SUPABASE_URL');
@@ -33,21 +30,6 @@ async function callAdminRpc(name: string, payload: Record<string, unknown>): Pro
     return { data: null, error: { message } };
   }
   return { data: result, error: null };
-}
-
-async function readAdminRows(path: string): Promise<Record<string, unknown>[]> {
-  const url = Deno.env.get('SUPABASE_URL');
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!url || !serviceKey) return [];
-  const result = await fetch(`${url}/rest/v1/${path}`, {
-    headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
-  });
-  const body = await result.json().catch(() => null) as unknown;
-  return Array.isArray(body) ? body.filter((row): row is Record<string, unknown> => Boolean(row && typeof row === 'object')) : [];
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 function hexToBytes(hex: string): Uint8Array {
@@ -141,23 +123,6 @@ async function deleteTelegramMessage(botToken: string, chatId: number, messageId
   }
 }
 
-async function recordTelegramDelivery(eventKey: string, messageId: number): Promise<void> {
-  const url = Deno.env.get('SUPABASE_URL');
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!url || !serviceKey) throw new Error('Database service is unavailable');
-  const result = await fetch(`${url}/rest/v1/withdrawal_telegram_deliveries`, {
-    method: 'POST',
-    headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
-      'Content-Type': 'application/json',
-      Prefer: 'resolution=merge-duplicates,return=minimal',
-    },
-    body: JSON.stringify({ event_key: eventKey, status: 'sent', sent_at: new Date().toISOString(), telegram_message_id: messageId }),
-  });
-  if (!result.ok) throw new Error('Telegram delivery record could not be saved');
-}
-
 async function deliverTelegram(supabase: ReturnType<typeof createClient>, botToken: string, eventKey: string, chatId: number, text: string) {
   const { data: claimToken, error: claimError } = await supabase.rpc('claim_withdrawal_telegram_delivery', { p_event_key: eventKey });
   if (claimError) throw new Error('Telegram delivery claim failed');
@@ -196,18 +161,21 @@ function numberValue(value: unknown): number | null {
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response(null, { status: 200, headers: corsHeaders });
+  if (req.method === 'OPTIONS') return corsPreflightResponse(req, 'POST, OPTIONS', 'X-Admin-Secret');
+  const response = createJsonResponder(req, 'POST, OPTIONS', 'X-Admin-Secret');
 
   let failureStage = 'request validation';
   try {
     if (!isAdminAuthorized(req)) return response({ error: 'Unauthorized' }, 401);
-
-    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
     if (req.method !== 'POST') return response({ error: 'Method not allowed' }, 405);
 
-    const body = await req.json() as { requestId?: unknown; action?: unknown; adminNote?: unknown; txHash?: unknown };
-    if (typeof body.requestId !== 'string' || typeof body.action !== 'string') return response({ error: 'requestId and action required' }, 400);
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.requestId)) return response({ error: 'Invalid withdrawal request ID' }, 400);
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (!supabaseUrl || !serviceKey) return response({ error: 'Server misconfiguration' }, 500);
+    const supabase = createClient(supabaseUrl, serviceKey);
+
+    const body = await req.json().catch(() => null) as { requestId?: unknown; action?: unknown; adminNote?: unknown; txHash?: unknown } | null;
+    if (!body || !isUuid(body.requestId) || typeof body.action !== 'string') return response({ error: 'Valid requestId and action required' }, 400);
     if (!['approve', 'reject', 'paid', 'undo_paid', 'correct_hash'].includes(body.action)) return response({ error: 'Invalid withdrawal action' }, 400);
     if (body.action === 'paid' && (typeof body.txHash !== 'string' || !body.txHash.trim())) return response({ error: 'Transaction hash required when marking as paid' }, 400);
 
@@ -261,69 +229,17 @@ Deno.serve(async (req: Request) => {
     }
     if (data && typeof data.error === 'string') return response({ error: data.error }, 400);
 
-    if (body.action === 'approve' || body.action === 'reject' || body.action === 'paid') {
-      let telegramWarning: string | null = null;
-      let telegramSent = false;
-      if (body.action === 'reject' || body.action === 'paid') {
-        const { error: notificationCleanupError } = await supabase
-          .from('notifications')
-          .delete()
-          .in('event_key', [
-            `withdrawal:${body.requestId}:received`,
-            `withdrawal:${body.requestId}:approved`,
-          ]);
-        if (notificationCleanupError) {
-          console.error('previous withdrawal in-app notification cleanup failed:', notificationCleanupError);
-          telegramWarning = 'Withdrawal declined, but the previous in-app notification could not be removed.';
-        }
+    if (body.action === 'reject' || body.action === 'paid') {
+      const { error: notificationCleanupError } = await supabase
+        .from('notifications')
+        .delete()
+        .in('event_key', [
+          `withdrawal:${body.requestId}:received`,
+          `withdrawal:${body.requestId}:approved`,
+        ]);
+      if (notificationCleanupError) {
+        console.error('previous withdrawal in-app notification cleanup failed:', notificationCleanupError);
       }
-      try {
-        const requestRows = await readAdminRows(`withdrawal_requests?select=id,amount,wallet_address,profile_id&id=eq.${encodeURIComponent(body.requestId)}`);
-        const requestRow = requestRows[0];
-        const profileId = typeof requestRow?.profile_id === 'string' ? requestRow.profile_id : null;
-        const profileRows = profileId ? await readAdminRows(`profiles?select=tg_id&id=eq.${encodeURIComponent(profileId)}`) : [];
-        const chatId = profileRows[0]?.tg_id;
-        const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
-        if (botToken && typeof chatId === 'number' && requestRow) {
-          const previousMessageIds = [...new Set([
-            ...previousTelegramMessageIds,
-            numberValue(data?.telegram_message_id),
-            numberValue(data?.approved_telegram_message_id),
-          ].filter((id): id is number => id !== null))];
-          for (const previousMessageId of previousMessageIds) {
-            try {
-              await deleteTelegramMessage(botToken, chatId, previousMessageId);
-            } catch (deleteError) {
-              console.error('previous withdrawal bot notification cleanup failed:', deleteError);
-              telegramWarning = 'Withdrawal saved in-app; the previous bot notification could not be deleted.';
-            }
-          }
-          const amount = Number(requestRow.amount).toFixed(6);
-          const wallet = typeof requestRow.wallet_address === 'string' ? toUserFriendlyAddress(requestRow.wallet_address, false) : '';
-          const message = body.action === 'approve'
-            ? `<b>✅ Withdrawal Request Approved</b>\n\nYour withdrawal request for <b>${escapeHtml(amount)} TON</b> has been approved and is being prepared for payment.\n\n💰 Wallet: <code>${escapeHtml(wallet)}</code>\n\n📩 We will notify you once the payment has been sent.`
-            : body.action === 'reject'
-              ? `<b>⚠️ Withdrawal Request Declined</b>\n\nYour withdrawal request for <b>${escapeHtml(amount)} TON</b> was declined after review.\n\n💬 Please contact AUREVIX Support if you have questions.`
-              : `<b>💸 Withdrawal Payment Successful</b>\n\n🎉 Your withdrawal of <b>${escapeHtml(amount)} TON</b> has been processed successfully.\n\n💰 Wallet: <code>${escapeHtml(wallet)}</code>\n\n🔗 Transaction Hash: <code>${escapeHtml(typeof body.txHash === 'string' ? body.txHash.trim() : '')}</code>`;
-          const sentMessageId = await sendTelegramMessage(botToken, chatId, message);
-          try {
-            const eventKey = `withdrawal:${body.requestId}:${body.action === 'approve' ? 'approved' : body.action}`;
-            await recordTelegramDelivery(eventKey, sentMessageId);
-            telegramSent = true;
-          } catch (recordError) {
-            console.error('withdrawal bot notification tracking failed:', recordError);
-            telegramWarning = 'Withdrawal saved and bot message sent, but its cleanup record could not be saved.';
-          }
-        } else {
-          telegramWarning = !botToken ? 'Withdrawal saved in-app; Telegram is not configured.' : 'Withdrawal saved in-app; the Telegram user link is unavailable.';
-        }
-      } catch (notificationError) {
-        console.error('withdrawal bot notification failed:', notificationError);
-        telegramWarning = 'Withdrawal saved in-app; the bot notification could not be sent.';
-      }
-      const result: Record<string, unknown> = { success: true, result: data, telegramSent };
-      if (telegramWarning) result.warning = telegramWarning;
-      return response(result);
     }
 
     const { data: requestData, error: requestError } = await supabase
@@ -463,20 +379,16 @@ Deno.serve(async (req: Request) => {
           .maybeSingle();
         if (notif && typeof notif.telegram_message_id === 'number') tgMsgId = notif.telegram_message_id;
       }
-      if (tgMsgId !== undefined) {
+      const previousApproveMessageIds = [...new Set([
+        ...previousTelegramMessageIds,
+        ...(tgMsgId !== undefined ? [tgMsgId] : []),
+      ])];
+      for (const previousMessageId of previousApproveMessageIds) {
         try {
-          const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ chat_id: chatId, message_id: tgMsgId }),
-          });
-          const telegramData = await telegramResponse.json().catch(() => null) as { ok?: boolean; description?: string } | null;
-          if (!telegramResponse.ok || !telegramData?.ok) {
-            telegramWarning = 'The withdrawal was approved, but the Telegram rejection message could not be deleted.';
-          }
+          await deleteTelegramMessage(botToken, chatId, previousMessageId);
         } catch (telegramError) {
-          console.error('rejection Telegram deletion failed:', telegramError);
-          telegramWarning = 'The withdrawal was approved, but the Telegram rejection message could not be deleted.';
+          console.error('previous approval cleanup Telegram deletion failed:', telegramError);
+          telegramWarning = 'The withdrawal was approved, but an older Telegram notification could not be deleted.';
         }
       }
 
@@ -501,20 +413,17 @@ Deno.serve(async (req: Request) => {
     } else if (body.action === 'approve') {
       telegramWarning = !botToken ? 'Withdrawal approved and saved in-app; Telegram is not configured.' : 'Withdrawal approved and saved in-app; the Telegram user link is unavailable.';
     } else if ((body.action === 'reject' || body.action === 'paid') && botToken && typeof chatId === 'number') {
-      if (body.action === 'reject' && typeof data?.approved_telegram_message_id === 'number') {
+      const previousActionMessageIds = [...new Set([
+        ...previousTelegramMessageIds,
+        numberValue(data?.telegram_message_id),
+        numberValue(data?.approved_telegram_message_id),
+      ].filter((id): id is number => id !== null))];
+      for (const previousMessageId of previousActionMessageIds) {
         try {
-          const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ chat_id: chatId, message_id: data.approved_telegram_message_id }),
-          });
-          const telegramData = await telegramResponse.json().catch(() => null) as { ok?: boolean; description?: string } | null;
-          if (!telegramResponse.ok || !telegramData?.ok) {
-            telegramWarning = 'Withdrawal declined, but the previous Telegram approval message could not be deleted.';
-          }
+          await deleteTelegramMessage(botToken, chatId, previousMessageId);
         } catch (telegramError) {
-          console.error('approval Telegram deletion failed:', telegramError);
-          telegramWarning = 'Withdrawal declined, but the previous Telegram approval message could not be deleted.';
+          console.error('previous withdrawal Telegram deletion failed:', telegramError);
+          telegramWarning = 'Withdrawal processed in-app, but the previous Telegram message could not be deleted.';
         }
       }
 
@@ -562,6 +471,6 @@ Deno.serve(async (req: Request) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown server error';
     console.error(`process-withdrawal error during ${failureStage}:`, message);
-    return response({ error: `Withdrawal processing failed while ${failureStage}: ${message}`, version: functionVersion }, 500);
+    return response({ error: 'Withdrawal processing failed. Please try again.', version: functionVersion }, 500);
   }
 });

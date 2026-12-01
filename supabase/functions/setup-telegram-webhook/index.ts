@@ -1,24 +1,20 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
-  buildCorsHeaders,
   constantTimeEqual,
+  corsPreflightResponse,
+  createJsonResponder,
   getAppUrl,
   getTelegramWebhookSecret,
   isAdminAuthorized,
 } from '../_shared/config.ts';
 
-const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'x-admin-secret');
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-  });
-}
-
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 200, headers: corsHeaders });
+    return corsPreflightResponse(req, 'GET, POST, OPTIONS', 'x-admin-secret');
+  }
+  const json = createJsonResponder(req, 'GET, POST, OPTIONS', 'x-admin-secret');
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    return json({ error: 'Method not allowed' }, 405);
   }
 
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');

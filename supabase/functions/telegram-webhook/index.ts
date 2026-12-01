@@ -1,25 +1,20 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
-  buildCorsHeaders,
   constantTimeEqual,
+  corsPreflightResponse,
+  createJsonResponder,
   getAppUrl,
   getTelegramWebhookSecret,
 } from '../_shared/config.ts';
 
-const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'X-Telegram-Bot-Api-Secret-Token');
-const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
-
-function response(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
-}
-
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 200, headers: corsHeaders });
+    return corsPreflightResponse(req, 'POST, OPTIONS', 'X-Telegram-Bot-Api-Secret-Token');
   }
+  const response = createJsonResponder(req, 'POST, OPTIONS', 'X-Telegram-Bot-Api-Secret-Token');
 
   try {
-    if (req.method !== 'POST') return response({ ok: true });
+    if (req.method !== 'POST') return response({ error: 'Method not allowed' }, 405);
 
     const webhookSecret = getTelegramWebhookSecret();
     const providedSecret = req.headers.get('x-telegram-bot-api-secret-token');
@@ -27,7 +22,7 @@ Deno.serve(async (req: Request) => {
       return response({ error: 'Unauthorized' }, 401);
     }
 
-    const update = await req.json() as {
+    const update = await req.json().catch(() => null) as {
       message?: {
         chat?: { id?: number };
         text?: string;
@@ -36,7 +31,11 @@ Deno.serve(async (req: Request) => {
         chat?: { id?: number };
         from?: { id?: number; username?: string };
       };
-    };
+    } | null;
+
+    if (!update || typeof update !== 'object' || Array.isArray(update)) {
+      return response({ error: 'Invalid webhook payload' }, 400);
+    }
 
     if (update.chat_join_request) {
       const joinChatId = update.chat_join_request.chat?.id;

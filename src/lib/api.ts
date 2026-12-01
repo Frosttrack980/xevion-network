@@ -87,6 +87,7 @@ function getDemoProfile(): Profile {
     ton_balance: readDemoBalances().ton_balance,
     eligible_mnx: 18.5,
     eligible_ton: Math.max(readDemoBalances().ton_balance - 250, 0),
+    free_withdrawal_override: null,
   };
 }
 

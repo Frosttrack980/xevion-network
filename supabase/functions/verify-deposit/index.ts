@@ -1,21 +1,26 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { Cell, loadMessage, beginCell, type Message } from 'npm:@ton/core@0.63.1';
 import {
-  buildCorsHeaders,
-  constantTimeEqual,
+  corsPreflightResponse,
+  createJsonResponder,
   getFallbackTonAddress,
   getMiniAppButtonUrl,
   isAdminAuthorized,
   isPlaceholderValue,
+  isUuid,
+  verifyTelegramInitDataHmac,
 } from '../_shared/config.ts';
-
-const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'X-Admin-Secret');
 
 const RATE_LIMIT_RECHECK_SECONDS = 30;
 const RATE_LIMIT_NEW_SUBMITS_WINDOW_SECONDS = 300;
 const RATE_LIMIT_NEW_SUBMITS_MAX = 5;
 
-type TelegramUser = { id: number };
+function sanitizeCreditFailureReason(rawMessage: string): string {
+  if (rawMessage.includes('ALREADY_CREDITED')) return 'ALREADY_CREDITED';
+  if (rawMessage.includes('DEPOSIT_BELOW_MINIMUM')) return 'Deposit amount is below the required minimum.';
+  if (rawMessage.includes('PLAN_AMOUNT_TOO_LOW')) return 'Deposit amount does not cover the selected mining plan.';
+  return 'Deposit processing error';
+}
 
 function parseNanoValue(value: unknown): bigint | null {
   if (typeof value === 'string' && /^\d+$/.test(value.trim())) return BigInt(value.trim());
@@ -179,34 +184,10 @@ async function waitForVerifiedTransaction(
   return null;
 }
 
-async function verifyTelegramInitData(initData: string): Promise<TelegramUser | null> {
+async function verifyTelegramInitData(initData: string): Promise<{ id: number } | null> {
   const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
   if (!botToken || !initData) return null;
-
-  const params = new URLSearchParams(initData);
-  const hash = params.get('hash');
-  const authDate = Number(params.get('auth_date'));
-  if (!hash || !authDate || Date.now() / 1000 - authDate < 0 || Date.now() / 1000 - authDate >= 86400) return null;
-
-  params.delete('hash');
-  const dataCheckString = Array.from(params.entries())
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([key, value]) => `${key}=${value}`)
-    .join('\n');
-
-  const encoder = new TextEncoder();
-  const secretKey = await crypto.subtle.importKey('raw', encoder.encode('WebAppData'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const secret = await crypto.subtle.sign('HMAC', secretKey, encoder.encode(botToken));
-  const validationKey = await crypto.subtle.importKey('raw', secret, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const computed = await crypto.subtle.sign('HMAC', validationKey, encoder.encode(dataCheckString));
-  const computedHash = Array.from(new Uint8Array(computed)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
-  if (!constantTimeEqual(computedHash, hash)) return null;
-
-  try {
-    return JSON.parse(params.get('user') ?? '') as TelegramUser;
-  } catch {
-    return null;
-  }
+  return verifyTelegramInitDataHmac(initData, botToken);
 }
 
 function escapeHtml(text: string): string {
@@ -294,57 +275,55 @@ async function editBotNotification(
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 200, headers: corsHeaders });
+    return corsPreflightResponse(req, 'POST, OPTIONS', 'X-Admin-Secret');
+  }
+  const jsonResponse = createJsonResponder(req, 'POST, OPTIONS', 'X-Admin-Secret');
+  if (req.method !== 'POST') {
+    return jsonResponse({ error: 'Method not allowed' }, 405);
   }
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     if (!supabaseUrl || !serviceKey) {
-      return new Response(
-        JSON.stringify({ error: 'Server misconfiguration' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-      );
+      return jsonResponse({ error: 'Server misconfiguration' }, 500);
     }
 
     const supabase = createClient(supabaseUrl, serviceKey);
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return jsonResponse({ error: 'Invalid request body' }, 400);
+    }
     const { profileId, txHash, token, amount, receivingAddress, initData, planId } = body as {
       profileId?: unknown; txHash?: unknown; token?: unknown; amount?: unknown;
       receivingAddress?: unknown; initData?: unknown; planId?: unknown;
     };
 
     if (
-      typeof profileId !== 'string' ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(profileId) ||
+      !isUuid(profileId) ||
       typeof txHash !== 'string' ||
-      txHash.length === 0 ||
+      txHash.trim().length === 0 ||
       typeof amount !== 'number' ||
       !Number.isFinite(amount) ||
       amount <= 0 ||
       typeof receivingAddress !== 'string'
     ) {
-      return new Response(
-        JSON.stringify({ error: 'Missing required fields' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-      );
+      return jsonResponse({ error: 'Missing required fields' }, 400);
+    }
+
+    if (planId !== undefined && planId !== null && !isUuid(planId)) {
+      return jsonResponse({ error: 'Invalid plan identifier' }, 400);
     }
 
     if (token !== 'TON') {
-      return new Response(
-        JSON.stringify({ error: 'This deposit token is not supported' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-      );
+      return jsonResponse({ error: 'This deposit token is not supported' }, 400);
     }
 
     const isAdminRetry = isAdminAuthorized(req);
     const telegramUser = isAdminRetry ? null : await verifyTelegramInitData(typeof initData === 'string' ? initData : '');
     if (!isAdminRetry && !telegramUser) {
-      return new Response(
-        JSON.stringify({ error: 'Unauthorized' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-      );
+      return jsonResponse({ error: 'Unauthorized' }, 401);
     }
 
     const { data: profile, error: profileErr } = await supabase
@@ -353,10 +332,7 @@ Deno.serve(async (req: Request) => {
       .eq('id', profileId)
       .maybeSingle();
     if (profileErr || !profile || (!isAdminRetry && profile.tg_id !== telegramUser?.id)) {
-      return new Response(
-        JSON.stringify({ error: 'Profile not found or access denied' }),
-        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-      );
+      return jsonResponse({ error: 'Profile not found or access denied' }, 403);
     }
 
     const { data: depositSettings } = await supabase
@@ -382,29 +358,17 @@ Deno.serve(async (req: Request) => {
       if (existingDeposit?.receiving_address && !isPlaceholderValue(existingDeposit.receiving_address)) {
         // Use the stored address — it was valid when the deposit was submitted.
       } else if (!currentAddress || receivingAddress !== currentAddress) {
-        return new Response(
-          JSON.stringify({ error: 'Invalid receiving address', status: 'failed' }),
-          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-        );
+        return jsonResponse({ error: 'Invalid receiving address', status: 'failed' }, 400);
       }
     } else if (!currentAddress) {
-      return new Response(
-        JSON.stringify({ error: 'Deposit receiving address is not configured', status: 'failed' }),
-        { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-      );
+      return jsonResponse({ error: 'Deposit receiving address is not configured', status: 'failed' }, 503);
     } else if (receivingAddress !== currentAddress) {
-      return new Response(
-        JSON.stringify({ error: 'Invalid receiving address', status: 'failed' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-      );
+      return jsonResponse({ error: 'Invalid receiving address', status: 'failed' }, 400);
     }
 
     const expectedSender = profile.wallet_address ?? null;
     if (!expectedSender) {
-      return new Response(
-        JSON.stringify({ status: 'pending', message: 'Connect a wallet before verifying a deposit.' }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-      );
+      return jsonResponse({ status: 'pending', message: 'Connect a wallet before verifying a deposit.' });
     }
 
     // Compute the normalized external-in message hash from the TON Connect BOC.
@@ -424,10 +388,7 @@ Deno.serve(async (req: Request) => {
         .maybeSingle();
 
       if (existingRow?.status === 'confirmed') {
-        return new Response(
-          JSON.stringify({ status: 'confirmed', message: 'Already credited' }),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-        );
+        return jsonResponse({ status: 'confirmed', message: 'Already credited' });
       }
 
       // Use the stored ext_msg_hash if the row has one (avoids re-parsing BOC).
@@ -442,20 +403,14 @@ Deno.serve(async (req: Request) => {
         .eq('status', 'pending');
 
       if (!effectiveMsgHash) {
-        return new Response(
-          JSON.stringify({ status: 'pending', message: 'Transaction not yet confirmed on-chain. Will be credited once confirmed.' }),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-        );
+        return jsonResponse({ status: 'pending', message: 'Transaction not yet confirmed on-chain. Will be credited once confirmed.' });
       }
 
       const tonApiKey = Deno.env.get('TONAPI_KEY');
       const verifiedTx = await waitForVerifiedTransaction(effectiveMsgHash, receivingAddress, amount, expectedSender, tonApiKey, true);
 
       if (!verifiedTx) {
-        return new Response(
-          JSON.stringify({ status: 'pending', message: 'Transaction not yet confirmed on-chain. Will be credited once confirmed.' }),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-        );
+        return jsonResponse({ status: 'pending', message: 'Transaction not yet confirmed on-chain. Will be credited once confirmed.' });
       }
 
       const onChainAmount = verifiedTx.tonValue;
@@ -468,28 +423,22 @@ Deno.serve(async (req: Request) => {
         p_amount: onChainAmount,
         p_receiving_address: receivingAddress,
         p_tg_id: profile.tg_id,
-        p_plan_id: typeof planId === 'string' ? planId : null,
+        p_plan_id: isUuid(planId) ? planId : null,
         p_on_chain_tx_hash: matchedTxHash,
       });
 
       if (creditError || (creditResult && creditResult.error)) {
         const msg = creditError?.message || creditResult?.error || 'Credit failed';
         if (msg.includes('ALREADY_CREDITED')) {
-          return new Response(
-            JSON.stringify({ status: 'confirmed', message: 'Already credited' }),
-            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-          );
+          return jsonResponse({ status: 'confirmed', message: 'Already credited' });
         }
         await supabase
           .from('deposit_verifications')
-          .update({ status: 'failed', verified_at: new Date().toISOString(), credited: false, failure_reason: msg })
+          .update({ status: 'failed', verified_at: new Date().toISOString(), credited: false, failure_reason: sanitizeCreditFailureReason(msg) })
           .eq('profile_id', profileId)
           .eq('tx_hash', txHash)
           .eq('status', 'pending');
-        return new Response(
-          JSON.stringify({ error: 'Deposit processing failed', status: 'failed' }),
-          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-        );
+        return jsonResponse({ error: 'Deposit processing failed', status: 'failed' }, 500);
       }
 
       // Send Telegram notifications for admin-retry credits (same logic as user path).
@@ -543,106 +492,23 @@ Deno.serve(async (req: Request) => {
         }
       }
 
-      return new Response(
-        JSON.stringify({ status: 'confirmed', amount: onChainAmount }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-      );
+      return jsonResponse({ status: 'confirmed', amount: onChainAmount });
     }
 
     // --- User submission path (non-admin) ---
-    const { error: verificationInsertError } = await supabase
+    // Check whether this tx_hash already exists BEFORE counting/inserting so
+    // the 5-per-5m new-submission rate limit cannot be bypassed or bypassed by
+    // checking after insertion.
+    const { data: preExistingVerification } = await supabase
       .from('deposit_verifications')
-      .insert({
-        profile_id: profileId,
-        tx_hash: txHash,
-        token,
-        amount,
-        status: 'pending',
-        receiving_address: receivingAddress,
-        sender_address: expectedSender,
-        credited: false,
-        plan_id: typeof planId === 'string' ? planId : null,
-        ext_msg_hash: extMsgHash,
-      });
+      .select('status, created_at')
+      .eq('profile_id', profileId)
+      .eq('tx_hash', txHash)
+      .maybeSingle();
 
-    if (verificationInsertError && verificationInsertError.code !== '23505') {
-      return new Response(
-        JSON.stringify({ error: 'Deposit could not be submitted', status: 'failed' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-      );
-    }
+    let isAlreadyConfirmed = preExistingVerification?.status === 'confirmed';
 
-    if (verificationInsertError?.code === '23505') {
-      const { data: existingVerification } = await supabase
-        .from('deposit_verifications')
-        .select('status, created_at')
-        .eq('profile_id', profileId)
-        .eq('tx_hash', txHash)
-        .maybeSingle();
-      if (existingVerification?.status === 'confirmed') {
-        const existingBotToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
-        if (existingBotToken) {
-          const { data: existingNotification } = await supabase
-            .from('notifications')
-            .select('title, message, telegram_message_id')
-            .eq('event_key', `deposit:${txHash}:confirmed`)
-            .maybeSingle();
-          if (existingNotification && typeof existingNotification.telegram_message_id === 'number') {
-            const planName = existingNotification.message.match(/the ["']([^"']+)["'] mining plan is now active/i)?.[1]
-              ?? existingNotification.message.match(/Your (.+?) mining plan is active/i)?.[1];
-            const isPlan = existingNotification.title === 'Mining Plan Activated' && Boolean(planName);
-            const telegramTitle = isPlan ? '🎉 Mining Plan Activated!' : '🎉 Deposit Confirmed!';
-            const telegramMessage = isPlan
-              ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn AVX, and grow your rewards with AUREVIX!`
-              : existingNotification.message.replace(
-                /^Your deposit of (.+?) has been verified on the TON blockchain and credited to your balance\.$/,
-                '💎 Your deposit of $1 has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your AUREVIX account.',
-              );
-            await editBotNotification(
-              existingBotToken,
-              profile.tg_id,
-              existingNotification.telegram_message_id,
-              telegramTitle,
-              telegramMessage,
-              isPlan ? 'Mine' : 'AUREVIX',
-              isPlan ? 'mining' : 'dashboard',
-            );
-          }
-        }
-        return new Response(
-          JSON.stringify({ status: 'confirmed', message: 'Already credited' }),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-        );
-      }
-    }
-
-    // --- Rate limiting (server-side, database-backed, concurrency-safe) ---
-    // Admin retries bypass rate limiting so pending deposits can always be
-    // force-checked from the admin panel.
-    if (!isAdminRetry) {
-      // 1. Per-deposit-record 30-second cooldown.
-      // Use an atomic conditional update: only stamps last_checked_at if the
-      // previous stamp is older than 30 seconds or null. If zero rows are
-      // returned, another request checked recently and we return pending.
-      const cooldownResult = await supabase
-        .from('deposit_verifications')
-        .update({ last_checked_at: new Date().toISOString() })
-        .eq('profile_id', profileId)
-        .eq('tx_hash', txHash)
-        .eq('status', 'pending')
-        .or(`last_checked_at.is.null,last_checked_at.lt.${new Date(Date.now() - RATE_LIMIT_RECHECK_SECONDS * 1000).toISOString()}`)
-        .select('id');
-
-      if (!cooldownResult.data || cooldownResult.data.length === 0) {
-        return new Response(
-          JSON.stringify({ status: 'pending', message: 'Transaction not yet confirmed on-chain. Will be credited once confirmed.' }),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-        );
-      }
-
-      // 2. Per-Telegram-user new-submission limit (5 per 5 minutes).
-      // profile_id maps 1:1 to a Telegram user, so counting by profile_id is
-      // equivalent to counting per user.
+    if (!preExistingVerification) {
       const windowStart = new Date(Date.now() - RATE_LIMIT_NEW_SUBMITS_WINDOW_SECONDS * 1000).toISOString();
       const { count: recentSubmitCount } = await supabase
         .from('deposit_verifications')
@@ -651,39 +517,99 @@ Deno.serve(async (req: Request) => {
         .gte('created_at', windowStart);
 
       if (recentSubmitCount !== null && recentSubmitCount >= RATE_LIMIT_NEW_SUBMITS_MAX) {
-        return new Response(
-          JSON.stringify({ error: 'Too many deposit attempts. Please wait a few minutes and try again.', status: 'failed' }),
-          { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+        return jsonResponse(
+          { error: 'Too many deposit attempts. Please wait a few minutes and try again.', status: 'failed' },
+          429,
         );
       }
-    } else {
-      // Admin retry: stamp last_checked_at without the cooldown condition.
-      await supabase
+
+      const { error: verificationInsertError } = await supabase
         .from('deposit_verifications')
-        .update({ last_checked_at: new Date().toISOString() })
-        .eq('profile_id', profileId)
-        .eq('tx_hash', txHash)
-        .eq('status', 'pending');
+        .insert({
+          profile_id: profileId,
+          tx_hash: txHash,
+          token,
+          amount,
+          status: 'pending',
+          receiving_address: receivingAddress,
+          sender_address: expectedSender,
+          credited: false,
+          plan_id: isUuid(planId) ? planId : null,
+          ext_msg_hash: extMsgHash,
+        });
+
+      if (verificationInsertError && verificationInsertError.code !== '23505') {
+        return jsonResponse({ error: 'Deposit could not be submitted', status: 'failed' }, 500);
+      }
+
+      if (verificationInsertError?.code === '23505') {
+        const { data: raceRow } = await supabase
+          .from('deposit_verifications')
+          .select('status')
+          .eq('profile_id', profileId)
+          .eq('tx_hash', txHash)
+          .maybeSingle();
+        isAlreadyConfirmed = raceRow?.status === 'confirmed';
+      }
+    }
+
+    if (isAlreadyConfirmed) {
+      const existingBotToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
+      if (existingBotToken) {
+        const { data: existingNotification } = await supabase
+          .from('notifications')
+          .select('title, message, telegram_message_id')
+          .eq('event_key', `deposit:${txHash}:confirmed`)
+          .maybeSingle();
+        if (existingNotification && typeof existingNotification.telegram_message_id === 'number') {
+          const planName = existingNotification.message.match(/the ["']([^"']+)["'] mining plan is now active/i)?.[1]
+            ?? existingNotification.message.match(/Your (.+?) mining plan is active/i)?.[1];
+          const isPlan = existingNotification.title === 'Mining Plan Activated' && Boolean(planName);
+          const telegramTitle = isPlan ? '🎉 Mining Plan Activated!' : '🎉 Deposit Confirmed!';
+          const telegramMessage = isPlan
+            ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn AVX, and grow your rewards with AUREVIX!`
+            : existingNotification.message.replace(
+              /^Your deposit of (.+?) has been verified on the TON blockchain and credited to your balance\.$/,
+              '💎 Your deposit of $1 has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your AUREVIX account.',
+            );
+          await editBotNotification(
+            existingBotToken,
+            profile.tg_id,
+            existingNotification.telegram_message_id,
+            telegramTitle,
+            telegramMessage,
+            isPlan ? 'Mine' : 'AUREVIX',
+            isPlan ? 'mining' : 'dashboard',
+          );
+        }
+      }
+      return jsonResponse({ status: 'confirmed', message: 'Already credited' });
+    }
+
+    // Per-deposit-record 30-second cooldown (atomic conditional update).
+    const cooldownResult = await supabase
+      .from('deposit_verifications')
+      .update({ last_checked_at: new Date().toISOString() })
+      .eq('profile_id', profileId)
+      .eq('tx_hash', txHash)
+      .eq('status', 'pending')
+      .or(`last_checked_at.is.null,last_checked_at.lt.${new Date(Date.now() - RATE_LIMIT_RECHECK_SECONDS * 1000).toISOString()}`)
+      .select('id');
+
+    if (!cooldownResult.data || cooldownResult.data.length === 0) {
+      return jsonResponse({ status: 'pending', message: 'Transaction not yet confirmed on-chain. Will be credited once confirmed.' });
     }
 
     // --- Exact transaction verification via normalized message hash ---
-    // There is no fuzzy-scan fallback. If the exact lookup fails, the deposit
-    // remains pending and will be retried with the same hash.
     if (!extMsgHash) {
-      return new Response(
-        JSON.stringify({ status: 'pending', message: 'Transaction not yet confirmed on-chain. Will be credited once confirmed.' }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-      );
+      return jsonResponse({ status: 'pending', message: 'Transaction not yet confirmed on-chain. Will be credited once confirmed.' });
     }
 
     const tonApiKey = Deno.env.get('TONAPI_KEY');
     const verifiedTx = await waitForVerifiedTransaction(extMsgHash, receivingAddress, amount, expectedSender, tonApiKey, isAdminRetry);
 
     if (!verifiedTx) {
-      return new Response(
-        JSON.stringify({ status: 'pending', message: 'Transaction not yet confirmed on-chain. Will be credited once confirmed.' }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-      );
+      return jsonResponse({ status: 'pending', message: 'Transaction not yet confirmed on-chain. Will be credited once confirmed.' });
     }
 
     const onChainAmount = verifiedTx.tonValue;
@@ -697,7 +623,7 @@ Deno.serve(async (req: Request) => {
       p_amount: onChainAmount,
       p_receiving_address: receivingAddress,
       p_tg_id: profile.tg_id,
-      p_plan_id: typeof planId === 'string' ? planId : null,
+      p_plan_id: isUuid(planId) ? planId : null,
       p_on_chain_tx_hash: matchedTxHash,
     });
 
@@ -705,7 +631,7 @@ Deno.serve(async (req: Request) => {
       const msg = creditError?.message || creditResult?.error || 'Credit failed';
       await supabase
         .from('deposit_verifications')
-        .update({ status: 'failed', verified_at: new Date().toISOString(), credited: false, failure_reason: msg })
+        .update({ status: 'failed', verified_at: new Date().toISOString(), credited: false, failure_reason: sanitizeCreditFailureReason(msg) })
         .eq('profile_id', profileId)
         .eq('tx_hash', txHash)
         .eq('status', 'pending');
@@ -741,21 +667,15 @@ Deno.serve(async (req: Request) => {
             isPlan ? 'mining' : 'dashboard',
           );
         }
-        return new Response(
-          JSON.stringify({ status: 'confirmed', message: 'Already credited' }),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-        );
+        return jsonResponse({ status: 'confirmed', message: 'Already credited' });
       }
       if (msg.includes('DEPOSIT_BELOW_MINIMUM')) {
-        return new Response(
-          JSON.stringify({ error: creditResult?.message || msg, status: 'failed' }),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-        );
+        return jsonResponse({ error: creditResult?.message || 'Deposit amount is below the required minimum.', status: 'failed' });
       }
-      return new Response(
-        JSON.stringify({ error: 'Deposit processing failed', status: 'failed' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-      );
+      if (msg.includes('PLAN_AMOUNT_TOO_LOW')) {
+        return jsonResponse({ error: creditResult?.message || 'Deposit amount does not cover the selected mining plan.', status: 'failed' });
+      }
+      return jsonResponse({ error: 'Deposit processing failed', status: 'failed' }, 500);
     }
 
     // Send Telegram bot notifications for deposit-confirmed and referral-reward.
@@ -841,17 +761,11 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    return new Response(
-      JSON.stringify({ status: 'confirmed', amount: onChainAmount }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-    );
+    return jsonResponse({ status: 'confirmed', amount: onChainAmount });
 
   } catch (err) {
     console.error('verify-deposit error:', err);
-    return new Response(
-      JSON.stringify({ error: 'Internal error', status: 'failed' }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-    );
+    return jsonResponse({ error: 'Internal error', status: 'failed' }, 500);
   }
 });
 

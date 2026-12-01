@@ -1,7 +1,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
-  buildCorsHeaders,
   constantTimeEqual,
+  corsPreflightResponse,
+  createJsonResponder,
   getDepositMonitorSecret,
 } from '../_shared/config.ts';
 
@@ -10,9 +11,6 @@ import {
 // the existing verify-deposit edge function, and credits via credit_verified_deposit.
 // Also transitions stale deposits (exceeding max retries) to "review" status.
 
-const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'X-Admin-Secret, X-Deposit-Monitor-Key');
-
-const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
 const MAX_CLAIMED_DEPOSITS = 20;
 const MAX_CONCURRENT_VERIFICATIONS = 10;
 const VERIFICATION_TIMEOUT_MS = 30000;
@@ -35,10 +33,6 @@ type VerificationResponse = {
   error?: string;
   message?: string;
 };
-
-function response(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
-}
 
 async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
@@ -165,7 +159,10 @@ async function processConcurrent(
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response(null, { status: 200, headers: corsHeaders });
+  if (req.method === 'OPTIONS') {
+    return corsPreflightResponse(req, 'POST, OPTIONS', 'X-Admin-Secret, X-Deposit-Monitor-Key');
+  }
+  const response = createJsonResponder(req, 'POST, OPTIONS', 'X-Admin-Secret, X-Deposit-Monitor-Key');
 
   try {
     if (req.method !== 'POST') return response({ error: 'Method not allowed' }, 405);
@@ -173,9 +170,13 @@ Deno.serve(async (req: Request) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     const adminSecret = Deno.env.get('ADMIN_SECRET');
-    const monitorKey = req.headers.get('x-deposit-monitor-key');
-    if (!supabaseUrl || !serviceKey || !adminSecret || !monitorKey) {
+    if (!supabaseUrl || !serviceKey || !adminSecret) {
       return response({ error: 'Server misconfiguration' }, 500);
+    }
+
+    const monitorKey = req.headers.get('x-deposit-monitor-key');
+    if (!monitorKey) {
+      return response({ error: 'Unauthorized' }, 401);
     }
 
     const supabase = createClient(supabaseUrl, serviceKey);

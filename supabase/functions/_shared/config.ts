@@ -1,35 +1,32 @@
-const PLACEHOLDER_PATTERN = /^(REPLACE_WITH_|YOUR_)|example\.com$|\.example$/i;
+import {
+  buildCorsHeadersFromOrigin,
+  constantTimeEqual,
+  escapeHtml,
+  getEnvValue,
+  isAdminSecretMatch,
+  isPlaceholderValue,
+  isUuid,
+  parseAllowedOrigins,
+  resolveCorsOrigin,
+  sanitizePostgrestSearch,
+  verifyTelegramInitDataHmac,
+} from './core.ts';
 
-export function isPlaceholderValue(value: string | null | undefined): boolean {
-  const trimmed = typeof value === 'string' ? value.trim() : '';
-  if (!trimmed) return true;
-  return PLACEHOLDER_PATTERN.test(trimmed);
-}
+export {
+  constantTimeEqual,
+  escapeHtml,
+  isPlaceholderValue,
+  isUuid,
+  sanitizePostgrestSearch,
+  verifyTelegramInitDataHmac,
+};
 
 export function getEnv(name: string): string | null {
-  const raw = Deno.env.get(name);
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  if (!trimmed || isPlaceholderValue(trimmed)) return null;
-  return trimmed;
-}
-
-export function constantTimeEqual(left: string, right: string): boolean {
-  const maxLength = Math.max(left.length, right.length);
-  let difference = left.length ^ right.length;
-  for (let index = 0; index < maxLength; index += 1) {
-    const leftCode = index < left.length ? left.charCodeAt(index) : 0;
-    const rightCode = index < right.length ? right.charCodeAt(index) : 0;
-    difference |= leftCode ^ rightCode;
-  }
-  return difference === 0;
+  return getEnvValue((key) => Deno.env.get(key), name);
 }
 
 export function isAdminAuthorized(req: Request): boolean {
-  const expected = getEnv('ADMIN_SECRET');
-  const provided = req.headers.get('x-admin-secret');
-  if (!expected || !provided) return false;
-  return constantTimeEqual(provided, expected);
+  return isAdminSecretMatch(req.headers.get('x-admin-secret'), getEnv('ADMIN_SECRET'));
 }
 
 export function getAppUrl(): string | null {
@@ -68,25 +65,42 @@ export function getFallbackTonAddress(): string | null {
   return addr;
 }
 
-export function getAllowedOrigin(): string {
-  return getEnv('ALLOWED_ORIGIN') ?? '*';
+export function getConfiguredAllowedOrigins(): string[] {
+  return parseAllowedOrigins(getEnv('ALLOWED_ORIGIN'), getAppUrl());
 }
 
-export function buildCorsHeaders(methods = 'GET, POST, PUT, DELETE, OPTIONS', extraHeaders = ''): Record<string, string> {
-  const baseHeaders = 'Content-Type, Authorization, X-Client-Info, Apikey';
-  const allowHeaders = extraHeaders ? `${baseHeaders}, ${extraHeaders}` : baseHeaders;
-  return {
-    'Access-Control-Allow-Origin': getAllowedOrigin(),
-    'Access-Control-Allow-Methods': methods,
-    'Access-Control-Allow-Headers': allowHeaders,
-  };
+export function buildCorsHeadersForRequest(
+  req: Request,
+  methods = 'GET, POST, PUT, DELETE, OPTIONS',
+  extraHeaders = '',
+): Record<string, string> {
+  const allowedOrigins = getConfiguredAllowedOrigins();
+  const resolvedOrigin = resolveCorsOrigin(req.headers.get('origin'), allowedOrigins);
+  return buildCorsHeadersFromOrigin(resolvedOrigin, methods, extraHeaders);
 }
 
-export function escapeHtml(value: unknown): string {
-  return String(value ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
+export function corsPreflightResponse(
+  req: Request,
+  methods = 'GET, POST, PUT, DELETE, OPTIONS',
+  extraHeaders = '',
+): Response {
+  const headers = buildCorsHeadersForRequest(req, methods, extraHeaders);
+  const requestOrigin = req.headers.get('origin');
+  if (requestOrigin && !headers['Access-Control-Allow-Origin']) {
+    return new Response(null, { status: 403, headers });
+  }
+  return new Response(null, { status: 200, headers });
+}
+
+export function createJsonResponder(
+  req: Request,
+  methods = 'GET, POST, PUT, DELETE, OPTIONS',
+  extraHeaders = '',
+) {
+  const corsHeaders = buildCorsHeadersForRequest(req, methods, extraHeaders);
+  return (body: unknown, status = 200): Response =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
 }

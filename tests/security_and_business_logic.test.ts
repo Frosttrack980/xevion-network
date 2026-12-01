@@ -1,0 +1,726 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  buildCorsHeadersFromOrigin,
+  constantTimeEqual,
+  escapeHtml,
+  getEnvValue,
+  isAdminSecretMatch,
+  isPlaceholderValue,
+  isUuid,
+  parseAllowedOrigins,
+  resolveCorsOrigin,
+  sanitizePostgrestSearch,
+  verifyTelegramInitDataHmac,
+} from '../supabase/functions/_shared/core.ts';
+
+async function signTelegramInitData(params: Record<string, string>, botToken: string): Promise<string> {
+  const search = new URLSearchParams(params);
+  const dataCheckString = Array.from(search.entries())
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${k}=${v}`)
+    .join('\n');
+
+  const encoder = new TextEncoder();
+  const webAppKey = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode('WebAppData'),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const secret = await crypto.subtle.sign('HMAC', webAppKey, encoder.encode(botToken));
+  const dataKey = await crypto.subtle.importKey(
+    'raw',
+    secret,
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const signature = await crypto.subtle.sign('HMAC', dataKey, encoder.encode(dataCheckString));
+  const hash = Array.from(new Uint8Array(signature))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  search.set('hash', hash);
+  return search.toString();
+}
+
+// Mirror of audited SQL withdrawal eligibility logic (20261202000000_security_and_withdrawal_override_audit_fixes.sql)
+function evaluateWithdrawalRequest(input: {
+  amount: number;
+  isBanned: boolean;
+  freeWithdrawalOverride: boolean | null;
+  globalFreeWithdrawalEnabled: boolean;
+  verifiedDeposit: boolean;
+  totalDeposited: number;
+  minWithdrawal: number;
+  walletConnected: string | null;
+  walletProvided: string;
+  tonBalance: number;
+  eligibleTon: number;
+  todayNonRejectedCount: number;
+}): { ok: true } | { ok: false; error: string } {
+  const {
+    amount,
+    isBanned,
+    freeWithdrawalOverride,
+    globalFreeWithdrawalEnabled,
+    verifiedDeposit,
+    totalDeposited,
+    minWithdrawal,
+    walletConnected,
+    walletProvided,
+    tonBalance,
+    eligibleTon,
+    todayNonRejectedCount,
+  } = input;
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, error: 'Amount must be positive' };
+  }
+  if (isBanned) {
+    return { ok: false, error: 'Account is restricted' };
+  }
+  const effectiveFreeWithdrawal = freeWithdrawalOverride ?? globalFreeWithdrawalEnabled;
+  if (!effectiveFreeWithdrawal) {
+    if (!verifiedDeposit || totalDeposited === 0) {
+      return { ok: false, error: 'FREE_MEMBER_BLOCKED' };
+    }
+  }
+  if (amount < minWithdrawal) {
+    return { ok: false, error: 'MINIMUM_WITHDRAWAL' };
+  }
+  const trimmedWallet = walletProvided.trim();
+  if (!trimmedWallet) {
+    return { ok: false, error: 'Wallet address required' };
+  }
+  if (!walletConnected || trimmedWallet !== walletConnected) {
+    return { ok: false, error: 'Wallet address must match your connected wallet' };
+  }
+  if (amount > tonBalance || amount > eligibleTon) {
+    return { ok: false, error: 'Amount exceeds withdrawable balance' };
+  }
+  if (todayNonRejectedCount >= 1) {
+    return { ok: false, error: 'You can only make one withdrawal request per day' };
+  }
+  return { ok: true };
+}
+
+// Mirror of claim_mining SQL logic (0.05 AVX/day = 0.002083333/hr, capped at 168h)
+const FREE_PLAN_HOURLY_RATE = 0.002083333;
+function calculateMiningClaim(input: {
+  walletAddress: string | null;
+  hourlyRate: number;
+  lastMineAtIso: string;
+  nowIso: string;
+}): { earned: number; cappedHours: number } | { error: string } {
+  if (!input.walletAddress) return { error: 'WALLET_REQUIRED' };
+  const elapsedMs = Date.parse(input.nowIso) - Date.parse(input.lastMineAtIso);
+  const rawHours = Math.max(0, elapsedMs / 3_600_000);
+  const cappedHours = Math.min(rawHours, 168);
+  return { earned: input.hourlyRate * cappedHours, cappedHours };
+}
+
+function utcDateString(dateMs: number): string {
+  return new Date(dateMs).toISOString().slice(0, 10);
+}
+
+// Mirror of claim_daily_reward SQL UTC reset logic
+function evaluateDailyClaim(input: {
+  lastDailyClaimUtcDate: string | null;
+  currentStreak: number;
+  nowMs: number;
+}): { error: string } | { streak: number; reward: number; claimDate: string } {
+  const today = utcDateString(input.nowMs);
+  const yesterday = utcDateString(input.nowMs - 86_400_000);
+  if (input.lastDailyClaimUtcDate === today) {
+    return { error: 'Already claimed today' };
+  }
+  const streak =
+    input.lastDailyClaimUtcDate === yesterday && input.currentStreak < 7
+      ? input.currentStreak + 1
+      : 1;
+  const rewards: Record<number, number> = {
+    1: 0.1,
+    2: 0.2,
+    3: 0.3,
+    4: 0.4,
+    5: 0.5,
+    6: 0.75,
+  };
+  return { streak, reward: rewards[streak] ?? 1.0, claimDate: today };
+}
+
+// Mirror of swap_mnx_ton 5-arg SQL logic
+function simulateSwap(input: {
+  direction: 'mnx_to_ton' | 'ton_to_mnx';
+  amountIn: number;
+  tonMarketPriceUsd: number;
+  feeMnx: number;
+  feeTon: number;
+  balance: number;
+  eligibleMnx: number;
+  tonBalance: number;
+  eligibleTon: number;
+}): { error: string } | {
+  amountOut: number;
+  rate: number;
+  newBalance: number;
+  newEligibleMnx: number;
+  newTonBalance: number;
+  newEligibleTon: number;
+} {
+  if (!Number.isFinite(input.tonMarketPriceUsd) || input.tonMarketPriceUsd <= 0 || input.tonMarketPriceUsd > 1_000_000) {
+    return { error: 'Live TON market price is invalid or unavailable' };
+  }
+  if (!Number.isFinite(input.amountIn) || input.amountIn <= 0) {
+    return { error: 'Amount must be positive' };
+  }
+  const rate = 1 / input.tonMarketPriceUsd;
+  if (input.direction === 'mnx_to_ton') {
+    const totalDeductMnx = input.amountIn + input.feeMnx;
+    if (input.balance < totalDeductMnx) return { error: 'INSUFFICIENT_BALANCE' };
+    const amountOut = input.amountIn * rate;
+    if (amountOut <= 0) return { error: 'AMOUNT_TOO_SMALL' };
+    const ineligibleMnxAvailable = Math.max(input.balance - input.eligibleMnx, 0);
+    const eligibleUsed = Math.min(Math.max(totalDeductMnx - ineligibleMnxAvailable, 0), input.eligibleMnx);
+    const eligiblePrincipalUsed = Math.min(
+      Math.max(input.amountIn - Math.max(ineligibleMnxAvailable - input.feeMnx, 0), 0),
+      eligibleUsed,
+    );
+    const eligibleTonPrincipal = eligiblePrincipalUsed * rate;
+    return {
+      amountOut,
+      rate,
+      newBalance: input.balance - totalDeductMnx,
+      newEligibleMnx: Math.max(input.eligibleMnx - eligibleUsed, 0),
+      newTonBalance: input.tonBalance + amountOut,
+      newEligibleTon: input.eligibleTon + eligibleTonPrincipal,
+    };
+  }
+  const totalDeductTon = input.amountIn + input.feeTon;
+  if (input.tonBalance < totalDeductTon) return { error: 'INSUFFICIENT_TON_BALANCE' };
+  const amountOut = input.amountIn / rate;
+  if (amountOut <= 0) return { error: 'AMOUNT_TOO_SMALL' };
+  const ineligibleTonAvailable = Math.max(input.tonBalance - input.eligibleTon, 0);
+  const eligibleTonBurned = Math.max(totalDeductTon - ineligibleTonAvailable, 0);
+  const eligibleTonPrincipal = Math.max(input.amountIn - ineligibleTonAvailable, 0);
+  const eligibleMnxOut = Math.min(eligibleTonPrincipal / rate, amountOut);
+  return {
+    amountOut,
+    rate,
+    newBalance: input.balance + amountOut,
+    newEligibleMnx: input.eligibleMnx + eligibleMnxOut,
+    newTonBalance: input.tonBalance - totalDeductTon,
+    newEligibleTon: Math.max(input.eligibleTon - eligibleTonBurned, 0),
+  };
+}
+
+// Mirror of duplicate deposit guard + 15% referral reward in credit_verified_deposit
+type DepositRecord = { profileId: string; txHash: string; onChainTxHash: string | null; credited: boolean };
+function simulateDepositCredit(
+  records: DepositRecord[],
+  bonusPaidTxHashes: Set<string>,
+  input: {
+    profileId: string;
+    txHash: string;
+    onChainTxHash: string;
+    amount: number;
+    hasReferrer: boolean;
+  },
+): { error: string } | { creditedAmount: number; referralBonus: number; referralEligibleTonIncrease: number } {
+  const sameUser = records.find((r) => r.profileId === input.profileId && r.txHash === input.txHash);
+  if (sameUser?.credited) return { error: 'ALREADY_CREDITED' };
+
+  const sameOnChain = records.find((r) => r.onChainTxHash === input.onChainTxHash);
+  if (sameOnChain) {
+    return { error: sameOnChain.credited ? 'ALREADY_CREDITED' : 'ALREADY_PROCESSING' };
+  }
+
+  if (!Number.isFinite(input.amount) || input.amount <= 0) {
+    return { error: 'Invalid deposit' };
+  }
+  if (input.amount < 5) {
+    return { error: 'DEPOSIT_BELOW_MINIMUM' };
+  }
+
+  records.push({
+    profileId: input.profileId,
+    txHash: input.txHash,
+    onChainTxHash: input.onChainTxHash,
+    credited: true,
+  });
+
+  let referralBonus = 0;
+  if (input.hasReferrer && !bonusPaidTxHashes.has(input.txHash)) {
+    referralBonus = input.amount * 0.15;
+    bonusPaidTxHashes.add(input.txHash);
+  }
+
+  return {
+    creditedAmount: input.amount,
+    referralBonus,
+    referralEligibleTonIncrease: 0,
+  };
+}
+
+describe('Admin authorization & secret handling', () => {
+  test('constantTimeEqual and isAdminSecretMatch enforce exact matches and reject empty/missing secrets', () => {
+    expect(constantTimeEqual('super-secret-token', 'super-secret-token')).toBe(true);
+    expect(constantTimeEqual('super-secret-token', 'super-secret-tokeN')).toBe(false);
+    expect(constantTimeEqual('short', 'much-longer-secret')).toBe(false);
+
+    expect(isAdminSecretMatch('admin-pass-123', 'admin-pass-123')).toBe(true);
+    expect(isAdminSecretMatch('wrong-pass', 'admin-pass-123')).toBe(false);
+    expect(isAdminSecretMatch('', 'admin-pass-123')).toBe(false);
+    expect(isAdminSecretMatch(null, 'admin-pass-123')).toBe(false);
+    expect(isAdminSecretMatch('admin-pass-123', null)).toBe(false);
+  });
+
+  test('placeholder environment values are rejected as unconfigured', () => {
+    expect(isPlaceholderValue('REPLACE_WITH_SECRET')).toBe(true);
+    expect(isPlaceholderValue('YOUR_BOT_TOKEN')).toBe(true);
+    expect(isPlaceholderValue('https://example.com')).toBe(true);
+    expect(isPlaceholderValue('   ')).toBe(true);
+
+    const env = (key: string) =>
+      ({
+        REAL_KEY: '  live-value  ',
+        PLACEHOLDER_KEY: 'REPLACE_WITH_REAL_KEY',
+      })[key];
+
+    expect(getEnvValue(env, 'REAL_KEY')).toBe('live-value');
+    expect(getEnvValue(env, 'PLACEHOLDER_KEY')).toBeNull();
+    expect(getEnvValue(env, 'MISSING_KEY')).toBeNull();
+  });
+});
+
+describe('Telegram initData & webhook authentication helpers', () => {
+  const botToken = '123456:TEST_BOT_TOKEN_FOR_UNIT_TESTS';
+
+  test('verifyTelegramInitDataHmac accepts valid signed initData and extracts safe integer user ID', async () => {
+    const nowSec = 1_760_000_000;
+    const initData = await signTelegramInitData(
+      {
+        auth_date: String(nowSec - 120),
+        query_id: 'AAHdF6IQAAAAAN0XohDhrOrc',
+        user: JSON.stringify({ id: 987654321, username: 'aurevix_user', first_name: 'Alice' }),
+      },
+      botToken,
+    );
+
+    const user = await verifyTelegramInitDataHmac(initData, botToken, nowSec * 1000);
+    expect(user).not.toBeNull();
+    expect(user?.id).toBe(987654321);
+    expect(user?.username).toBe('aurevix_user');
+  });
+
+  test('verifyTelegramInitDataHmac rejects tampered payload, wrong bot token, or expired auth_date', async () => {
+    const nowSec = 1_760_000_000;
+    const initData = await signTelegramInitData(
+      {
+        auth_date: String(nowSec - 60),
+        user: JSON.stringify({ id: 987654321, username: 'aurevix_user' }),
+      },
+      botToken,
+    );
+
+    const tampered = initData.replace('987654321', '111111111');
+    expect(await verifyTelegramInitDataHmac(tampered, botToken, nowSec * 1000)).toBeNull();
+    expect(await verifyTelegramInitDataHmac(initData, '999999:WRONG_TOKEN', nowSec * 1000)).toBeNull();
+
+    // Expired (>= 86400 seconds old)
+    expect(await verifyTelegramInitDataHmac(initData, botToken, (nowSec + 86400) * 1000)).toBeNull();
+  });
+
+  test('webhook secret verification uses constant-time comparison and stays distinct from admin secret', () => {
+    const webhookSecret = 'tg-webhook-secret-xyz';
+    const adminSecret = 'admin-panel-secret-abc';
+    expect(constantTimeEqual(webhookSecret, webhookSecret)).toBe(true);
+    expect(constantTimeEqual(adminSecret, webhookSecret)).toBe(false);
+    expect(constantTimeEqual('tg-webhook-secret-xy', webhookSecret)).toBe(false);
+  });
+});
+
+describe('CORS allowlist & input validation guards', () => {
+  test('parseAllowedOrigins and resolveCorsOrigin prevent wildcard and reject untrusted origins', () => {
+    const origins = parseAllowedOrigins(
+      'https://app.aurevix.test, *, https://t.me, REPLACE_WITH_ORIGIN',
+      'https://miniapp.aurevix.test/start',
+    );
+    expect(origins).toEqual([
+      'https://app.aurevix.test',
+      'https://t.me',
+      'https://miniapp.aurevix.test',
+    ]);
+
+    expect(resolveCorsOrigin('https://app.aurevix.test', origins)).toBe('https://app.aurevix.test');
+    expect(resolveCorsOrigin('https://evil-attacker.invalid', origins)).toBeNull();
+
+    const deniedHeaders = buildCorsHeadersFromOrigin(resolveCorsOrigin('https://evil-attacker.invalid', origins));
+    expect(deniedHeaders['Access-Control-Allow-Origin']).toBeUndefined();
+    expect(deniedHeaders.Vary).toBe('Origin');
+
+    // Local dev origin permitted only when no production origins are configured
+    expect(resolveCorsOrigin('http://localhost:3000', [])).toBe('http://localhost:3000');
+    expect(resolveCorsOrigin('http://localhost:3000', origins)).toBeNull();
+  });
+
+  test('isUuid, sanitizePostgrestSearch, and escapeHtml sanitize untrusted inputs', () => {
+    expect(isUuid('550e8400-e29b-41d4-a716-446655440000')).toBe(true);
+    expect(isUuid('not-a-uuid')).toBe(false);
+    expect(sanitizePostgrestSearch('alice,id.eq.1,balance.gt.0')).toBe('aliceideq1balancegt0');
+    expect(escapeHtml('<script>alert("xss")</script>')).toBe('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
+  });
+});
+
+describe('Withdrawal limits & free_withdrawal_override matrix', () => {
+  const baseRequest = {
+    amount: 5,
+    isBanned: false,
+    verifiedDeposit: false,
+    totalDeposited: 0,
+    minWithdrawal: 5,
+    walletConnected: '0:abc123',
+    walletProvided: '0:abc123',
+    tonBalance: 10,
+    eligibleTon: 10,
+    todayNonRejectedCount: 0,
+  };
+
+  test('free_withdrawal_override=true allows free withdrawal even when global setting is false', () => {
+    const res = evaluateWithdrawalRequest({
+      ...baseRequest,
+      freeWithdrawalOverride: true,
+      globalFreeWithdrawalEnabled: false,
+    });
+    expect(res).toEqual({ ok: true });
+  });
+
+  test('free_withdrawal_override=false blocks unverified free member even when global setting is true', () => {
+    const res = evaluateWithdrawalRequest({
+      ...baseRequest,
+      freeWithdrawalOverride: false,
+      globalFreeWithdrawalEnabled: true,
+    });
+    expect(res).toEqual({ ok: false, error: 'FREE_MEMBER_BLOCKED' });
+  });
+
+  test('free_withdrawal_override=null inherits global free_withdrawal_enabled', () => {
+    expect(
+      evaluateWithdrawalRequest({
+        ...baseRequest,
+        freeWithdrawalOverride: null,
+        globalFreeWithdrawalEnabled: true,
+      }),
+    ).toEqual({ ok: true });
+
+    expect(
+      evaluateWithdrawalRequest({
+        ...baseRequest,
+        freeWithdrawalOverride: null,
+        globalFreeWithdrawalEnabled: false,
+      }),
+    ).toEqual({ ok: false, error: 'FREE_MEMBER_BLOCKED' });
+
+    // Verified depositor can always withdraw regardless of global/override=false
+    expect(
+      evaluateWithdrawalRequest({
+        ...baseRequest,
+        freeWithdrawalOverride: false,
+        globalFreeWithdrawalEnabled: false,
+        verifiedDeposit: true,
+        totalDeposited: 10,
+      }),
+    ).toEqual({ ok: true });
+  });
+
+  test('minimum amount, eligible_ton cap, UTC daily limit, and invalid numeric amounts are enforced', () => {
+    const verified = { ...baseRequest, verifiedDeposit: true, totalDeposited: 15 };
+    expect(evaluateWithdrawalRequest({ ...verified, amount: 4.99 })).toEqual({ ok: false, error: 'MINIMUM_WITHDRAWAL' });
+    expect(evaluateWithdrawalRequest({ ...verified, amount: Number.NaN })).toEqual({ ok: false, error: 'Amount must be positive' });
+    expect(evaluateWithdrawalRequest({ ...verified, amount: Number.POSITIVE_INFINITY })).toEqual({ ok: false, error: 'Amount must be positive' });
+    expect(evaluateWithdrawalRequest({ ...verified, eligibleTon: 4.5, amount: 5 })).toEqual({ ok: false, error: 'Amount exceeds withdrawable balance' });
+    expect(evaluateWithdrawalRequest({ ...verified, todayNonRejectedCount: 1 })).toEqual({
+      ok: false,
+      error: 'You can only make one withdrawal request per day',
+    });
+  });
+});
+
+describe('Duplicate deposit prevention & 15% referral bonus', () => {
+  test('blocks duplicate tx_hash and cross-account on_chain_tx_hash replay', () => {
+    const records: DepositRecord[] = [];
+    const bonusPaid = new Set<string>();
+
+    const first = simulateDepositCredit(records, bonusPaid, {
+      profileId: 'user-a',
+      txHash: 'boc-hash-1',
+      onChainTxHash: 'ton-tx-abc',
+      amount: 10,
+      hasReferrer: true,
+    });
+    expect(first).toEqual({
+      creditedAmount: 10,
+      referralBonus: 1.5,
+      referralEligibleTonIncrease: 0,
+    });
+
+    // Replay same (profileId, txHash)
+    expect(
+      simulateDepositCredit(records, bonusPaid, {
+        profileId: 'user-a',
+        txHash: 'boc-hash-1',
+        onChainTxHash: 'ton-tx-abc',
+        amount: 10,
+        hasReferrer: true,
+      }),
+    ).toEqual({ error: 'ALREADY_CREDITED' });
+
+    // Cross-account replay of identical blockchain tx hash
+    expect(
+      simulateDepositCredit(records, bonusPaid, {
+        profileId: 'user-b',
+        txHash: 'boc-hash-different',
+        onChainTxHash: 'ton-tx-abc',
+        amount: 10,
+        hasReferrer: false,
+      }),
+    ).toEqual({ error: 'ALREADY_CREDITED' });
+  });
+
+  test('rejects deposits below 5 TON without crediting or paying referral bonus', () => {
+    const records: DepositRecord[] = [];
+    const bonusPaid = new Set<string>();
+
+    const belowMin = simulateDepositCredit(records, bonusPaid, {
+      profileId: 'user-c',
+      txHash: 'boc-small',
+      onChainTxHash: 'ton-small',
+      amount: 4.9,
+      hasReferrer: true,
+    });
+    expect(belowMin).toEqual({ error: 'DEPOSIT_BELOW_MINIMUM' });
+    expect(records.length).toBe(0);
+    expect(bonusPaid.size).toBe(0);
+  });
+});
+
+describe('Mining accrual & UTC daily reset boundaries', () => {
+  test('Free Plan accrues 0.05 AVX/day and caps offline accrual at 168 hours', () => {
+    const oneDay = calculateMiningClaim({
+      walletAddress: '0:wallet1',
+      hourlyRate: FREE_PLAN_HOURLY_RATE,
+      lastMineAtIso: '2026-11-01T00:00:00.000Z',
+      nowIso: '2026-11-02T00:00:00.000Z',
+    });
+    expect('earned' in oneDay && oneDay.cappedHours).toBe(24);
+    expect('earned' in oneDay ? oneDay.earned : 0).toBeCloseTo(0.05, 6);
+
+    const tenDays = calculateMiningClaim({
+      walletAddress: '0:wallet1',
+      hourlyRate: FREE_PLAN_HOURLY_RATE,
+      lastMineAtIso: '2026-11-01T00:00:00.000Z',
+      nowIso: '2026-11-11T00:00:00.000Z',
+    });
+    expect('earned' in tenDays && tenDays.cappedHours).toBe(168);
+    expect('earned' in tenDays ? tenDays.earned : 0).toBeCloseTo(0.35, 6);
+
+    expect(
+      calculateMiningClaim({
+        walletAddress: null,
+        hourlyRate: FREE_PLAN_HOURLY_RATE,
+        lastMineAtIso: '2026-11-01T00:00:00.000Z',
+        nowIso: '2026-11-02T00:00:00.000Z',
+      }),
+    ).toEqual({ error: 'WALLET_REQUIRED' });
+  });
+
+  test('Daily reward resets strictly on UTC midnight boundary and preserves streak rules', () => {
+    const beforeMidnight = Date.parse('2026-11-10T23:59:59.900Z');
+    const afterMidnight = Date.parse('2026-11-11T00:00:00.100Z');
+
+    const day1 = evaluateDailyClaim({ lastDailyClaimUtcDate: null, currentStreak: 0, nowMs: beforeMidnight });
+    expect(day1).toEqual({ streak: 1, reward: 0.1, claimDate: '2026-11-10' });
+
+    // Same UTC day blocked
+    expect(
+      evaluateDailyClaim({ lastDailyClaimUtcDate: '2026-11-10', currentStreak: 1, nowMs: beforeMidnight }),
+    ).toEqual({ error: 'Already claimed today' });
+
+    // 200ms later, across UTC midnight, allowed as Day 2
+    const day2 = evaluateDailyClaim({ lastDailyClaimUtcDate: '2026-11-10', currentStreak: 1, nowMs: afterMidnight });
+    expect(day2).toEqual({ streak: 2, reward: 0.2, claimDate: '2026-11-11' });
+
+    // After streak 7, resets to Day 1
+    const wrap = evaluateDailyClaim({ lastDailyClaimUtcDate: '2026-11-10', currentStreak: 7, nowMs: afterMidnight });
+    expect(wrap).toEqual({ streak: 1, reward: 0.1, claimDate: '2026-11-11' });
+  });
+});
+
+describe('Swap calculations & source-aware eligibility', () => {
+  test('mnx_to_ton uses live CoinGecko price rate (1/price) and preserves eligible balance tracking', () => {
+    const res = simulateSwap({
+      direction: 'mnx_to_ton',
+      amountIn: 10,
+      tonMarketPriceUsd: 5,
+      feeMnx: 0.1,
+      feeTon: 0.1,
+      balance: 20,
+      eligibleMnx: 20,
+      tonBalance: 0,
+      eligibleTon: 0,
+    });
+    expect('error' in res).toBe(false);
+    if (!('error' in res)) {
+      expect(res.rate).toBeCloseTo(0.2, 8);
+      expect(res.amountOut).toBeCloseTo(2.0, 8);
+      expect(res.newBalance).toBeCloseTo(9.9, 8);
+      expect(res.newEligibleMnx).toBeCloseTo(9.9, 8);
+      expect(res.newTonBalance).toBeCloseTo(2.0, 8);
+      expect(res.newEligibleTon).toBeCloseTo(2.0, 8);
+    }
+  });
+
+  test('ton_to_mnx burns ineligible TON first so deposited TON cannot become eligible MNX', () => {
+    const res = simulateSwap({
+      direction: 'ton_to_mnx',
+      amountIn: 5,
+      tonMarketPriceUsd: 5,
+      feeMnx: 0.1,
+      feeTon: 0.1,
+      balance: 0,
+      eligibleMnx: 0,
+      tonBalance: 10, // all 10 TON from deposit
+      eligibleTon: 0,
+    });
+    expect('error' in res).toBe(false);
+    if (!('error' in res)) {
+      expect(res.amountOut).toBeCloseTo(25, 8);
+      expect(res.newBalance).toBeCloseTo(25, 8);
+      expect(res.newEligibleMnx).toBeCloseTo(0, 8);
+      expect(res.newTonBalance).toBeCloseTo(4.9, 8);
+      expect(res.newEligibleTon).toBeCloseTo(0, 8);
+    }
+  });
+
+  test('rejects invalid price, NaN, Infinity, or insufficient balances', () => {
+    expect(
+      simulateSwap({
+        direction: 'mnx_to_ton',
+        amountIn: 10,
+        tonMarketPriceUsd: 0,
+        feeMnx: 0.1,
+        feeTon: 0.1,
+        balance: 20,
+        eligibleMnx: 20,
+        tonBalance: 0,
+        eligibleTon: 0,
+      }),
+    ).toEqual({ error: 'Live TON market price is invalid or unavailable' });
+
+    expect(
+      simulateSwap({
+        direction: 'mnx_to_ton',
+        amountIn: Number.NaN,
+        tonMarketPriceUsd: 5,
+        feeMnx: 0.1,
+        feeTon: 0.1,
+        balance: 20,
+        eligibleMnx: 20,
+        tonBalance: 0,
+        eligibleTon: 0,
+      }),
+    ).toEqual({ error: 'Amount must be positive' });
+  });
+});
+
+describe('SQL permissions & RLS hardening migration invariants', () => {
+  test('20261203000000 locks down sensitive RPCs to service_role and hides spin_prizes.probability', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const migration = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/migrations/20261203000000_fresh_deploy_permissions_and_rls_hardening.sql'),
+      'utf8',
+    );
+
+    const expectedServiceOnlyRpcs = [
+      'public.process_spin(uuid, bigint)',
+      'public.process_withdrawal_admin(uuid, text, text, text)',
+      'public.undo_paid_withdrawal(uuid, text)',
+      'public.claim_daily_reward(uuid, bigint)',
+      'public.purchase_plan(uuid, uuid, bigint)',
+      'public.complete_task(uuid, uuid, bigint, uuid)',
+      'public.claim_mining(uuid, bigint)',
+      'public.swap_mnx_ton(uuid, bigint, text, numeric)',
+      'public.swap_mnx_ton(uuid, bigint, text, numeric, numeric)',
+      'public.request_withdrawal(uuid, numeric, text, bigint)',
+      'public.get_my_profile(uuid, bigint)',
+      'public.submit_support_message(uuid, bigint, text, text)',
+    ];
+
+    for (const sig of expectedServiceOnlyRpcs) {
+      expect(migration).toContain(`REVOKE ALL ON FUNCTION ${sig} FROM PUBLIC, anon, authenticated;`);
+      expect(migration).toContain(`GRANT EXECUTE ON FUNCTION ${sig} TO service_role;`);
+    }
+
+    // spin_prizes hides probability from anon/authenticated
+    expect(migration).toContain('REVOKE ALL PRIVILEGES ON TABLE public.spin_prizes FROM PUBLIC, anon, authenticated;');
+    expect(migration).toContain('GRANT SELECT (id, prize_value, label, prize_order, color, is_active, created_at)');
+    expect(migration).not.toMatch(/GRANT SELECT \([^)]*probability[^)]*\)[\s\S]*TO anon/i);
+
+    // support_messages blocks unauthenticated direct inserts
+    expect(migration).toContain('DROP POLICY IF EXISTS "anon_insert_support_messages" ON public.support_messages;');
+    expect(migration).toContain('REVOKE ALL PRIVILEGES ON TABLE public.support_messages FROM PUBLIC, anon, authenticated;');
+
+    // Public catalog threshold stays readable
+    expect(migration).toContain('GRANT EXECUTE ON FUNCTION public.get_withdrawal_minimum() TO anon, authenticated, service_role;');
+  });
+
+  test('ci-deploy.yml enforces automatic main-branch deployment order and branch protections', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const workflow = fs.readFileSync(
+      path.join(process.cwd(), '.github/workflows/ci-deploy.yml'),
+      'utf8',
+    );
+
+    // Uses bun.lock instead of missing package-lock.json
+    expect(workflow).toContain('bun install --frozen-lockfile');
+    expect(workflow).not.toContain('npm ci');
+
+    // Runs all required validation steps
+    expect(workflow).toContain('bun audit');
+    expect(workflow).toContain('bun run typecheck');
+    expect(workflow).toContain('bun run lint');
+    expect(workflow).toContain('bun test');
+    expect(workflow).toContain('bun run build');
+
+    // Enforces sequential dependency order: verify -> deploy-supabase -> deploy-cloudflare
+    expect(workflow).toContain('needs: verify');
+    expect(workflow).toContain('needs: [verify, deploy-supabase]');
+
+    // Deploys only on push to main (never on PRs or feature branches)
+    const mainGuardMatches = workflow.match(/if:\s*github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/g) ?? [];
+    expect(mainGuardMatches.length).toBe(2);
+
+    // Prevents overlapping main deployments while allowing stale PR cancellation
+    expect(workflow).toContain("cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}");
+
+    // Never embeds legacy Mintrix project ID
+    expect(workflow).not.toContain('71892756');
+
+    const deployState = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions-deploy-state.json'),
+      'utf8',
+    );
+    expect(deployState).not.toContain('71892756');
+
+    const envExample = fs.readFileSync(path.join(process.cwd(), '.env.example'), 'utf8');
+    expect(envExample).toContain('VITE_SUPABASE_URL=');
+    expect(envExample).toContain('VITE_SUPABASE_ANON_KEY=');
+    expect(envExample).toContain('DEPOSIT_MONITOR_SECRET=');
+    expect(envExample).toContain('ALLOWED_ORIGIN=');
+  });
+});
+
+

@@ -1,17 +1,14 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
-  buildCorsHeaders,
+  corsPreflightResponse,
+  createJsonResponder,
+  escapeHtml,
   getAppUrl,
   isAdminAuthorized,
+  isUuid,
 } from '../_shared/config.ts';
 
-const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'X-Admin-Secret');
-const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
-const functionVersion = '2026-10-23-withdrawal-flow-v3';
-
-function response(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
-}
+const functionVersion = '2026-10-23-withdrawal-flow-v4';
 
 async function callAdminRpc(name: string, payload: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { message: string } | null }> {
   const url = Deno.env.get('SUPABASE_URL');
@@ -33,10 +30,6 @@ async function callAdminRpc(name: string, payload: Record<string, unknown>): Pro
     return { data: null, error: { message } };
   }
   return { data: result, error: null };
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 function hexToBytes(hex: string): Uint8Array {
@@ -116,6 +109,20 @@ async function sendTelegramMessage(botToken: string, chatId: number, text: strin
   return data.result.message_id;
 }
 
+async function deleteTelegramMessage(botToken: string, chatId: number, messageId: number): Promise<void> {
+  const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: chatId, message_id: messageId }),
+  });
+  const data = await telegramResponse.json().catch(() => null) as { ok?: boolean; description?: string } | null;
+  const description = data?.description ?? '';
+  if (!telegramResponse.ok || !data?.ok) {
+    if (/message to delete not found|message not found/i.test(description)) return;
+    throw new Error(description || 'Telegram message could not be deleted');
+  }
+}
+
 async function deliverTelegram(supabase: ReturnType<typeof createClient>, botToken: string, eventKey: string, chatId: number, text: string) {
   const { data: claimToken, error: claimError } = await supabase.rpc('claim_withdrawal_telegram_delivery', { p_event_key: eventKey });
   if (claimError) throw new Error('Telegram delivery claim failed');
@@ -150,18 +157,21 @@ async function readTelegramMessageIds(supabase: ReturnType<typeof createClient>,
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response(null, { status: 200, headers: corsHeaders });
+  if (req.method === 'OPTIONS') return corsPreflightResponse(req, 'POST, OPTIONS', 'X-Admin-Secret');
+  const response = createJsonResponder(req, 'POST, OPTIONS', 'X-Admin-Secret');
 
   let failureStage = 'request validation';
   try {
     if (!isAdminAuthorized(req)) return response({ error: 'Unauthorized' }, 401);
-
-    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
     if (req.method !== 'POST') return response({ error: 'Method not allowed' }, 405);
 
-    const body = await req.json() as { requestId?: unknown; action?: unknown; adminNote?: unknown; txHash?: unknown };
-    if (typeof body.requestId !== 'string' || typeof body.action !== 'string') return response({ error: 'requestId and action required' }, 400);
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.requestId)) return response({ error: 'Invalid withdrawal request ID' }, 400);
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (!supabaseUrl || !serviceKey) return response({ error: 'Server misconfiguration' }, 500);
+    const supabase = createClient(supabaseUrl, serviceKey);
+
+    const body = await req.json().catch(() => null) as { requestId?: unknown; action?: unknown; adminNote?: unknown; txHash?: unknown } | null;
+    if (!body || !isUuid(body.requestId) || typeof body.action !== 'string') return response({ error: 'Valid requestId and action required' }, 400);
     if (!['approve', 'reject', 'paid', 'undo_paid', 'correct_hash'].includes(body.action)) return response({ error: 'Invalid withdrawal action' }, 400);
     if (body.action === 'paid' && (typeof body.txHash !== 'string' || !body.txHash.trim())) return response({ error: 'Transaction hash required when marking as paid' }, 400);
 
@@ -437,6 +447,6 @@ Deno.serve(async (req: Request) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown server error';
     console.error(`process-withdrawal error during ${failureStage}:`, message);
-    return response({ error: `Withdrawal processing failed while ${failureStage}: ${message}`, version: functionVersion }, 500);
+    return response({ error: 'Withdrawal processing failed. Please try again.', version: functionVersion }, 500);
   }
 });

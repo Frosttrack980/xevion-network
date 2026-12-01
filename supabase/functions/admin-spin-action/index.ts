@@ -1,19 +1,17 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { buildCorsHeaders, isAdminAuthorized } from '../_shared/config.ts';
+import {
+  corsPreflightResponse,
+  createJsonResponder,
+  isAdminAuthorized,
+  isUuid,
+} from '../_shared/config.ts';
 // admin-spin-action: update spin prize probabilities with validation
-
-const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'X-Admin-Secret');
-
-const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
-
-function response(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
-}
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 200, headers: corsHeaders });
+    return corsPreflightResponse(req, 'POST, OPTIONS', 'X-Admin-Secret');
   }
+  const response = createJsonResponder(req, 'POST, OPTIONS', 'X-Admin-Secret');
 
   try {
     if (!isAdminAuthorized(req)) {
@@ -44,7 +42,7 @@ Deno.serve(async (req: Request) => {
         return response({ error: 'Invalid prize entry' }, 400);
       }
       const { id, probability } = entry as { id?: unknown; probability?: unknown };
-      if (typeof id !== 'string') {
+      if (!isUuid(id)) {
         return response({ error: 'Each prize must have a valid id' }, 400);
       }
       if (typeof probability !== 'number' || !Number.isFinite(probability) || probability < 0 || probability > 100) {

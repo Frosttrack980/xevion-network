@@ -1,20 +1,21 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
-  buildCorsHeaders,
+  corsPreflightResponse,
+  createJsonResponder,
   getMiniAppButtonUrl,
   isAdminAuthorized,
+  isUuid,
 } from '../_shared/config.ts';
-
-const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'X-Admin-Secret');
-
-const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
 
 const GRANT_BATCH_SIZE = 250;
 const TELEGRAM_PACE_SIZE = 25;
 const TELEGRAM_PACE_MS = 1000;
 
-function response(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
+function sanitizeConfirmDepositError(rawMessage: string): string {
+  if (rawMessage.includes('ALREADY_CREDITED')) return 'Deposit is already credited.';
+  if (rawMessage.includes('DEPOSIT_BELOW_MINIMUM')) return 'Deposit amount is below the required minimum.';
+  if (rawMessage.includes('PLAN_AMOUNT_TOO_LOW')) return 'Deposit amount does not cover the selected mining plan.';
+  return 'Could not confirm deposit';
 }
 
 function formatTelegramDeadline(value: string): string {
@@ -103,8 +104,9 @@ async function sendBonusGrantTelegrams(
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 200, headers: corsHeaders });
+    return corsPreflightResponse(req, 'POST, OPTIONS', 'X-Admin-Secret');
   }
+  const response = createJsonResponder(req, 'POST, OPTIONS', 'X-Admin-Secret');
 
   try {
     if (!isAdminAuthorized(req)) {
@@ -115,7 +117,13 @@ Deno.serve(async (req: Request) => {
       return response({ error: 'Method not allowed' }, 405);
     }
 
-    const body = await req.json() as {
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (!supabaseUrl || !serviceKey) {
+      return response({ error: 'Server misconfiguration' }, 500);
+    }
+
+    const body = await req.json().catch(() => null) as {
       profileId?: unknown;
       isBanned?: unknown;
       action?: unknown;
@@ -135,19 +143,20 @@ Deno.serve(async (req: Request) => {
       depositId?: unknown;
       deposit_id?: unknown;
       onChainTxHash?: unknown;
-    };
+    } | null;
+
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return response({ error: 'Invalid request body' }, 400);
+    }
 
     const requestedAction = body.action;
     const requestedDepositId = body.depositId ?? body.deposit_id;
 
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
-    );
+    const supabase = createClient(supabaseUrl, serviceKey);
 
     // Special spin access management
     if (body.action === 'set-special-spin-access') {
-      if (typeof body.profileId !== 'string' ||
+      if (!isUuid(body.profileId) ||
           typeof body.enabled !== 'boolean' ||
           typeof body.eligible5 !== 'boolean' ||
           typeof body.eligible10 !== 'boolean' ||
@@ -181,8 +190,8 @@ Deno.serve(async (req: Request) => {
     // verification failed or was delayed. Reuses credit_verified_deposit so the
     // same eligibility, referral-bonus, and notification logic applies.
     if (requestedAction === 'confirm-deposit') {
-      if (typeof requestedDepositId !== 'string') {
-        return response({ error: 'Deposit ID required' }, 400);
+      if (!isUuid(requestedDepositId)) {
+        return response({ error: 'Valid Deposit ID required' }, 400);
       }
       const { data: deposit, error: depositError } = await supabase
         .from('deposit_verifications')
@@ -218,8 +227,9 @@ Deno.serve(async (req: Request) => {
         p_on_chain_tx_hash: onChainHash,
       });
       if (creditError || (creditResult && creditResult.error)) {
-        const msg = creditError?.message || creditResult?.error || 'Credit failed';
-        return response({ error: msg }, 400);
+        if (creditError) console.error('confirm-deposit rpc error:', creditError);
+        const msg = String(creditError?.message || creditResult?.error || 'Credit failed');
+        return response({ error: sanitizeConfirmDepositError(msg) }, 400);
       }
       return response({ success: true, data: creditResult });
     }
@@ -227,8 +237,8 @@ Deno.serve(async (req: Request) => {
     // Mark a pending deposit as failed without crediting the user.
     // Used when no payment was received but the deposit was submitted.
     if (requestedAction === 'fail-deposit') {
-      if (typeof requestedDepositId !== 'string') {
-        return response({ error: 'Deposit ID required' }, 400);
+      if (!isUuid(requestedDepositId)) {
+        return response({ error: 'Valid Deposit ID required' }, 400);
       }
       const { data: deposit, error: depositError } = await supabase
         .from('deposit_verifications')
@@ -285,7 +295,10 @@ Deno.serve(async (req: Request) => {
           .select('id')
           .order('id', { ascending: true })
           .limit(GRANT_BATCH_SIZE);
-        if (typeof body.afterId === 'string' && body.afterId.length > 0) {
+        if (body.afterId !== undefined && body.afterId !== null && body.afterId !== '') {
+          if (!isUuid(body.afterId)) {
+            return response({ error: 'Invalid cursor identifier' }, 400);
+          }
           query = query.gt('id', body.afterId);
         }
         const { data: profiles, error: profilesError } = await query;
@@ -306,7 +319,7 @@ Deno.serve(async (req: Request) => {
           });
         }
       } else if (Array.isArray(body.profileIds)) {
-        profileIds = [...new Set(body.profileIds.filter((id): id is string => typeof id === 'string' && id.length > 0))];
+        profileIds = [...new Set(body.profileIds.filter((id): id is string => isUuid(id)))];
         if (profileIds.length === 0) {
           return response({ error: 'No members found to grant to' }, 400);
         }
@@ -340,7 +353,7 @@ Deno.serve(async (req: Request) => {
 
     // Revoke unused bonus spins from a single member
     if (body.action === 'revoke-bonus-spins') {
-      if (typeof body.profileId !== 'string') {
+      if (!isUuid(body.profileId)) {
         return response({ error: 'Invalid request' }, 400);
       }
       const amount = Number(body.amount);
@@ -360,7 +373,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (body.action === 'set-free-withdrawal-override') {
-      if (typeof body.profileId !== 'string' || (body.enabled !== null && typeof body.enabled !== 'boolean')) return response({ error: 'Invalid free withdrawal override' }, 400);
+      if (!isUuid(body.profileId) || (body.enabled !== null && typeof body.enabled !== 'boolean')) return response({ error: 'Invalid free withdrawal override' }, 400);
       const { data: profile, error } = await supabase
         .from('profiles')
         .update({ free_withdrawal_override: body.enabled })
@@ -373,7 +386,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // Default: ban/unban
-    if (typeof body.profileId !== 'string' || typeof body.isBanned !== 'boolean') {
+    if (!isUuid(body.profileId) || typeof body.isBanned !== 'boolean') {
       return response({ error: 'Invalid request' }, 400);
     }
 

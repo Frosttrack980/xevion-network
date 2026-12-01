@@ -1,10 +1,14 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { buildCorsHeaders, isAdminAuthorized } from '../_shared/config.ts';
-
-const corsHeaders = buildCorsHeaders('GET, OPTIONS', 'X-Admin-Secret');
-const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
+import {
+  corsPreflightResponse,
+  createJsonResponder,
+  getEnv,
+  isAdminAuthorized,
+  isUuid,
+} from '../_shared/config.ts';
 
 const USER_SORTS = ['newest', 'referrals', 'mnx', 'ton'];
+const ALLOWED_STATUS_FILTERS = new Set(['all', 'pending', 'approved', 'rejected', 'paid', 'confirmed', 'failed', 'review']);
 
 type PlanRow = { id: string; name: string };
 type SpecialAccessProfile = { id: string; username: string | null; first_name: string | null; tg_id: number; balance: number; total_deposited: number; created_at: string; plan_id: string | null };
@@ -13,12 +17,9 @@ type BonusGrantProfile = { id: string; username: string | null; first_name: stri
 type BonusGrantRow = { profile: BonusGrantProfile | null; plan_id?: string | null; [key: string]: unknown };
 type BonusSpinSummary = { id: string; username: string | null; first_name: string | null; tg_id: number; bonus_spins: number; plan_name: string | null };
 
-function response(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
-}
-
 Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response(null, { status: 200, headers: corsHeaders });
+  if (req.method === 'OPTIONS') return corsPreflightResponse(req, 'GET, OPTIONS', 'X-Admin-Secret');
+  const response = createJsonResponder(req, 'GET, OPTIONS', 'X-Admin-Secret');
   if (req.method !== 'GET') return response({ error: 'Method not allowed' }, 405);
   if (!isAdminAuthorized(req)) return response({ error: 'Unauthorized' }, 401);
 
@@ -34,6 +35,8 @@ Deno.serve(async (req: Request) => {
     if (resource === 'verify') return response({ valid: true });
 
     if (resource === 'retry-pending-deposits') {
+      const adminSecret = getEnv('ADMIN_SECRET');
+      if (!adminSecret) return response({ error: 'Server misconfiguration' }, 500);
       const { data: pendingRows, error: pendingError } = await supabase
         .from('deposit_verifications')
         .select('id, profile_id, tx_hash, token, amount, receiving_address, sender_address, plan_id, profile:profiles!profile_id(tg_id, wallet_address)')
@@ -50,7 +53,7 @@ Deno.serve(async (req: Request) => {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${serviceKey}`,
             Apikey: serviceKey,
-            'x-admin-secret': Deno.env.get('ADMIN_SECRET') ?? '',
+            'x-admin-secret': adminSecret,
           },
           body: JSON.stringify({
             profileId: deposit.profile_id,
@@ -100,7 +103,7 @@ Deno.serve(async (req: Request) => {
       const limit = Number.parseInt(url.searchParams.get('limit') ?? '200', 10);
       const offset = Number.parseInt(url.searchParams.get('offset') ?? '0', 10);
       if (!USER_SORTS.includes(sort) || !['asc', 'desc'].includes(direction)) return response({ error: 'Invalid sort' }, 400);
-      if (!Number.isFinite(limit) || !Number.isFinite(offset)) return response({ error: 'Invalid paging' }, 400);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 500 || !Number.isInteger(offset) || offset < 0) return response({ error: 'Invalid paging' }, 400);
       const { data, error } = await supabase.rpc('admin_list_users', {
         p_search: search,
         p_sort: sort,
@@ -226,7 +229,7 @@ Deno.serve(async (req: Request) => {
 
     if (resource === 'user-detail') {
       const profileId = url.searchParams.get('profileId');
-      if (!profileId) return response({ error: 'Profile ID required' }, 400);
+      if (!isUuid(profileId)) return response({ error: 'Valid profile ID required' }, 400);
       const [profileResult, withdrawalsResult, depositsResult, transactionsResult, plansResult, referralsResult, spinsResult, swapsResult] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', profileId).maybeSingle(),
         supabase.from('withdrawal_requests').select('*').eq('profile_id', profileId).order('created_at', { ascending: false }).limit(100),
@@ -265,7 +268,7 @@ Deno.serve(async (req: Request) => {
 
     if (resource === 'user-referrals') {
       const profileId = url.searchParams.get('profileId');
-      if (!profileId) return response({ error: 'Profile ID required' }, 400);
+      if (!isUuid(profileId)) return response({ error: 'Valid profile ID required' }, 400);
       const { data: rows, error: rowsError } = await supabase
         .from('referrals')
         .select('id, referred_id, created_at, referred:profiles!referred_id(username, first_name, tg_id, wallet_address)')
@@ -347,7 +350,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (resource === 'task-completions') {
-      const page = Math.max(1, parseInt(url.searchParams.get('page') ?? '1', 10) || 1);
+      const page = Math.min(10000, Math.max(1, parseInt(url.searchParams.get('page') ?? '1', 10) || 1));
       const pageSize = 200 as number;
       const offset = (page - 1) * pageSize;
       const { data: completions, error } = await supabase
@@ -393,6 +396,9 @@ Deno.serve(async (req: Request) => {
     if (!query) return response({ error: 'Unknown resource' }, 400);
     const result = await query;
     if (result.error) return response({ error: 'Could not load admin data' }, 500);
+    if (status && !ALLOWED_STATUS_FILTERS.has(status)) {
+      return response({ error: 'Invalid status filter' }, 400);
+    }
     let rows = result.data ?? [];
     if (status && status !== 'all' && ['deposits', 'withdrawals'].includes(resource)) {
       rows = rows.filter((row) => (row as { status?: string }).status === status);

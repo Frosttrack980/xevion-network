@@ -1,9 +1,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
-  buildCorsHeaders,
+  corsPreflightResponse,
+  createJsonResponder,
   getEnv,
   getMiniAppButtonUrl,
   isAdminAuthorized,
+  isUuid,
 } from '../_shared/config.ts';
 
 /*
@@ -21,14 +23,7 @@ import {
  *   so messages never go to other users.
  */
 
-const corsHeaders = buildCorsHeaders('GET, POST, PATCH, PUT, DELETE, OPTIONS', 'X-Admin-Secret');
-
-function jsonResponse(body: Record<string, unknown>, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-  });
-}
+const ALLOWED_SUPPORT_STATUS_FILTERS = new Set(['all', 'open', 'answered', 'closed', 'deleted']);
 
 function supportReplyTelegramText(): string {
   return [
@@ -88,8 +83,9 @@ async function broadcastSupportEvent(
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 200, headers: corsHeaders });
+    return corsPreflightResponse(req, 'GET, POST, PATCH, PUT, DELETE, OPTIONS', 'X-Admin-Secret');
   }
+  const jsonResponse = createJsonResponder(req, 'GET, POST, PATCH, PUT, DELETE, OPTIONS', 'X-Admin-Secret');
 
   try {
     if (!getEnv('ADMIN_SECRET')) {
@@ -99,16 +95,21 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: 'Unauthorized' }, 401);
     }
 
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
-    );
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (!supabaseUrl || !serviceKey) {
+      return jsonResponse({ error: 'Server misconfiguration' }, 500);
+    }
+    const supabase = createClient(supabaseUrl, serviceKey);
 
     const url = new URL(req.url);
 
     // GET — list support messages
     if (req.method === 'GET') {
       const status = url.searchParams.get('status') || 'all';
+      if (!ALLOWED_SUPPORT_STATUS_FILTERS.has(status)) {
+        return jsonResponse({ error: 'Invalid status filter' }, 400);
+      }
       let query = supabase
         .from('support_messages')
         .select('*, profile:profiles!profile_id(id, username, first_name, tg_id, photo_url)')
@@ -121,7 +122,8 @@ Deno.serve(async (req: Request) => {
 
       const { data, error } = await query;
       if (error) {
-        return jsonResponse({ error: error.message }, 500);
+        console.error('support_messages read failed:', error);
+        return jsonResponse({ error: 'Could not load support messages' }, 500);
       }
 
       return jsonResponse({ messages: data });
@@ -129,14 +131,17 @@ Deno.serve(async (req: Request) => {
 
     // POST — reply to a user via Telegram Bot API
     if (req.method === 'POST') {
-      const body = await req.json();
+      const body = await req.json().catch(() => null) as { messageId?: unknown; replyText?: unknown } | null;
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return jsonResponse({ error: 'Invalid request body' }, 400);
+      }
       const { messageId, replyText } = body;
       const normalizedReplyText = typeof replyText === 'string'
         ? replyText.replace(/\\n/g, '\n').trim()
         : '';
 
-      if (typeof messageId !== 'string' || !normalizedReplyText) {
-        return jsonResponse({ error: 'messageId and replyText required' }, 400);
+      if (!isUuid(messageId) || !normalizedReplyText) {
+        return jsonResponse({ error: 'Valid messageId and replyText required' }, 400);
       }
 
       // Fetch the message to get the user's tg_id
@@ -256,13 +261,17 @@ Deno.serve(async (req: Request) => {
 
     // PATCH — edit reply text or update status
     if (req.method === 'PATCH') {
-      if (!isAdminAuthorized(req)) {
-        return jsonResponse({ error: 'Unauthorized' }, 401);
+      const body = await req.json().catch(() => null) as {
+        messageId?: unknown;
+        status?: unknown;
+        action?: unknown;
+        replyText?: unknown;
+      } | null;
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return jsonResponse({ error: 'Invalid request body' }, 400);
       }
-
-      const body = await req.json();
       const { messageId, status, action } = body;
-      if (typeof messageId !== 'string') return jsonResponse({ error: 'messageId required' }, 400);
+      if (!isUuid(messageId)) return jsonResponse({ error: 'Valid messageId required' }, 400);
 
       if (action === 'edit_reply') {
         const normalizedReplyText = typeof body.replyText === 'string'
@@ -307,7 +316,7 @@ Deno.serve(async (req: Request) => {
         return jsonResponse({ success: true, warning: telegramWarning });
       }
 
-      if (!['open', 'answered', 'closed'].includes(status)) return jsonResponse({ error: 'status must be open, answered, or closed' }, 400);
+      if (typeof status !== 'string' || !['open', 'answered', 'closed'].includes(status)) return jsonResponse({ error: 'status must be open, answered, or closed' }, 400);
       const { error } = await supabase.from('support_messages').update({ status }).eq('id', messageId);
       if (error) return jsonResponse({ error: 'Could not update support message' }, 500);
       return jsonResponse({ success: true });
@@ -315,13 +324,12 @@ Deno.serve(async (req: Request) => {
 
     // DELETE — delete a reply
     if (req.method === 'DELETE') {
-      if (!isAdminAuthorized(req)) {
-        return jsonResponse({ error: 'Unauthorized' }, 401);
+      const body = await req.json().catch(() => null) as { messageId?: unknown } | null;
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return jsonResponse({ error: 'Invalid request body' }, 400);
       }
-
-      const body = await req.json();
       const { messageId } = body;
-      if (typeof messageId !== 'string') return jsonResponse({ error: 'messageId required' }, 400);
+      if (!isUuid(messageId)) return jsonResponse({ error: 'Valid messageId required' }, 400);
 
       const { data: message, error: fetchError } = await supabase
         .from('support_messages')

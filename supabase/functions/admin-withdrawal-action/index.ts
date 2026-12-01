@@ -1,18 +1,15 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { buildCorsHeaders, isAdminAuthorized } from '../_shared/config.ts';
-
-const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'X-Admin-Secret');
-
-const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
-
-function response(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
-}
+import {
+  corsPreflightResponse,
+  createJsonResponder,
+  isAdminAuthorized,
+} from '../_shared/config.ts';
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 200, headers: corsHeaders });
+    return corsPreflightResponse(req, 'POST, OPTIONS', 'X-Admin-Secret');
   }
+  const response = createJsonResponder(req, 'POST, OPTIONS', 'X-Admin-Secret');
 
   try {
     if (!isAdminAuthorized(req)) {

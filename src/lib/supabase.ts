@@ -118,6 +118,7 @@ export type Profile = {
   ton_balance: number;
   eligible_mnx: number;
   eligible_ton: number;
+  free_withdrawal_override?: boolean | null;
 };
 
 export type Notification = {

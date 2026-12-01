@@ -1,13 +1,10 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { buildCorsHeaders, isAdminAuthorized } from '../_shared/config.ts';
-
-const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'X-Admin-Secret');
-
-const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
-
-function response(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
-}
+import {
+  corsPreflightResponse,
+  createJsonResponder,
+  isAdminAuthorized,
+  isUuid,
+} from '../_shared/config.ts';
 
 async function createJoinRequestInviteLink(botToken: string, chatId: string): Promise<{ link?: string; error?: string }> {
   const resp = await fetch(`https://api.telegram.org/bot${botToken}/createChatInviteLink`, {
@@ -36,8 +33,9 @@ async function createJoinRequestInviteLink(botToken: string, chatId: string): Pr
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 200, headers: corsHeaders });
+    return corsPreflightResponse(req, 'POST, OPTIONS', 'X-Admin-Secret');
   }
+  const response = createJsonResponder(req, 'POST, OPTIONS', 'X-Admin-Secret');
 
   try {
     if (!isAdminAuthorized(req)) {
@@ -64,8 +62,8 @@ Deno.serve(async (req: Request) => {
       ensureInviteLink?: unknown;
       reward?: unknown;
     } | null;
-    if (!body || typeof body.taskId !== 'string') {
-      return response({ error: 'Task id is required' }, 400);
+    if (!body || !isUuid(body.taskId)) {
+      return response({ error: 'Valid task id is required' }, 400);
     }
 
     const updates: Record<string, unknown> = {};

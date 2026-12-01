@@ -1,17 +1,17 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
-  buildCorsHeaders,
-  constantTimeEqual,
+  corsPreflightResponse,
+  createJsonResponder,
+  escapeHtml,
   getAppUrl,
   isAdminAuthorized,
+  isUuid,
+  sanitizePostgrestSearch,
+  verifyTelegramInitDataHmac,
 } from '../_shared/config.ts';
 
-const corsHeaders = buildCorsHeaders('GET, POST, PATCH, DELETE, OPTIONS', 'X-Admin-Secret');
-
 const allowedTypes = new Set(['info', 'success', 'reward', 'support']);
-const userCorsHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
 
-type TelegramUser = { id: number };
 type NotificationRecipient = { id: string; tg_id: number | null };
 
 type AnnouncementBody = {
@@ -23,62 +23,33 @@ type AnnouncementBody = {
   deliveryChannel?: 'both' | 'bot' | 'chat';
 };
 
-function response(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: userCorsHeaders });
-}
-
-async function verifyTelegramInitData(initData: string): Promise<TelegramUser | null> {
+async function verifyTelegramInitData(initData: string): Promise<{ id: number } | null> {
   const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
   if (!botToken || !initData) return null;
-
-  const params = new URLSearchParams(initData);
-  const hash = params.get('hash');
-  const authDate = Number(params.get('auth_date'));
-  if (!hash || !authDate || Date.now() / 1000 - authDate < 0 || Date.now() / 1000 - authDate >= 86400) return null;
-
-  params.delete('hash');
-  const dataCheckString = Array.from(params.entries())
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([key, value]) => `${key}=${value}`)
-    .join('\n');
-  const encoder = new TextEncoder();
-  const secretKey = await crypto.subtle.importKey('raw', encoder.encode('WebAppData'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const secret = await crypto.subtle.sign('HMAC', secretKey, encoder.encode(botToken));
-  const validationKey = await crypto.subtle.importKey('raw', secret, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const computed = await crypto.subtle.sign('HMAC', validationKey, encoder.encode(dataCheckString));
-  const computedHash = Array.from(new Uint8Array(computed)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
-  if (!constantTimeEqual(computedHash, hash)) return null;
-
-  try {
-    return JSON.parse(params.get('user') ?? '') as TelegramUser;
-  } catch {
-    return null;
-  }
+  return verifyTelegramInitDataHmac(initData, botToken);
 }
 
 async function getServiceClient() {
   return createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 }
 
-function escapeTelegramHtml(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-function validateAnnouncement(body: AnnouncementBody) {
-  const title = body.title?.trim();
-  const message = body.message?.trim();
+function validateAnnouncement(body: AnnouncementBody | null) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  const message = typeof body.message === 'string' ? body.message.trim() : '';
   const type = body.type ?? 'info';
   if (!title || title.length > 120 || !message || message.length > 5000) return null;
   if (!allowedTypes.has(type)) return null;
   if (body.targetType !== 'all' && body.targetType !== 'specific') return null;
-  if (body.targetType === 'specific' && !body.targetProfileId) return null;
+  if (body.targetType === 'specific' && !isUuid(body.targetProfileId)) return null;
   const deliveryChannel = body.deliveryChannel ?? 'both';
   if (deliveryChannel !== 'both' && deliveryChannel !== 'bot' && deliveryChannel !== 'chat') return null;
   return { title, message, type, targetType: body.targetType, targetProfileId: body.targetProfileId, deliveryChannel };
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response(null, { status: 200, headers: corsHeaders });
+  if (req.method === 'OPTIONS') return corsPreflightResponse(req, 'GET, POST, PATCH, DELETE, OPTIONS', 'X-Admin-Secret');
+  const response = createJsonResponder(req, 'GET, POST, PATCH, DELETE, OPTIONS', 'X-Admin-Secret');
 
   try {
     const supabase = await getServiceClient();
@@ -88,12 +59,16 @@ Deno.serve(async (req: Request) => {
 
     if (req.method === 'GET' && isAdmin) {
       if (url.searchParams.get('resource') === 'users') {
-        const search = url.searchParams.get('search')?.trim() ?? '';
-        if (!search) return response({ users: [] });
-        const escaped = search.replace(/[%_,]/g, (value) => `\\${value}`);
-        const filters = [`username.ilike.%${escaped}%`, `first_name.ilike.%${escaped}%`];
-        if (/^\d+$/.test(search)) filters.push(`tg_id.eq.${search}`);
-        if (/^[0-9a-f-]{36}$/i.test(search)) filters.push(`id.eq.${search}`);
+        const rawSearch = url.searchParams.get('search')?.trim() ?? '';
+        const sanitizedSearch = sanitizePostgrestSearch(rawSearch);
+        if (!sanitizedSearch && !isUuid(rawSearch)) return response({ users: [] });
+        const filters: string[] = [];
+        if (sanitizedSearch) {
+          filters.push(`username.ilike.%${sanitizedSearch}%`, `first_name.ilike.%${sanitizedSearch}%`);
+        }
+        if (/^\d+$/.test(rawSearch)) filters.push(`tg_id.eq.${rawSearch}`);
+        if (isUuid(rawSearch)) filters.push(`id.eq.${rawSearch}`);
+        if (filters.length === 0) return response({ users: [] });
         const { data, error } = await supabase
           .from('profiles')
           .select('id, username, first_name, tg_id')
@@ -114,19 +89,21 @@ Deno.serve(async (req: Request) => {
     }
 
     if (!isAdmin) {
-      const body = await req.json().catch(() => ({}));
-      const telegramUser = await verifyTelegramInitData(body.initData ?? '');
+      const body = await req.json().catch(() => null) as Record<string, unknown> | null;
+      const initData = typeof body?.initData === 'string' ? body.initData : '';
+      const telegramUser = await verifyTelegramInitData(initData);
       if (!telegramUser) return response({ error: 'Unauthorized' }, 401);
       const { data: profile } = await supabase.from('profiles').select('id').eq('tg_id', telegramUser.id).maybeSingle();
       if (!profile) return response({ error: 'Unauthorized' }, 401);
 
       if (req.method === 'POST') {
-        if (body.action === 'read' && body.notificationId) {
+        if (body?.action === 'read') {
+          if (!isUuid(body.notificationId)) return response({ error: 'Invalid notification' }, 400);
           const { error } = await supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', body.notificationId).eq('profile_id', profile.id);
           if (error) return response({ error: 'Could not update notification' }, 500);
           return response({ success: true });
         }
-        if (body.action === 'read_all') {
+        if (body?.action === 'read_all') {
           const { error } = await supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('profile_id', profile.id).is('read_at', null);
           if (error) return response({ error: 'Could not update notifications' }, 500);
           return response({ success: true });
@@ -144,8 +121,8 @@ Deno.serve(async (req: Request) => {
       }
 
       if (req.method === 'PATCH') {
-        const notificationId = body.notificationId;
-        if (!notificationId) return response({ error: 'Invalid notification' }, 400);
+        const notificationId = body?.notificationId;
+        if (!isUuid(notificationId)) return response({ error: 'Invalid notification' }, 400);
         const { error } = await supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', notificationId).eq('profile_id', profile.id);
         if (error) return response({ error: 'Could not update notification' }, 500);
         return response({ success: true });
@@ -161,7 +138,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (req.method === 'POST') {
-      const body = await req.json() as AnnouncementBody;
+      const body = await req.json().catch(() => null) as AnnouncementBody | null;
       const announcement = validateAnnouncement(body);
       if (!announcement) return response({ error: 'Invalid notification details' }, 400);
 
@@ -217,7 +194,7 @@ Deno.serve(async (req: Request) => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               chat_id: recipient.tg_id,
-              text: `<b>${escapeTelegramHtml(announcement.title)}</b>\n\n${escapeTelegramHtml(announcement.message)}`,
+              text: `<b>${escapeHtml(announcement.title)}</b>\n\n${escapeHtml(announcement.message)}`,
               parse_mode: 'HTML',
               ...(appUrl ? {
                 reply_markup: {
@@ -253,9 +230,9 @@ Deno.serve(async (req: Request) => {
     }
 
     if ((req.method === 'PATCH' || req.method === 'DELETE') && isAdmin) {
-      const body = await req.json();
-      const campaignId = body.campaignId;
-      if (!campaignId) return response({ error: 'Invalid notification' }, 400);
+      const body = await req.json().catch(() => null) as { campaignId?: unknown; title?: unknown; message?: unknown } | null;
+      const campaignId = body?.campaignId;
+      if (!isUuid(campaignId)) return response({ error: 'Invalid notification' }, 400);
       const { data: campaign } = await supabase.from('notification_campaigns').select('id, title, message, status').eq('id', campaignId).maybeSingle();
       if (!campaign) return response({ error: 'Notification not found' }, 404);
 
@@ -300,8 +277,8 @@ Deno.serve(async (req: Request) => {
         return response({ success: true, telegramDeletedCount, telegramFailureCount });
       }
 
-      const title = body.title?.trim();
-      const message = body.message?.trim();
+      const title = typeof body?.title === 'string' ? body.title.trim() : '';
+      const message = typeof body?.message === 'string' ? body.message.trim() : '';
       if (!title || title.length > 120 || !message || message.length > 5000) return response({ error: 'Invalid notification details' }, 400);
       const { error } = await supabase.from('notification_campaigns').update({ title, message, updated_at: new Date().toISOString() }).eq('id', campaignId).eq('status', 'active');
       if (error) return response({ error: 'Could not edit notification' }, 500);
@@ -333,7 +310,7 @@ Deno.serve(async (req: Request) => {
             body: JSON.stringify({
               chat_id: tgId,
               message_id: notification.telegram_message_id,
-              text: `<b>${escapeTelegramHtml(title)}</b>\n\n${escapeTelegramHtml(message)}`,
+              text: `<b>${escapeHtml(title)}</b>\n\n${escapeHtml(message)}`,
               parse_mode: 'HTML',
               ...(appUrl ? {
                 reply_markup: {
