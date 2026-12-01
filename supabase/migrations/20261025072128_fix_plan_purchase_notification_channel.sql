@@ -48,13 +48,12 @@ BEGIN
     RAISE EXCEPTION 'purchase_plan function not found';
   END IF;
 
-  updated_definition := replace(
+  updated_definition := regexp_replace(
     function_definition,
+    '''success'',\s*''in_app'',',
     '''success'',
-  ''in_app'',',
-    '''success'',
-  ''bot'',
-  ');
+    ''bot'','
+  );
 
   IF updated_definition = function_definition THEN
     RAISE EXCEPTION 'Expected in_app purchase notification channel was not found';

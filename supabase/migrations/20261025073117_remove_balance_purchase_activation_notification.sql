@@ -47,24 +47,13 @@ BEGIN
     RAISE EXCEPTION 'purchase_plan function not found';
   END IF;
 
-  notification_block := 'INSERT INTO public.notifications (profile_id, title, message, type, delivery_channel, event_key)
-VALUES (
-p_profile_id,
-''Mining Plan Activated'',
-''Your "'' || v_plan.name || ''" mining plan is active and mining has started.'',
-''success'',
-''bot'',
+  notification_block := 'INSERT INTO public\.notifications \(profile_id, title, message, type, delivery_channel, event_key\)\s*VALUES \(\s*p_profile_id,\s*''Mining Plan Activated'',\s*''Your "'' \|\| v_plan\.name \|\| ''" mining plan is active and mining has started\.'',\s*''success'',\s*''bot'',\s*''plan_purchase:'' \|\| p_profile_id::text \|\| '':'' \|\| p_plan_id::text \|\| '':'' \|\| extract\(epoch from now\(\)\)::bigint::text\s*\)\s*ON CONFLICT \(event_key\) WHERE event_key IS NOT NULL DO NOTHING;\s*';
 
-''plan_purchase:'' || p_profile_id::text || '':'' || p_plan_id::text || '':'' || extract(epoch from now())::bigint::text
-)
-ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
+  updated_definition := regexp_replace(function_definition, notification_block, '');
 
-';
-
-  IF position(notification_block IN function_definition) = 0 THEN
+  IF updated_definition = function_definition THEN
     RAISE EXCEPTION 'Expected balance-purchase notification block was not found';
   END IF;
 
-  updated_definition := replace(function_definition, notification_block, '');
   EXECUTE updated_definition;
 END $$;

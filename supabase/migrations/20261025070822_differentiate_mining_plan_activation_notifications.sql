@@ -70,7 +70,9 @@ DECLARE
   function_definition text;
   updated_definition text;
   old_clause text;
+  old_clause_indented text;
   new_clause text;
+  new_clause_indented text;
 BEGIN
   SELECT pg_get_functiondef(p.oid)
   INTO function_definition
@@ -88,6 +90,11 @@ VALUES (p_profile_id, ''plan'', -v_price, ''completed'', ''Plan purchase: '' || 
 
 RETURN jsonb_build_object(''success'', true, ''plan'', v_plan.name);';
 
+  old_clause_indented := '  INSERT INTO public.transactions (profile_id, type, amount, status, description)
+  VALUES (p_profile_id, ''plan'', -v_price, ''completed'', ''Plan purchase: '' || v_plan.name);
+
+  RETURN jsonb_build_object(''success'', true, ''plan'', v_plan.name);';
+
   new_clause := 'INSERT INTO public.transactions (profile_id, type, amount, status, description)
 VALUES (p_profile_id, ''plan'', -v_price, ''completed'', ''Plan purchase: '' || v_plan.name);
 
@@ -104,10 +111,29 @@ ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
 
 RETURN jsonb_build_object(''success'', true, ''plan'', v_plan.name);';
 
-  IF position(old_clause IN function_definition) = 0 THEN
+  new_clause_indented := '  INSERT INTO public.transactions (profile_id, type, amount, status, description)
+  VALUES (p_profile_id, ''plan'', -v_price, ''completed'', ''Plan purchase: '' || v_plan.name);
+
+  INSERT INTO public.notifications (profile_id, title, message, type, delivery_channel, event_key)
+  VALUES (
+    p_profile_id,
+    ''Mining Plan Activated'',
+    ''Your "'' || v_plan.name || ''" mining plan is active and mining has started.'',
+    ''success'',
+    ''in_app'',
+    ''plan_purchase:'' || p_profile_id::text || '':'' || p_plan_id::text || '':'' || extract(epoch from now())::bigint::text
+  )
+  ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING;
+
+  RETURN jsonb_build_object(''success'', true, ''plan'', v_plan.name);';
+
+  IF position(old_clause IN function_definition) > 0 THEN
+    updated_definition := replace(function_definition, old_clause, new_clause);
+  ELSIF position(old_clause_indented IN function_definition) > 0 THEN
+    updated_definition := replace(function_definition, old_clause_indented, new_clause_indented);
+  ELSE
     RAISE EXCEPTION 'Expected purchase_plan return clause not found';
   END IF;
 
-  updated_definition := replace(function_definition, old_clause, new_clause);
   EXECUTE updated_definition;
 END $$;
