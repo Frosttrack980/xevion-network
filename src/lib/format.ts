@@ -12,15 +12,8 @@ export function formatNumber(amount: number): string {
   return amount.toFixed(0);
 }
 
-const APP_TIME_ZONE = 'Asia/Dhaka';
-
 export function getAppDateKey(date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: APP_TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date);
+  return date.toISOString().slice(0, 10);
 }
 
 export function formatDate(date: string): string {
@@ -41,10 +34,16 @@ export function formatDateTime(date: string): string {
 
 export function timeUntilTomorrow(): string {
   const now = new Date();
-  const tomorrow = new Date(now);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  tomorrow.setHours(0, 0, 0, 0);
-  const diff = tomorrow.getTime() - now.getTime();
+  const nextUtcMidnight = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() + 1,
+    0,
+    0,
+    0,
+    0,
+  );
+  const diff = Math.max(nextUtcMidnight - now.getTime(), 0);
   const hours = Math.floor(diff / (1000 * 60 * 60));
   const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
   return `${hours}h ${minutes}m`;

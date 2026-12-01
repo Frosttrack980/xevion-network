@@ -1,7 +1,13 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import {
+  buildCorsHeaders,
+  getEnv,
+  getMiniAppButtonUrl,
+  isAdminAuthorized,
+} from '../_shared/config.ts';
 
 /*
- * Mintrix Support Reply Edge Function
+ * AUREVIX Support Reply Edge Function
  *
  * GET    /reply-support            — list support messages (optional ?status=open)
  * POST   /reply-support            — reply to a specific user via Telegram Bot API
@@ -15,11 +21,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
  *   so messages never go to other users.
  */
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey, X-Admin-Secret',
-};
+const corsHeaders = buildCorsHeaders('GET, POST, PATCH, PUT, DELETE, OPTIONS', 'X-Admin-Secret');
 
 function jsonResponse(body: Record<string, unknown>, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -28,32 +30,24 @@ function jsonResponse(body: Record<string, unknown>, status = 200): Response {
   });
 }
 
-async function requireAdmin(req: Request): Promise<boolean> {
-  const adminSecret = Deno.env.get('ADMIN_SECRET');
-  if (!adminSecret) return false;
-  const authHeader = req.headers.get('x-admin-secret');
-  return authHeader === adminSecret;
-}
-
-const TG_WEBAPP_URL = 'https://mintrix-preview.pages.dev';
-const TG_SUPPORT_WEBAPP_URL = `${TG_WEBAPP_URL}#support`;
-
 function supportReplyTelegramText(): string {
   return [
     "💬 <b>New Support Reply</b>",
     "",
-    "👋 The Mintrix Support Team has replied to your message.",
+    "👋 The AUREVIX Support Team has replied to your message.",
     "",
-    "📩 Open Mintrix Support to read the response and continue your conversation with our team whenever you're ready.",
+    "📩 Open AUREVIX Support to read the response and continue your conversation with our team whenever you're ready.",
     "",
-    "✨ Thank you for being part of Mintrix!",
+    "✨ Thank you for being part of AUREVIX!",
   ].join("\n");
 }
 
 function supportReplyInlineKeyboard() {
+  const supportUrl = getMiniAppButtonUrl('#support');
+  if (!supportUrl) return undefined;
   return {
     inline_keyboard: [[
-      { text: 'Open Support', web_app: { url: TG_SUPPORT_WEBAPP_URL } },
+      { text: 'Open Support', web_app: { url: supportUrl } },
     ]],
   };
 }
@@ -98,12 +92,10 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const adminSecret = Deno.env.get('ADMIN_SECRET');
-    if (!adminSecret) {
+    if (!getEnv('ADMIN_SECRET')) {
       return jsonResponse({ error: 'Admin secret not configured. Set ADMIN_SECRET env var.' }, 500);
     }
-    const authHeader = req.headers.get('x-admin-secret');
-    if (!authHeader || authHeader !== adminSecret) {
+    if (!isAdminAuthorized(req)) {
       return jsonResponse({ error: 'Unauthorized' }, 401);
     }
 
@@ -178,6 +170,7 @@ Deno.serve(async (req: Request) => {
         return jsonResponse({ error: 'Reply could not be saved' }, 500);
       }
 
+      const replyMarkup = supportReplyInlineKeyboard();
       const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
       if (botToken) {
         const telegramApiUrl = `https://api.telegram.org/bot${botToken}/${message.telegram_message_id ? 'editMessageText' : 'sendMessage'}`;
@@ -191,7 +184,7 @@ Deno.serve(async (req: Request) => {
               : { chat_id: message.tg_id }),
             text: supportReplyTelegramText(),
             parse_mode: 'HTML',
-            reply_markup: supportReplyInlineKeyboard(),
+            ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
           }),
         });
 
@@ -218,7 +211,7 @@ Deno.serve(async (req: Request) => {
       const notificationPayload = {
         profile_id: message.profile_id,
         title: 'New Support Reply',
-        message: 'The Mintrix Support Team has replied to your message.',
+        message: 'The AUREVIX Support Team has replied to your message.',
         type: 'support',
         delivery_channel: 'bot',
         support_message_id: message.id,
@@ -263,7 +256,7 @@ Deno.serve(async (req: Request) => {
 
     // PATCH — edit reply text or update status
     if (req.method === 'PATCH') {
-      if (!(await requireAdmin(req))) {
+      if (!isAdminAuthorized(req)) {
         return jsonResponse({ error: 'Unauthorized' }, 401);
       }
 
@@ -286,6 +279,7 @@ Deno.serve(async (req: Request) => {
 
         let telegramWarning: string | null = null;
         const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
+        const replyMarkup = supportReplyInlineKeyboard();
         if (botToken && message.telegram_message_id) {
           const tgResponse = await fetch(`https://api.telegram.org/bot${botToken}/editMessageText`, {
             method: 'POST',
@@ -295,7 +289,7 @@ Deno.serve(async (req: Request) => {
               message_id: message.telegram_message_id,
               text: supportReplyTelegramText(),
               parse_mode: 'HTML',
-              reply_markup: supportReplyInlineKeyboard(),
+              ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
             }),
           });
           const tgData = await tgResponse.json().catch(() => null);
@@ -321,7 +315,7 @@ Deno.serve(async (req: Request) => {
 
     // DELETE — delete a reply
     if (req.method === 'DELETE') {
-      if (!(await requireAdmin(req))) {
+      if (!isAdminAuthorized(req)) {
         return jsonResponse({ error: 'Unauthorized' }, 401);
       }
 

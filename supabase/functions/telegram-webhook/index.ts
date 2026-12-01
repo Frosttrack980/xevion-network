@@ -1,11 +1,12 @@
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey, X-Telegram-Bot-Api-Secret-Token',
-};
-
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import {
+  buildCorsHeaders,
+  constantTimeEqual,
+  getAppUrl,
+  getTelegramWebhookSecret,
+} from '../_shared/config.ts';
 
+const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'X-Telegram-Bot-Api-Secret-Token');
 const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
 
 function response(body: unknown, status = 200) {
@@ -20,8 +21,9 @@ Deno.serve(async (req: Request) => {
   try {
     if (req.method !== 'POST') return response({ ok: true });
 
-    const webhookSecret = Deno.env.get('ADMIN_SECRET')?.replace(/[^A-Za-z0-9_-]/g, '');
-    if (!webhookSecret || req.headers.get('x-telegram-bot-api-secret-token') !== webhookSecret) {
+    const webhookSecret = getTelegramWebhookSecret();
+    const providedSecret = req.headers.get('x-telegram-bot-api-secret-token');
+    if (!webhookSecret || !providedSecret || !constantTimeEqual(providedSecret, webhookSecret)) {
       return response({ error: 'Unauthorized' }, 401);
     }
 
@@ -108,12 +110,13 @@ Deno.serve(async (req: Request) => {
     }
 
     const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
-    if (!botToken) {
-      console.error('Telegram welcome message could not be sent: bot token is unavailable');
+    const appUrl = getAppUrl();
+    if (!botToken || !appUrl) {
+      console.error('Telegram welcome message could not be sent: bot token or APP_URL unavailable');
       return response({ error: 'Telegram service unavailable' }, 500);
     }
 
-    const webAppUrl = new URL('https://mintrix-preview.pages.dev/');
+    const webAppUrl = new URL(`${appUrl}/`);
     if (referralPayload) webAppUrl.searchParams.set('startapp', referralPayload);
 
     const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
@@ -122,21 +125,21 @@ Deno.serve(async (req: Request) => {
       body: JSON.stringify({
         chat_id: chatId,
         text: [
-          '🚀 <b>Welcome to Mintrix — Cloud Mining & MNX Rewards</b>',
+          '🚀 <b>Welcome to AUREVIX — Cloud Mining & AVX Rewards</b>',
           '',
-          '⛏️ Activate mining plans, earn MNX, complete tasks, spin daily, and invite friends for 15% deposit rewards.',
+          '⛏️ Activate mining plans, earn AVX, complete tasks, spin daily, and invite friends for 15% deposit rewards.',
           '',
           '💰 Start mining and grow your rewards.',
           '🎯 Complete tasks and claim bonuses.',
           '🎁 Spin daily and unlock prizes.',
           '👥 Invite friends and earn together.',
           '',
-          '<b>Mine · Earn · Evolve. 💎</b>',
+          '<b>Mine. Earn. Ascend. 💎</b>',
         ].join('\n'),
         parse_mode: 'HTML',
         reply_markup: {
           inline_keyboard: [[
-            { text: 'Open Mintrix', web_app: { url: webAppUrl.toString() } },
+            { text: 'Open AUREVIX', web_app: { url: webAppUrl.toString() } },
           ]],
         },
       }),

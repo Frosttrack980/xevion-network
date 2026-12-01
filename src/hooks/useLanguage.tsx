@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
 import { translations, languages, type LangCode, type Translations } from '@/lib/i18n';
 
-const STORAGE_KEY = 'mintrix_lang';
+const STORAGE_KEY = 'aurevix_lang';
 
 type LanguageContextValue = {
   lang: LangCode;

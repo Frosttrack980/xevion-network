@@ -9,12 +9,12 @@
   - `updated_at` (timestamptz, default now()) — last modification timestamp
   - `updated_by` (text, nullable) — label of who made the last change (admin note)
 2. Data
-- Seeds the singleton row with the currently hardcoded address
-  `UQC7glmir0F6g6CTttN3SrPpHLmY6bP3VBY0JqtiRpeZYB0E` so existing deposits
-  continue to verify against the same address.
+- Seeds the singleton row with placeholder `REPLACE_WITH_AUREVIX_TON_ADDRESS`
+  until the AUREVIX receiving wallet is configured via Admin Settings or
+  migration update.
 3. Security
 - Enable RLS on `deposit_settings`.
-- Grant SELECT to `anon, authenticated` so the frontend can read the deposit address.
+- Grant column-level SELECT (excluding server-only secrets/hashes) to `anon, authenticated` so the frontend can read the deposit address.
 - Grant SELECT, UPDATE to `service_role` so the admin edge function can read/update.
 - No INSERT/UPDATE/DELETE policies for anon/authenticated — only service_role can modify.
 - SELECT policy for anon+authenticated uses `USING (true)` because the deposit address
@@ -35,13 +35,13 @@ CREATE TABLE IF NOT EXISTS deposit_settings (
 
 ALTER TABLE deposit_settings ENABLE ROW LEVEL SECURITY;
 
--- Seed with the currently active address
+-- Seed with a safe placeholder until AUREVIX wallet address is configured
 INSERT INTO deposit_settings (id, ton_receiving_address, updated_by)
-VALUES (1, 'UQC7glmir0F6g6CTttN3SrPpHLmY6bP3VBY0JqtiRpeZYB0E', 'migration')
+VALUES (1, 'REPLACE_WITH_AUREVIX_TON_ADDRESS', 'migration')
 ON CONFLICT (id) DO NOTHING;
 
--- Frontend can read the address (needed to display it to users for deposits)
-GRANT SELECT ON deposit_settings TO anon, authenticated;
+-- Frontend can read only non-secret public fields
+GRANT SELECT (id, ton_receiving_address, updated_at, updated_by) ON deposit_settings TO anon, authenticated;
 
 -- Service role can read and update (admin edge function uses service_role key)
 GRANT SELECT, UPDATE ON deposit_settings TO service_role;

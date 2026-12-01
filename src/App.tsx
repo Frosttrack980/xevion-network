@@ -22,7 +22,8 @@ import { NotificationsScreen } from '@/screens/NotificationsScreen';
 import { FaqScreen } from '@/screens/FaqScreen';
 import { SupportScreen } from '@/screens/SupportScreen';
 import { AdminScreen } from '@/screens/AdminScreen';
-import { MintrixLogo } from '@/components/Logo';
+import { AurevixBrandLockup, AurevixLogo } from '@/components/Logo';
+import { getBotHandle } from '@/lib/config';
 import { isInsideTelegram } from '@/lib/telegram';
 import { claimMining, miningClaimProfilePatch, retryPendingDeposits } from '@/lib/api';
 import { useInterval } from '@/hooks/useInterval';
@@ -174,22 +175,29 @@ function AppContent() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-navy-300 flex flex-col items-center justify-center gap-4">
+      <div className="min-h-screen bg-gradient-animated flex flex-col items-center justify-center gap-5 px-6">
         <div className="animate-float">
-          <MintrixLogo size={64} />
+          <AurevixLogo size={68} />
         </div>
-        <p className="text-neon-green text-sm animate-pulse">Loading Mintrix...</p>
+        <div className="text-center">
+          <p className="font-display text-xl font-bold tracking-tight gradient-text">AUREVIX</p>
+          <p className="mt-1 text-[11px] uppercase tracking-[0.18em] text-aurevix-silver/75">
+            Mine. Earn. Ascend.
+          </p>
+        </div>
+        <div className="h-1 w-28 overflow-hidden rounded-full bg-navy-100">
+          <div className="h-full w-1/2 rounded-full bg-aurevix-electric animate-pulse" />
+        </div>
       </div>
     );
   }
 
   if (error || !profile) {
     return (
-      <div className="min-h-screen bg-navy-300 flex flex-col items-center justify-center gap-4 px-6 text-center">
-        <MintrixLogo size={64} />
-        <p className="text-white text-lg font-bold">Welcome to Mintrix</p>
-        <p className="text-gray-400 text-sm">
-          Please open this app through Telegram via @MintrixEarnBot to start earning.
+      <div className="min-h-screen bg-gradient-animated flex flex-col items-center justify-center gap-5 px-6 text-center">
+        <AurevixBrandLockup size={54} showTagline />
+        <p className="text-gray-400 text-sm max-w-xs leading-relaxed">
+          Please open this app through Telegram via {getBotHandle()} to start earning.
         </p>
       </div>
     );
@@ -203,9 +211,9 @@ function AppContent() {
       <DesktopSidebar current={screen} onNavigate={navigate} />
       <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain no-scrollbar lg:pl-64">
         {!inTelegram && (
-          <div className="bg-yellow-500/10 border-b border-yellow-500/20 px-4 py-2 flex items-center gap-2 justify-center">
-            <Info size={14} className="text-yellow-400 flex-shrink-0" />
-            <p className="text-[11px] text-yellow-400/80">Demo Mode - Open via Telegram for full features</p>
+          <div className="bg-aurevix-electric/10 border-b border-aurevix-electric/20 px-4 py-2 flex items-center gap-2 justify-center">
+            <Info size={14} className="text-aurevix-sky flex-shrink-0" />
+            <p className="text-[11px] font-medium text-aurevix-silver">Demo Mode — Open via Telegram for full features</p>
           </div>
         )}
       {renderVisitedScreen('dashboard', <DashboardScreen onNavigate={navigate} />)}

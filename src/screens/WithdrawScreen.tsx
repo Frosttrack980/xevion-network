@@ -17,10 +17,10 @@ import {
 
 function statusBadge(status: WithdrawalRequest['status'], t: ReturnType<typeof useLanguage>['t']) {
   switch (status) {
-    case 'approved': return <span className="flex items-center gap-1 text-[10px] text-blue-400 font-bold"><Check size={10} /> {t.approved}</span>;
-    case 'paid': return <span className="flex items-center gap-1 text-[10px] text-neon-green font-bold"><Check size={10} /> {t.paid}</span>;
+    case 'approved': return <span className="flex items-center gap-1 text-[10px] text-aurevix-sky font-bold"><Check size={10} /> {t.approved}</span>;
+    case 'paid': return <span className="flex items-center gap-1 text-[10px] text-emerald-400 font-bold"><Check size={10} /> {t.paid}</span>;
     case 'rejected': return <span className="flex items-center gap-1 text-[10px] text-red-400 font-bold"><XCircle size={10} /> {t.rejected}</span>;
-    default: return <span className="flex items-center gap-1 text-[10px] text-yellow-400 font-bold"><Clock size={10} /> {t.pending}</span>;
+    default: return <span className="flex items-center gap-1 text-[10px] text-amber-400 font-bold"><Clock size={10} /> {t.pending}</span>;
   }
 }
 
@@ -238,9 +238,9 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
   if (success) {
     return (
       <PageShell centered>
-        <div className="glass-card rounded-3xl p-8 text-center max-w-sm w-full animate-bounce-in">
-          <div className="w-16 h-16 rounded-full bg-neon-cyan/10 flex items-center justify-center mx-auto mb-4">
-            <Check size={32} className="text-neon-cyan" />
+        <div className="glass-card-cyan rounded-3xl p-8 text-center max-w-sm w-full animate-bounce-in">
+          <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center mx-auto mb-4">
+            <Check size={32} className="text-emerald-400" />
           </div>
           <h2 className="text-xl font-bold text-white mb-2">{t.withdrawal_requested}</h2>
           <p className="text-sm text-gray-400 mb-6">
@@ -248,7 +248,7 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
           </p>
           <button
             onClick={() => { setSuccess(false); setAmount(''); onBack(); }}
-            className="w-full py-3 rounded-xl bg-gradient-to-r from-neon-cyan to-neon-green text-navy-300 font-bold btn-press"
+            className="w-full py-3 rounded-xl btn-aurevix-primary font-bold btn-press"
           >
             {t.done}
           </button>
@@ -263,7 +263,7 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
       <PageShell>
         <div className="flex items-center gap-3 mb-6">
           <button onClick={() => setConfirming(false)} className="p-2 rounded-xl glass-card btn-press">
-            <ArrowLeft size={20} className="text-neon-cyan" />
+            <ArrowLeft size={20} className="text-aurevix-sky" />
           </button>
           <h1 className="text-2xl font-bold gradient-text">{t.confirm_withdrawal}</h1>
         </div>
@@ -279,7 +279,7 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
           </div>
           <div className="flex items-center justify-between">
             <span className="text-sm text-gray-500">{t.network}</span>
-            <span className="text-base font-semibold text-neon-cyan">TON</span>
+            <span className="text-base font-semibold text-aurevix-sky">TON</span>
           </div>
         </div>
 
@@ -293,7 +293,7 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
         <button
           onClick={handleConfirm}
           disabled={submitting}
-          className="w-full py-4 rounded-2xl font-bold text-base btn-press bg-gradient-to-r from-neon-cyan to-neon-green text-navy-300 shadow-neon-cyan-lg disabled:opacity-50"
+          className="w-full py-4 rounded-2xl font-bold text-base btn-press btn-aurevix-primary disabled:opacity-50"
         >
           {submitting ? (
             <span className="flex items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /> {t.processing_dots}</span>
@@ -307,7 +307,7 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
     <PageShell>
       <div className="flex items-center gap-3 mb-6">
         <button onClick={onBack} className="p-2 rounded-xl glass-card btn-press">
-          <ArrowLeft size={20} className="text-neon-cyan" />
+          <ArrowLeft size={20} className="text-aurevix-sky" />
         </button>
         <h1 className="text-2xl font-bold gradient-text">{t.withdraw_title}</h1>
       </div>
@@ -315,7 +315,7 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
       {/* Balance Card */}
       <div className="glass-card-cyan mb-4 rounded-2xl p-4">
         <p className="text-[11px] text-gray-500">{t.ton_balance}</p>
-        <p className="numeric-display balance-value text-2xl font-bold text-neon-cyan glow-cyan">{formatBalance(tonBalance)} TON</p>
+        <p className="numeric-display balance-value text-2xl font-bold text-aurevix-sky glow-aurevix">{formatBalance(tonBalance)} TON</p>
         <p className="mt-1 text-[11px] text-gray-500">Only TON can be withdrawn to your connected wallet.</p>
       </div>
 
@@ -323,20 +323,20 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
       {!connected ? (
         <button
           onClick={() => { haptic('medium'); connect(); }}
-          className="w-full py-3 rounded-xl mb-4 bg-neon-cyan/10 border border-neon-cyan/30 text-neon-cyan font-semibold text-sm btn-press flex items-center justify-center gap-2"
+          className="w-full py-3 rounded-xl mb-4 btn-aurevix-primary font-semibold text-sm btn-press flex items-center justify-center gap-2"
         >
           <Wallet size={16} /> {t.connect_ton_wallet}
         </button>
       ) : (
         <div className="glass-card rounded-xl p-3 mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-neon-green animate-pulse" />
+            <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <p className="text-xs text-gray-300">{t.wallet_connected_label}</p>
           </div>
           <button
             type="button"
             onClick={() => void handleCopyWallet()}
-            className="flex items-center gap-1.5 text-[10px] text-neon-cyan font-mono btn-press"
+            className="flex items-center gap-1.5 text-[10px] text-aurevix-sky font-mono btn-press"
             title={walletCopied ? t.copied : t.copy}
           >
             <span>{walletAddress?.slice(0, 8)}...{walletAddress?.slice(-6)}</span>
@@ -364,7 +364,7 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
             placeholder={t.enter_amount}
             className="min-w-0 flex-1 bg-transparent text-2xl font-bold text-white outline-none placeholder:text-gray-600"
           />
-          <span className="shrink-0 pl-1 text-sm font-medium text-neon-cyan">TON</span>
+          <span className="shrink-0 pl-1 text-sm font-bold text-aurevix-sky">TON</span>
         </div>
       </div>
       <div className="flex items-center justify-between mb-4">
@@ -377,7 +377,7 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
         </span>
         <button
           onClick={() => { haptic('light'); setAmount(formatBalance(withdrawableLimit)); }}
-          className="text-xs text-neon-cyan"
+          className="text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric"
         >
           {t.withdraw_max.replace('{amount}', formatBalance(withdrawableLimit))}
         </button>
@@ -399,7 +399,7 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
       {amountNum > 0 && (
         <div className="glass-card rounded-xl p-3 mb-4 space-y-1">
           <div className="flex justify-between text-xs"><span className="text-gray-500">{t.amount}</span><span className="text-white">{formatBalance(amountNum)} TON</span></div>
-          <div className="flex justify-between text-xs"><span className="text-gray-500">{t.processing}</span><span className="text-yellow-400">{t.manual_24h}</span></div>
+          <div className="flex justify-between text-xs"><span className="text-gray-500">{t.processing}</span><span className="text-amber-400">{t.manual_24h}</span></div>
           <div className="flex justify-between text-xs"><span className="text-gray-500">{t.network}</span><span className="text-white">TON</span></div>
         </div>
       )}
@@ -414,7 +414,7 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
       <button
         onClick={handleSubmit}
         disabled={submitting || minWithdrawal === undefined || minWithdrawal === null || !amount || !wallet.trim() || !connected || !rawAddress}
-        className="w-full py-4 rounded-2xl font-bold text-base btn-press bg-gradient-to-r from-neon-cyan to-neon-green text-navy-300 shadow-neon-cyan-lg disabled:opacity-50"
+        className="w-full py-4 rounded-2xl font-bold text-base btn-press btn-aurevix-primary disabled:opacity-50"
       >
         {submitting ? (
           <span className="flex items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /> {t.processing_dots}</span>
@@ -439,7 +439,7 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
         ) : (
           <div className="space-y-2">
             {requests.map((req) => (
-              <div key={req.id} id={`withdrawal-${req.id}`} className={`glass-card rounded-xl p-3 transition-all ${focusRequestId === req.id ? 'ring-2 ring-neon-cyan/40 border-neon-cyan/30' : ''}`}>
+              <div key={req.id} id={`withdrawal-${req.id}`} className={`glass-card rounded-xl p-3 transition-all ${focusRequestId === req.id ? 'ring-2 ring-aurevix-electric/50 border-aurevix-electric/40' : ''}`}>
                 <div className="flex items-center justify-between mb-1">
                   <p className="numeric-display text-xs font-bold text-white">{formatBalance(req.amount)} TON</p>
                   {statusBadge(req.status, t)}
@@ -459,17 +459,17 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
                     title={t.address}
                   >
                     <span className="min-w-0 truncate">{t.address}: {(() => { const a = toUserFriendlyAddress(req.wallet_address, false); return a.slice(0, 10) + '...' + a.slice(-6); })()}</span>
-                    {copiedHistoryField === `${req.id}-address` ? <Check size={13} className="shrink-0 text-neon-green" /> : <Copy size={13} className="shrink-0 text-neon-cyan" />}
+                    {copiedHistoryField === `${req.id}-address` ? <Check size={13} className="shrink-0 text-emerald-400" /> : <Copy size={13} className="shrink-0 text-aurevix-sky" />}
                   </button>
                   {req.status === 'paid' && req.tx_hash && (
                     <button
                       type="button"
                       onClick={() => void handleCopyHistoryField(`${req.id}-tx`, req.tx_hash as string)}
-                      className="flex w-full items-center justify-between gap-2 text-left text-[10px] text-neon-cyan font-mono btn-press"
+                      className="flex w-full items-center justify-between gap-2 text-left text-[10px] text-aurevix-sky font-mono btn-press"
                       title="TX"
                     >
                       <span className="min-w-0 truncate">TX: {req.tx_hash.slice(0, 16)}...{req.tx_hash.slice(-8)}</span>
-                      {copiedHistoryField === `${req.id}-tx` ? <Check size={13} className="shrink-0 text-neon-green" /> : <Copy size={13} className="shrink-0" />}
+                      {copiedHistoryField === `${req.id}-tx` ? <Check size={13} className="shrink-0 text-emerald-400" /> : <Copy size={13} className="shrink-0" />}
                     </button>
                   )}
                 </div>

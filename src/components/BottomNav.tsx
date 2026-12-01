@@ -38,7 +38,7 @@ export function BottomNav({
   ];
 
   return (
-    <nav className="w-full shrink-0 bg-navy-200/95 backdrop-blur-xl border-t border-neon-green/20 pb-[env(safe-area-inset-bottom)]">
+    <nav className="w-full shrink-0 bg-navy-200/95 backdrop-blur-xl border-t border-aurevix-silver/15 pb-[env(safe-area-inset-bottom)]">
       <div className="flex items-center justify-around px-2 py-2 max-w-lg mx-auto">
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -51,17 +51,18 @@ export function BottomNav({
                 play('tap');
                 onNavigate(item.screen);
               }}
-              className={`flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl transition-all btn-press ${
+              aria-current={active ? 'page' : undefined}
+              className={`relative flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl transition-all duration-150 btn-press ${
                 active
-                  ? 'text-neon-green'
-                  : 'text-gray-500 hover:text-gray-300'
+                  ? 'text-aurevix-electric bg-aurevix-electric/10'
+                  : 'text-gray-500 hover:text-aurevix-silver'
               }`}
             >
               <Icon
-                size={22}
-                className={active ? 'drop-shadow-[0_0_8px_rgba(0,255,157,0.6)]' : ''}
+                size={21}
+                className={active ? 'text-aurevix-electric' : ''}
               />
-              <span className={`text-[10px] font-medium ${active ? 'glow-green' : ''}`}>
+              <span className={`text-[10px] font-semibold tracking-tight ${active ? 'text-aurevix-sky' : ''}`}>
                 {item.label}
               </span>
             </button>

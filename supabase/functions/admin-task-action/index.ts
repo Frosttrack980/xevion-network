@@ -1,10 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { buildCorsHeaders, isAdminAuthorized } from '../_shared/config.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey, X-Admin-Secret',
-};
+const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'X-Admin-Secret');
 
 const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
 
@@ -16,7 +13,7 @@ async function createJoinRequestInviteLink(botToken: string, chatId: string): Pr
   const resp = await fetch(`https://api.telegram.org/bot${botToken}/createChatInviteLink`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, creates_join_request: true, name: 'Mintrix Promotor' }),
+    body: JSON.stringify({ chat_id: chatId, creates_join_request: true, name: 'AUREVIX Promotor' }),
   });
   const data = await resp.json().catch(() => null) as {
     ok?: boolean;
@@ -43,8 +40,7 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const expectedSecret = Deno.env.get('ADMIN_SECRET');
-    if (!expectedSecret || req.headers.get('x-admin-secret') !== expectedSecret) {
+    if (!isAdminAuthorized(req)) {
       return response({ error: 'Unauthorized' }, 401);
     }
 
@@ -88,7 +84,7 @@ Deno.serve(async (req: Request) => {
 
     if (body.reward !== undefined) {
       if (typeof body.reward !== 'number' || !Number.isFinite(body.reward) || body.reward <= 0 || body.reward > 1000) {
-        return response({ error: 'Reward must be greater than 0 and up to 1000 MNX' }, 400);
+        return response({ error: 'Reward must be greater than 0 and up to 1000 AVX' }, 400);
       }
       updates.reward = body.reward;
     }

@@ -1,29 +1,21 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { Cell, loadMessage, beginCell, type Message } from 'npm:@ton/core@0.63.1';
+import {
+  buildCorsHeaders,
+  constantTimeEqual,
+  getFallbackTonAddress,
+  getMiniAppButtonUrl,
+  isAdminAuthorized,
+  isPlaceholderValue,
+} from '../_shared/config.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey, X-Admin-Secret',
-};
-
-const FALLBACK_TON_ADDRESS = 'UQC7glmir0F6g6CTttN3SrPpHLmY6bP3VBY0JqtiRpeZYB0E';
-const MINI_APP_URL = 'https://mintrix-preview.pages.dev';
+const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'X-Admin-Secret');
 
 const RATE_LIMIT_RECHECK_SECONDS = 30;
 const RATE_LIMIT_NEW_SUBMITS_WINDOW_SECONDS = 300;
 const RATE_LIMIT_NEW_SUBMITS_MAX = 5;
 
 type TelegramUser = { id: number };
-
-function constantTimeEqual(left: string, right: string): boolean {
-  if (left.length !== right.length) return false;
-  let difference = 0;
-  for (let index = 0; index < left.length; index += 1) {
-    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
-  }
-  return difference === 0;
-}
 
 function parseNanoValue(value: unknown): bigint | null {
   if (typeof value === 'string' && /^\d+$/.test(value.trim())) return BigInt(value.trim());
@@ -130,7 +122,7 @@ async function lookupAndVerifyTransaction(
     }
 
     // 4. One of the outgoing internal messages must go to the configured
-    //    Mintrix receiving address with the exact declared TON amount,
+    //    AUREVIX receiving address with the exact declared TON amount,
     //    compared as integer nanotons (no floating-point tolerance).
     const declaredNano = BigInt(Math.round(declaredAmount * 1e9));
     const outMsgs = Array.isArray(data.out_msgs) ? data.out_msgs : [];
@@ -233,6 +225,7 @@ async function sendBotNotification(
   destination?: 'dashboard' | 'mining' | 'referrals',
 ): Promise<{ messageId: number } | null> {
   try {
+    const buttonUrl = buttonLabel ? getMiniAppButtonUrl(`/${destination ?? 'dashboard'}`) : null;
     const resp = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -240,10 +233,10 @@ async function sendBotNotification(
         chat_id: chatId,
         text: `<b>${escapeHtml(title)}</b>\n\n${escapeHtml(message)}`,
         parse_mode: 'HTML',
-        ...(buttonLabel ? {
+        ...(buttonLabel && buttonUrl ? {
           reply_markup: {
             inline_keyboard: [[
-              { text: `Open ${buttonLabel}`, web_app: { url: `${MINI_APP_URL}#/${destination ?? 'dashboard'}` } },
+              { text: `Open ${buttonLabel}`, web_app: { url: buttonUrl } },
             ]],
           },
         } : {}),
@@ -271,6 +264,7 @@ async function editBotNotification(
   destination?: 'dashboard' | 'mining' | 'referrals',
 ): Promise<boolean> {
   try {
+    const buttonUrl = buttonLabel ? getMiniAppButtonUrl(`/${destination ?? 'dashboard'}`) : null;
     const resp = await fetch(`https://api.telegram.org/bot${botToken}/editMessageText`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -279,10 +273,10 @@ async function editBotNotification(
         message_id: messageId,
         text: `<b>${escapeHtml(title)}</b>\n\n${escapeHtml(message)}`,
         parse_mode: 'HTML',
-        ...(buttonLabel ? {
+        ...(buttonLabel && buttonUrl ? {
           reply_markup: {
             inline_keyboard: [[
-              { text: `Open ${buttonLabel}`, web_app: { url: `${MINI_APP_URL}#/${destination ?? 'dashboard'}` } },
+              { text: `Open ${buttonLabel}`, web_app: { url: buttonUrl } },
             ]],
           },
         } : { inline_keyboard: [] }),
@@ -344,8 +338,7 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const adminSecret = Deno.env.get('ADMIN_SECRET');
-    const isAdminRetry = Boolean(adminSecret && req.headers.get('x-admin-secret') === adminSecret);
+    const isAdminRetry = isAdminAuthorized(req);
     const telegramUser = isAdminRetry ? null : await verifyTelegramInitData(typeof initData === 'string' ? initData : '');
     if (!isAdminRetry && !telegramUser) {
       return new Response(
@@ -371,7 +364,10 @@ Deno.serve(async (req: Request) => {
       .select('ton_receiving_address')
       .eq('id', 1)
       .maybeSingle();
-    const currentAddress = depositSettings?.ton_receiving_address ?? FALLBACK_TON_ADDRESS;
+    const dbAddress = depositSettings?.ton_receiving_address;
+    const currentAddress = dbAddress && !isPlaceholderValue(dbAddress) && dbAddress !== 'UQC7glmir0F6g6CTttN3SrPpHLmY6bP3VBY0JqtiRpeZYB0E'
+      ? dbAddress
+      : getFallbackTonAddress();
 
     // For admin retries (including the automatic monitor), accept the deposit's
     // original stored receiving address so pending deposits sent to a previous
@@ -383,14 +379,19 @@ Deno.serve(async (req: Request) => {
         .eq('profile_id', profileId)
         .eq('tx_hash', txHash)
         .maybeSingle();
-      if (existingDeposit?.receiving_address) {
+      if (existingDeposit?.receiving_address && !isPlaceholderValue(existingDeposit.receiving_address)) {
         // Use the stored address — it was valid when the deposit was submitted.
-      } else if (receivingAddress !== currentAddress) {
+      } else if (!currentAddress || receivingAddress !== currentAddress) {
         return new Response(
           JSON.stringify({ error: 'Invalid receiving address', status: 'failed' }),
           { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
         );
       }
+    } else if (!currentAddress) {
+      return new Response(
+        JSON.stringify({ error: 'Deposit receiving address is not configured', status: 'failed' }),
+        { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+      );
     } else if (receivingAddress !== currentAddress) {
       return new Response(
         JSON.stringify({ error: 'Invalid receiving address', status: 'failed' }),
@@ -499,8 +500,8 @@ Deno.serve(async (req: Request) => {
         const depositTitle = creditResult.deposit_title as string | undefined;
         const planName = typeof creditResult.plan === 'string' ? creditResult.plan : null;
         const depositMessage = depositTitle === 'Mining Plan Activated' && planName
-          ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn MNX, and grow your rewards with Mintrix!`
-          : `💎 Your deposit of ${Number(creditResult.amount ?? onChainAmount).toFixed(4)} TON has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your Mintrix account.`;
+          ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn AVX, and grow your rewards with AUREVIX!`
+          : `💎 Your deposit of ${Number(creditResult.amount ?? onChainAmount).toFixed(4)} TON has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your AUREVIX account.`;
         const telegramTitle = depositTitle === 'Mining Plan Activated' ? '🎉 Mining Plan Activated!' : '🎉 Deposit Confirmed!';
 
         if (depositEventKey && depositorTgId && depositTitle && depositMessage) {
@@ -511,7 +512,7 @@ Deno.serve(async (req: Request) => {
             .maybeSingle();
           if (depNotif && !depNotif.telegram_message_id) {
             const tgResp = await sendBotNotification(botToken, depositorTgId, telegramTitle, depositMessage,
-              depositTitle === 'Mining Plan Activated' ? 'Mine' : 'Mintrix',
+              depositTitle === 'Mining Plan Activated' ? 'Mine' : 'AUREVIX',
               depositTitle === 'Mining Plan Activated' ? 'mining' : 'dashboard');
             if (tgResp?.messageId) {
               await supabase.from('notifications').update({ telegram_message_id: tgResp.messageId }).eq('id', depNotif.id);
@@ -525,7 +526,7 @@ Deno.serve(async (req: Request) => {
         const referrerTgId = creditResult.notification_referrer_tg_id as number | undefined;
         const referralMessage = creditResult.referral_message as string | undefined;
         const referralTelegramMessage = referralMessage
-          ? `👥 ${referralMessage.replace(' made an eligible deposit and', ' made an eligible deposit, and')}\n\n🚀 Keep inviting friends and earn more rewards with Mintrix!`
+          ? `👥 ${referralMessage.replace(' made an eligible deposit and', ' made an eligible deposit, and')}\n\n🚀 Keep inviting friends and earn more rewards with AUREVIX!`
           : undefined;
         if (referralEventKey && referrerTgId && referralTelegramMessage) {
           const { data: refNotif } = await supabase
@@ -592,10 +593,10 @@ Deno.serve(async (req: Request) => {
             const isPlan = existingNotification.title === 'Mining Plan Activated' && Boolean(planName);
             const telegramTitle = isPlan ? '🎉 Mining Plan Activated!' : '🎉 Deposit Confirmed!';
             const telegramMessage = isPlan
-              ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn MNX, and grow your rewards with Mintrix!`
+              ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn AVX, and grow your rewards with AUREVIX!`
               : existingNotification.message.replace(
                 /^Your deposit of (.+?) has been verified on the TON blockchain and credited to your balance\.$/,
-                '💎 Your deposit of $1 has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your Mintrix account.',
+                '💎 Your deposit of $1 has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your AUREVIX account.',
               );
             await editBotNotification(
               existingBotToken,
@@ -603,7 +604,7 @@ Deno.serve(async (req: Request) => {
               existingNotification.telegram_message_id,
               telegramTitle,
               telegramMessage,
-              isPlan ? 'Mine' : 'Mintrix',
+              isPlan ? 'Mine' : 'AUREVIX',
               isPlan ? 'mining' : 'dashboard',
             );
           }
@@ -725,10 +726,10 @@ Deno.serve(async (req: Request) => {
           const isPlan = existingNotification.title === 'Mining Plan Activated' && Boolean(planName);
           const telegramTitle = isPlan ? '🎉 Mining Plan Activated!' : '🎉 Deposit Confirmed!';
           const telegramMessage = isPlan
-            ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn MNX, and grow your rewards with Mintrix!`
+            ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn AVX, and grow your rewards with AUREVIX!`
             : existingNotification.message.replace(
               /^Your deposit of (.+?) has been verified on the TON blockchain and credited to your balance\.$/,
-              '💎 Your deposit of $1 has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your Mintrix account.',
+              '💎 Your deposit of $1 has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your AUREVIX account.',
             );
           await editBotNotification(
             existingBotToken,
@@ -736,7 +737,7 @@ Deno.serve(async (req: Request) => {
             existingNotification.telegram_message_id,
             telegramTitle,
             telegramMessage,
-            isPlan ? 'Mine' : 'Mintrix',
+            isPlan ? 'Mine' : 'AUREVIX',
             isPlan ? 'mining' : 'dashboard',
           );
         }
@@ -765,8 +766,8 @@ Deno.serve(async (req: Request) => {
       const depositTitle = creditResult.deposit_title as string | undefined;
       const planName = typeof creditResult.plan === 'string' ? creditResult.plan : null;
       const depositMessage = depositTitle === 'Mining Plan Activated' && planName
-        ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn MNX, and grow your rewards with Mintrix!`
-        : `💎 Your deposit of ${Number(creditResult.amount ?? onChainAmount).toFixed(4)} TON has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your Mintrix account.`;
+        ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn AVX, and grow your rewards with AUREVIX!`
+        : `💎 Your deposit of ${Number(creditResult.amount ?? onChainAmount).toFixed(4)} TON has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your AUREVIX account.`;
       const telegramTitle = depositTitle === 'Mining Plan Activated'
         ? '🎉 Mining Plan Activated!'
         : '🎉 Deposit Confirmed!';
@@ -794,7 +795,7 @@ Deno.serve(async (req: Request) => {
             depositorTgId,
             telegramTitle,
             depositMessage,
-            depositTitle === 'Mining Plan Activated' ? 'Mine' : 'Mintrix',
+            depositTitle === 'Mining Plan Activated' ? 'Mine' : 'AUREVIX',
             depositTitle === 'Mining Plan Activated' ? 'mining' : 'dashboard',
           );
           if (tgResp?.messageId) {
@@ -811,7 +812,7 @@ Deno.serve(async (req: Request) => {
       const referralTitle = creditResult.referral_title as string | undefined;
       const referralMessage = creditResult.referral_message as string | undefined;
       const referralTelegramMessage = referralMessage
-        ? `👥 ${referralMessage.replace(' made an eligible deposit and', ' made an eligible deposit, and')}\n\n🚀 Keep inviting friends and earn more rewards with Mintrix!`
+        ? `👥 ${referralMessage.replace(' made an eligible deposit and', ' made an eligible deposit, and')}\n\n🚀 Keep inviting friends and earn more rewards with AUREVIX!`
         : undefined;
 
       if (referralEventKey && referrerTgId && referralTitle && referralTelegramMessage) {

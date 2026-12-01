@@ -1,10 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { buildCorsHeaders, isAdminAuthorized } from '../_shared/config.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey, X-Admin-Secret',
-};
+const corsHeaders = buildCorsHeaders('GET, OPTIONS', 'X-Admin-Secret');
 const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
 
 const USER_SORTS = ['newest', 'referrals', 'mnx', 'ton'];
@@ -20,15 +17,10 @@ function response(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
 }
 
-function isAdmin(req: Request) {
-  const expected = Deno.env.get('ADMIN_SECRET');
-  return Boolean(expected && req.headers.get('x-admin-secret') === expected);
-}
-
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 200, headers: corsHeaders });
   if (req.method !== 'GET') return response({ error: 'Method not allowed' }, 405);
-  if (!isAdmin(req)) return response({ error: 'Unauthorized' }, 401);
+  if (!isAdminAuthorized(req)) return response({ error: 'Unauthorized' }, 401);
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');

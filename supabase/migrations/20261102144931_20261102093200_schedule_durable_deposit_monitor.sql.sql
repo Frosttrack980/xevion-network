@@ -6,54 +6,82 @@
 - Runs the protected `process-pending-deposits` edge function every minute so deposits are checked even when users close the Telegram Mini App.
 
 2. Scheduled Work
-- Job name: `mintrix-deposit-monitor`.
+- Job name: `aurevix-deposit-monitor`.
 - Frequency: once per minute.
-- The worker claims pending rows atomically, verifies them through the existing exact TonAPI verifier, and credits them through the existing atomic credit function.
+- Invokes `public.invoke_deposit_monitor()`, which reads the endpoint URL and
+  monitor secret from Supabase Vault (`aurevix_deposit_monitor_url` and
+  `aurevix_deposit_monitor_key`) at runtime and skips safely until configured.
 
 3. Security
-- The scheduled request includes a private monitor key that is checked against the server-only hash stored in `deposit_settings`.
-- The worker uses the existing `ADMIN_SECRET` only when calling the existing verifier internally.
-- No browser role receives access to the claim function or monitoring credentials.
-
-4. Recovery and Concurrency
-- `FOR UPDATE SKIP LOCKED` lets overlapping worker calls process separate deposits independently.
-- Stale worker leases are reclaimed after two minutes.
-- Pending rows remain retryable after temporary API failures or edge-function restarts.
-- Duplicate webhook-like retries remain safe because the existing credit function locks the profile and rejects already credited deposits.
-
-5. Data Safety
-- No deposit rows, balances, wallets, or existing application tables are deleted or recreated.
-- The only persistent changes are the scheduler configuration and monitoring metadata already added to `deposit_verifications`.
+- No URLs or monitor secrets are hardcoded in SQL migrations.
+- `public.invoke_deposit_monitor()` is SECURITY DEFINER and revoked from
+  PUBLIC, anon, and authenticated.
+- `process-pending-deposits` checks `X-Deposit-Monitor-Key` against the
+  server-side secret/hash using constant-time comparison.
 */
 
 CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog;
 CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
 
+CREATE OR REPLACE FUNCTION public.invoke_deposit_monitor()
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public, extensions'
+AS $function$
+DECLARE
+  v_monitor_url text;
+  v_monitor_key text;
+BEGIN
+  IF to_regclass('vault.decrypted_secrets') IS NULL THEN
+    RETURN;
+  END IF;
+
+  SELECT decrypted_secret INTO v_monitor_url
+  FROM vault.decrypted_secrets
+  WHERE name = 'aurevix_deposit_monitor_url'
+  LIMIT 1;
+
+  SELECT decrypted_secret INTO v_monitor_key
+  FROM vault.decrypted_secrets
+  WHERE name = 'aurevix_deposit_monitor_key'
+  LIMIT 1;
+
+  IF v_monitor_url IS NULL OR btrim(v_monitor_url) = ''
+     OR v_monitor_url LIKE 'REPLACE_WITH_%'
+     OR v_monitor_key IS NULL OR btrim(v_monitor_key) = ''
+     OR v_monitor_key LIKE 'REPLACE_WITH_%' THEN
+    RETURN;
+  END IF;
+
+  PERFORM net.http_post(
+    url := btrim(v_monitor_url),
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'X-Deposit-Monitor-Key', btrim(v_monitor_key)
+    ),
+    body := '{}'::jsonb
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.invoke_deposit_monitor() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.invoke_deposit_monitor() TO postgres, service_role;
+
 DO $$
 DECLARE
   existing_job_id bigint;
 BEGIN
-  SELECT jobid INTO existing_job_id
-  FROM cron.job
-  WHERE jobname = 'mintrix-deposit-monitor';
-
-  IF existing_job_id IS NOT NULL THEN
+  FOR existing_job_id IN
+    SELECT jobid FROM cron.job WHERE jobname IN ('mintrix-deposit-monitor', 'aurevix-deposit-monitor')
+  LOOP
     PERFORM cron.unschedule(existing_job_id);
-  END IF;
+  END LOOP;
 END;
 $$;
 
 SELECT cron.schedule(
-  'mintrix-deposit-monitor',
+  'aurevix-deposit-monitor',
   '* * * * *',
-  $$
-  SELECT net.http_post(
-    url := 'https://ufosglrgtwhfmccpttfr.supabase.co/functions/v1/process-pending-deposits',
-    headers := jsonb_build_object(
-      'Content-Type', 'application/json',
-      'X-Deposit-Monitor-Key', '20aea49908f13797e592021dd03d4cd3a7b1d99f61523cf20ebda764c7320e8a'
-    ),
-    body := '{}'::jsonb
-  );
-  $$
+  $$SELECT public.invoke_deposit_monitor();$$
 );

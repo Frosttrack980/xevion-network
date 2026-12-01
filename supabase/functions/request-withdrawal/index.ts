@@ -1,12 +1,12 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import {
+  buildCorsHeaders,
+  constantTimeEqual,
+  getAppUrl,
+} from '../_shared/config.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey',
-};
+const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS');
 const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
-const appUrl = 'https://mintrix-preview.pages.dev';
 
 const RPC_ERROR_CODES: Record<string, string> = {
   'Amount must be positive': 'AMOUNT_INVALID',
@@ -30,15 +30,6 @@ type TelegramUser = { id?: unknown };
 
 function response(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
-}
-
-function constantTimeEqual(left: string, right: string): boolean {
-  if (left.length !== right.length) return false;
-  let difference = 0;
-  for (let index = 0; index < left.length; index += 1) {
-    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
-  }
-  return difference === 0;
 }
 
 function bytesToHex(bytes: ArrayBuffer): string {
@@ -79,6 +70,7 @@ function escapeHtml(value: string): string {
 }
 
 async function sendTelegramMessage(botToken: string, chatId: number, text: string): Promise<number> {
+  const appUrl = getAppUrl();
   const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -86,7 +78,7 @@ async function sendTelegramMessage(botToken: string, chatId: number, text: strin
       chat_id: chatId,
       text,
       parse_mode: 'HTML',
-      reply_markup: { inline_keyboard: [[{ text: 'Open Mintrix', web_app: { url: appUrl } }]] },
+      ...(appUrl ? { reply_markup: { inline_keyboard: [[{ text: 'Open AUREVIX', web_app: { url: appUrl } }]] } } : {}),
     }),
   });
   const data = await telegramResponse.json().catch(() => null) as { ok?: boolean; result?: { message_id?: number }; description?: string } | null;

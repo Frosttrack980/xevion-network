@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'mintrix.admin.pendingBonusSend';
+const STORAGE_KEY = 'aurevix.admin.pendingBonusSend';
 
 export type PendingBonusSend = { key: string; sendId: string };
 

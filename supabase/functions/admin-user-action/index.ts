@@ -1,10 +1,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import {
+  buildCorsHeaders,
+  getMiniAppButtonUrl,
+  isAdminAuthorized,
+} from '../_shared/config.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey, X-Admin-Secret',
-};
+const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'X-Admin-Secret');
 
 const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
 
@@ -48,17 +49,17 @@ async function sendBonusGrantTelegrams(
   });
 
   const telegramApiUrl = `https://api.telegram.org/bot${botToken}/sendMessage`;
-  const webAppUrl = 'https://mintrix-preview.pages.dev';
 
   const sendOne = async (grant: GrantRow) => {
     const profile = profileById.get(grant.profile_id);
+    const claimUrl = getMiniAppButtonUrl(`#bonus-grant=${grant.id}`);
     const claimLine = grant.claim_deadline
       ? `⏳ Claim by <b>${formatTelegramDeadline(grant.claim_deadline)}</b>.`
       : '♾️ Claim anytime from Spin & Win.';
     const text = [
       `<b>🎁 Bonus Spins Available</b>`,
       ``,
-      `You received <b>${grant.amount}</b> bonus spin${grant.amount === 1 ? '' : 's'} from Mintrix.`,
+      `You received <b>${grant.amount}</b> bonus spin${grant.amount === 1 ? '' : 's'} from AUREVIX.`,
       claimLine,
       ``,
       `Tap below to claim your bonus and use it in Spin & Win.`,
@@ -70,11 +71,13 @@ async function sendBonusGrantTelegrams(
         chat_id: profile?.tg_id,
         text,
         parse_mode: 'HTML',
-        reply_markup: {
-          inline_keyboard: [[
-            { text: 'Claim Bonus Spins', web_app: { url: `${webAppUrl}#bonus-grant=${grant.id}` } },
-          ]],
-        },
+        ...(claimUrl ? {
+          reply_markup: {
+            inline_keyboard: [[
+              { text: 'Claim Bonus Spins', web_app: { url: claimUrl } },
+            ]],
+          },
+        } : {}),
       }),
     });
     try {
@@ -104,8 +107,7 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const expectedSecret = Deno.env.get('ADMIN_SECRET');
-    if (!expectedSecret || req.headers.get('x-admin-secret') !== expectedSecret) {
+    if (!isAdminAuthorized(req)) {
       return response({ error: 'Unauthorized' }, 401);
     }
 

@@ -4,8 +4,8 @@ import { getTGUser, getStartParam, getInitData, isInsideTelegram, isDemoMode } f
 import { isValidTonAddress } from './format';
 
 const DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
-const DEMO_ACTION_ERROR = 'Open Mintrix in Telegram to use this feature.';
-const REFERRAL_KEY = 'mintrix_referral_code';
+const DEMO_ACTION_ERROR = 'Open AUREVIX in Telegram to use this feature.';
+const REFERRAL_KEY = 'aurevix_referral_code';
 
 function getReferralCode(): string | null {
   if (typeof window === 'undefined') return null;
@@ -37,8 +37,8 @@ async function verifiedRpc<T = any>(rpc: string, params: Record<string, unknown>
   }
   return { data: (data?.data ?? null) as T | null, error: null };
 }
-const DEMO_BALANCES_KEY = 'mintrix_demo_balances_v2';
-const DEMO_SWAP_HISTORY_KEY = 'mintrix_demo_swap_history';
+const DEMO_BALANCES_KEY = 'aurevix_demo_balances_v2';
+const DEMO_SWAP_HISTORY_KEY = 'aurevix_demo_swap_history';
 
 type DemoBalances = { balance: number; ton_balance: number };
 
@@ -93,10 +93,10 @@ function getDemoProfile(): Profile {
 export async function getOrCreateProfile(): Promise<Profile | null> {
   const initData = getInitData();
   if (!isInsideTelegram()) return getDemoProfile();
-  if (!initData) throw new Error('Telegram session data is missing. Open Mintrix from the bot menu.');
+  if (!initData) throw new Error('Telegram session data is missing. Open AUREVIX from the bot menu.');
 
   const tgUser = getTGUser();
-  if (!tgUser) throw new Error('Telegram user data is missing. Reopen Mintrix from Telegram.');
+  if (!tgUser) throw new Error('Telegram user data is missing. Reopen AUREVIX from Telegram.');
 
   let existing: Profile | null = null;
   try {
@@ -141,7 +141,7 @@ export async function getOrCreateProfile(): Promise<Profile | null> {
   // New Telegram users have their profile created server-side by verify-auth
   // (profiles INSERT is no longer granted to anon/authenticated). If verify-auth
   // could not create it, we cannot proceed.
-  throw new Error('Could not create your profile. Please reopen Mintrix from Telegram and try again.');
+  throw new Error('Could not create your profile. Please reopen AUREVIX from Telegram and try again.');
 }
 
 export async function fetchNotifications(profileId: string): Promise<{ data: Notification[]; error: string | null }> {
@@ -152,7 +152,7 @@ export async function fetchNotifications(profileId: string): Promise<{ data: Not
       data: [{
         id: 'demo-welcome-notification',
         profile_id: profileId,
-        title: 'Welcome to Mintrix',
+        title: 'Welcome to AUREVIX',
         message: 'Your notifications will appear here. Stay tuned for rewards, updates, and account activity.',
         type: 'info',
         delivery_channel: 'both',
@@ -539,7 +539,7 @@ export async function submitDeposit(
   if (!txHash) return { error: 'Transaction hash required' };
 
   const initData = getInitData();
-  if (!initData) return { error: 'Open Mintrix in Telegram to submit a deposit.' };
+  if (!initData) return { error: 'Open AUREVIX in Telegram to submit a deposit.' };
 
   try {
     const { data, error: fnError } = await supabase.functions.invoke('verify-deposit', {
@@ -806,6 +806,7 @@ export async function fetchTotalSpinCount(
   profileId: string,
   tgId: number,
 ): Promise<{ data: number; error: string | null }> {
+  if (isDemoMode() || profileId === DEMO_PROFILE_ID) return { data: 3, error: null };
   const { data, error } = await verifiedRpc<number>('get_total_spin_count', {
     p_profile_id: profileId,
     p_tg_id: tgId,
@@ -820,6 +821,7 @@ export async function fetchSpinHistory(
   limit: number,
   offset: number,
 ): Promise<{ data: SpinHistory[]; error: string | null }> {
+  if (isDemoMode() || profileId === DEMO_PROFILE_ID) return { data: [], error: null };
   const { data, error } = await verifiedRpc<SpinHistory[]>('fetch_spin_history', {
     p_profile_id: profileId,
     p_tg_id: tgId,

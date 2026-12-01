@@ -150,14 +150,14 @@ export function TasksScreen() {
       <p className="text-sm text-gray-400 mb-6">{t.tasks_desc}</p>
 
       {/* Total earned from tasks */}
-      <div className="glass-card rounded-2xl p-4 mb-6 flex items-center justify-between">
+      <div className="glass-card-cyan rounded-2xl p-4 mb-6 flex items-center justify-between">
         <div>
           <p className="text-[11px] text-gray-500">{t.tasks_completed}</p>
-          <p className="text-2xl font-bold text-neon-green">{completions.length}</p>
+          <p className="font-display text-2xl font-bold text-emerald-400 tabular-nums">{completions.length}</p>
         </div>
         <div className="text-right">
           <p className="text-[11px] text-gray-500">{t.available}</p>
-          <p className="text-2xl font-bold text-white">{availableTaskCount}</p>
+          <p className="font-display text-2xl font-bold text-white tabular-nums">{availableTaskCount}</p>
         </div>
       </div>
 
@@ -169,9 +169,9 @@ export function TasksScreen() {
       )}
 
       {success && (
-        <div className="flex items-center gap-2 mb-4 p-3 bg-neon-green/10 border border-neon-green/20 rounded-xl animate-bounce-in">
-          <Check size={16} className="text-neon-green flex-shrink-0" />
-          <p className="text-sm text-neon-green">{success}</p>
+        <div className="flex items-center gap-2 mb-4 p-3 bg-emerald-500/10 border border-emerald-500/25 rounded-xl animate-bounce-in">
+          <Check size={16} className="text-emerald-400 flex-shrink-0" />
+          <p className="text-sm text-emerald-400">{success}</p>
         </div>
       )}
 
@@ -190,38 +190,38 @@ export function TasksScreen() {
           return (
             <div
               key={task.id}
-              className={`glass-card rounded-2xl p-4 flex items-center justify-between ${
-                isDone ? 'opacity-50' : ''
+              className={`glass-card rounded-2xl p-4 flex items-center justify-between gap-3 ${
+                isDone ? 'opacity-55' : ''
               }`}
             >
-              <div className="flex items-center gap-3 flex-1">
-                <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${
-                  isDone ? 'bg-neon-green/10' : 'bg-navy-50'
+              <div className="flex items-center gap-3 flex-1 min-w-0">
+                <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${
+                  isDone ? 'bg-emerald-500/10 border border-emerald-500/20' : 'bg-aurevix-electric/10 border border-aurevix-electric/20'
                 }`}>
-                  <Icon size={22} className={isDone ? 'text-neon-green' : 'text-neon-cyan'} />
+                  <Icon size={22} className={isDone ? 'text-emerald-400' : 'text-aurevix-sky'} />
                 </div>
-                <div className="flex-1">
+                <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-white">{task.title}</p>
                   <p className="text-[11px] text-gray-500">{task.description}</p>
                   {task.verification_type === 'first_deposit' && (
-                    <p className="text-[11px] text-yellow-400/80 mt-1">{t.requires_deposit}</p>
+                    <p className="text-[11px] text-amber-400/90 mt-1">{t.requires_deposit}</p>
                   )}
                   {task.verification_type === 'referral_deposit_count' && (
-                    <p className="text-[11px] text-yellow-400/80 mt-1">{t.requires_referrals.replace('{count}', String(task.verification_requirement))}</p>
+                    <p className="text-[11px] text-amber-400/90 mt-1">{t.requires_referrals.replace('{count}', String(task.verification_requirement))}</p>
                   )}
                   <div className="flex items-center gap-1 mt-1">
-                    <Trophy size={12} className="text-yellow-400" />
-                    <span className="text-xs font-bold text-neon-green">+{formatBalance(completions.find((completion) => completion.task_id === task.id && (task.verification_type !== 'channel_join_request' || completion.channel_id === task.verification_channel_id))?.reward ?? task.reward)} MNX</span>
+                    <Trophy size={12} className="text-amber-400" />
+                    <span className="text-xs font-bold text-emerald-400 tabular-nums">+{formatBalance(completions.find((completion) => completion.task_id === task.id && (task.verification_type !== 'channel_join_request' || completion.channel_id === task.verification_channel_id))?.reward ?? task.reward)} AVX</span>
                   </div>
                 </div>
               </div>
               <button
                 onClick={() => handleComplete(task)}
                 disabled={isDone || isCompleting}
-                className={`px-4 py-2 rounded-xl text-xs font-bold btn-press flex items-center gap-1 ${
+                className={`px-4 py-2 rounded-xl text-xs font-bold btn-press flex items-center gap-1 shrink-0 ${
                   isDone
-                    ? 'bg-navy-50 text-gray-500'
-                    : 'bg-neon-green/20 text-neon-green border border-neon-green/30'
+                    ? 'bg-navy-100/80 text-gray-500 border border-aurevix-silver/15'
+                    : 'btn-aurevix-primary'
                 }`}
               >
                 {isDone ? (

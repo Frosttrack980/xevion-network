@@ -43,7 +43,7 @@ export function AdminReferralHistory({ profileId, onReferralOpen }: { profileId:
     <section className="rounded-2xl border border-white/5 bg-navy-50/40 p-4">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <Users size={16} className="text-neon-cyan" />
+          <Users size={16} className="text-aurevix-sky" />
           <h4 className="text-sm font-semibold text-white">Referral History</h4>
         </div>
         <button
@@ -68,7 +68,7 @@ export function AdminReferralHistory({ profileId, onReferralOpen }: { profileId:
         <div className="flex flex-col items-center gap-2 py-4 text-center">
           <AlertTriangle size={18} className="text-red-400" />
           <p className="text-xs text-red-400">{error}</p>
-          <button type="button" onClick={() => void load()} className="text-xs text-neon-cyan hover:underline">Try again</button>
+          <button type="button" onClick={() => void load()} className="text-xs text-aurevix-sky hover:underline">Try again</button>
         </div>
       )}
 
@@ -76,7 +76,7 @@ export function AdminReferralHistory({ profileId, onReferralOpen }: { profileId:
         <>
           <div className="grid grid-cols-3 gap-2 mb-3">
             <SummaryTile label="Total Referrals" value={history.summary.total} tone="text-white" />
-            <SummaryTile label="Active" value={history.summary.active} tone="text-neon-green" />
+            <SummaryTile label="Active" value={history.summary.active} tone="text-emerald-400" />
             <SummaryTile label="Inactive" value={history.summary.inactive} tone="text-gray-400" />
           </div>
 
@@ -96,17 +96,17 @@ export function AdminReferralHistory({ profileId, onReferralOpen }: { profileId:
                     <p className="text-[10px] text-gray-500 font-mono">TG ID {referral.tg_id ?? '—'}</p>
                     <p className="text-[10px] text-gray-500 mt-0.5">Joined {formatDateTime(referral.joined_at)}</p>
                     <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                      <span className={`inline-flex items-center gap-1 text-[10px] ${referral.wallet_connected ? 'text-neon-green' : 'text-gray-500'}`}>
+                      <span className={`inline-flex items-center gap-1 text-[10px] ${referral.wallet_connected ? 'text-emerald-400' : 'text-gray-500'}`}>
                         <Wallet size={10} /> {referral.wallet_connected ? 'Wallet connected' : 'No wallet'}
                       </span>
-                      <span className={`inline-flex items-center gap-1 text-[10px] ${referral.has_confirmed_deposit ? 'text-neon-green' : 'text-gray-500'}`}>
+                      <span className={`inline-flex items-center gap-1 text-[10px] ${referral.has_confirmed_deposit ? 'text-emerald-400' : 'text-gray-500'}`}>
                         {referral.has_confirmed_deposit ? <CheckCircle2 size={10} /> : <XCircle size={10} />}
                         {referral.has_confirmed_deposit ? 'Deposited' : 'No deposit'}
                       </span>
                     </div>
                   </div>
                   <div className="flex flex-shrink-0 flex-col items-end gap-1.5">
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${referral.active ? 'bg-neon-green/10 text-neon-green' : 'bg-white/5 text-gray-400'}`}>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${referral.active ? 'bg-emerald-500/10 text-emerald-400' : 'bg-white/5 text-gray-400'}`}>
                       {referral.active ? 'Active' : 'Inactive'}
                     </span>
                     <ChevronRight size={14} className="text-gray-500" />

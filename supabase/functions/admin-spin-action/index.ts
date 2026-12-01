@@ -1,11 +1,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { buildCorsHeaders, isAdminAuthorized } from '../_shared/config.ts';
 // admin-spin-action: update spin prize probabilities with validation
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey, X-Admin-Secret',
-};
+const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'X-Admin-Secret');
 
 const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
 
@@ -19,8 +16,7 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const expectedSecret = Deno.env.get('ADMIN_SECRET');
-    if (!expectedSecret || req.headers.get('x-admin-secret') !== expectedSecret) {
+    if (!isAdminAuthorized(req)) {
       return response({ error: 'Unauthorized' }, 401);
     }
 

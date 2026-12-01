@@ -8,7 +8,8 @@ import { useTheme, type ThemeMode } from '@/hooks/useTheme';
 import { formatBalance } from '@/lib/format';
 import { fetchInvestmentPlans, fetchUserPlans, setNotificationPreference } from '@/lib/api';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
-import { MintrixLogo } from '@/components/Logo';
+import { AurevixLogo } from '@/components/Logo';
+import { getOfficialChannelHandle, getOfficialChannelUrl } from '@/lib/config';
 import { languages, type LangCode } from '@/lib/i18n';
 import {
   User,
@@ -121,6 +122,8 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
   if (!profile) return null;
 
   const currentLang = languages.find((l) => l.code === lang);
+  const officialChannelUrl = getOfficialChannelUrl();
+  const officialChannelHandle = getOfficialChannelHandle();
 
   const themeIcons: Record<ThemeMode, typeof Moon> = { dark: Moon, light: Sun, system: Monitor };
   const themeLabels: Record<ThemeMode, string> = { dark: t.dark_mode, light: t.light_mode, system: t.system_default };
@@ -152,7 +155,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
         onClick={onToggle}
         disabled={disabled}
         className={`relative w-12 h-7 rounded-full transition-colors btn-press flex-shrink-0 ${
-          enabled ? 'bg-neon-green border border-neon-green/60' : 'bg-gray-600 border border-gray-500'
+          enabled ? 'bg-aurevix-electric border border-aurevix-sky/60' : 'bg-gray-600 border border-gray-500'
         }`}
       >
         <span
@@ -170,26 +173,26 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
       title: t.account,
       items: [
         { icon: User, label: t.username, value: profile.username ? `@${profile.username}` : t.not_set },
-        { icon: Wallet, label: t.balance, value: `${formatBalance(displayBalance)} MNX` },
+        { icon: Wallet, label: t.balance, value: `${formatBalance(displayBalance)} AVX` },
         {
           icon: Crown,
           label: t.membership_status,
           value: activePlanName ? t.paid_member : t.free_member,
-          color: 'text-neon-cyan',
+          color: 'text-aurevix-sky',
         },
       ],
     },
     {
       title: t.preferences,
       items: [
-        { icon: Bell, label: t.notifications, toggleKind: 'notif', color: 'text-neon-green' },
-        { icon: Volume2, label: t.sound_effects, toggleKind: 'sound', color: 'text-neon-cyan' },
+        { icon: Bell, label: t.notifications, toggleKind: 'notif', color: 'text-aurevix-electric' },
+        { icon: Volume2, label: t.sound_effects, toggleKind: 'sound', color: 'text-aurevix-sky' },
         {
           icon: ThemeIcon,
           label: t.appearance,
           value: themeLabels[themeMode],
           action: () => { haptic('light'); play('tap'); setShowThemePicker(true); },
-          color: 'text-neon-cyan',
+          color: 'text-aurevix-sky',
         },
         {
           icon: Globe,
@@ -212,26 +215,26 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
     <PageShell>
       <div className="flex items-center gap-3 mb-6">
         <button onClick={onBack} className="p-2 rounded-xl glass-card btn-press">
-          <ArrowLeft size={20} className="text-neon-cyan" />
+          <ArrowLeft size={20} className="text-aurevix-sky" />
         </button>
         <h1 className="text-2xl font-bold gradient-text">{t.settings}</h1>
       </div>
 
       {/* Profile Card */}
-      <div className="glass-card rounded-3xl p-5 mb-6 flex items-center gap-4">
-        <div className="w-16 h-16 rounded-full bg-gradient-to-br from-neon-green/20 to-neon-cyan/20 flex items-center justify-center overflow-hidden">
+      <div className="glass-card-cyan rounded-3xl p-5 mb-6 flex items-center gap-4">
+        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-aurevix-deep to-aurevix-midnight border border-aurevix-electric/40 flex items-center justify-center overflow-hidden shrink-0">
           {profile.photo_url ? (
             <img src={profile.photo_url} alt="avatar" className="w-full h-full object-cover" />
           ) : (
-            <span className="text-2xl font-bold text-neon-green">
-              {(profile.first_name || 'M')[0].toUpperCase()}
+            <span className="font-display text-2xl font-bold text-aurevix-sky">
+              {(profile.first_name || 'A')[0].toUpperCase()}
             </span>
           )}
         </div>
-        <div className="flex-1">
-          <p className="text-lg font-bold text-white">{profile.first_name} {profile.last_name || ''}</p>
-          <p className="text-sm text-gray-400">{profile.username ? `@${profile.username}` : `ID: ${tgUser?.id}`}</p>
-          <p className="text-xs text-neon-cyan mt-1">{t.member_since} {new Date(profile.created_at).toLocaleDateString()}</p>
+        <div className="flex-1 min-w-0">
+          <p className="text-lg font-bold text-white truncate">{profile.first_name} {profile.last_name || ''}</p>
+          <p className="text-sm text-gray-400 truncate">{profile.username ? `@${profile.username}` : `ID: ${tgUser?.id}`}</p>
+          <p className="text-xs text-aurevix-sky mt-1">{t.member_since} {new Date(profile.created_at).toLocaleDateString()}</p>
         </div>
       </div>
 
@@ -240,10 +243,10 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
         <div className="glass-card rounded-2xl p-4 mb-6">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-neon-green animate-pulse" />
+              <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               <p className="text-sm font-medium text-white">{t.wallet_connected}</p>
             </div>
-            <p className="text-[10px] text-neon-cyan font-mono">{walletAddress?.slice(0, 8)}...{walletAddress?.slice(-6)}</p>
+            <p className="text-[10px] text-aurevix-sky font-mono">{walletAddress?.slice(0, 8)}...{walletAddress?.slice(-6)}</p>
           </div>
           <button
             onClick={() => { haptic('medium'); play('tap'); disconnect(); }}
@@ -263,7 +266,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
               if (item.toggleKind === 'notif') {
                 return (
                   <div key={item.label}>
-                    {renderToggle(item.icon, item.label, notifEnabled, toggleNotifications, notifLoading, i, i === group.items.length - 1, item.color || 'text-neon-green')}
+                    {renderToggle(item.icon, item.label, notifEnabled, toggleNotifications, notifLoading, i, i === group.items.length - 1, item.color || 'text-aurevix-electric')}
                     {notifError && (
                       <p className="px-4 pb-2 text-[11px] text-red-400">{notifError}</p>
                     )}
@@ -271,7 +274,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                 );
               }
               if (item.toggleKind === 'sound') {
-                return renderToggle(item.icon, item.label, soundEnabled, toggleSound, false, i, i === group.items.length - 1, item.color || 'text-neon-cyan');
+                return renderToggle(item.icon, item.label, soundEnabled, toggleSound, false, i, i === group.items.length - 1, item.color || 'text-aurevix-sky');
               }
               const Icon = item.icon;
               const rowContent = (
@@ -305,18 +308,25 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
       ))}
 
       {/* Logo footer */}
-      <div className="flex flex-col items-center gap-2 mt-8 mb-4">
-        <MintrixLogo size={48} />
-        <p className="text-sm font-bold gradient-text">Mintrix</p>
-        <p className="text-[10px] text-gray-600">{t.version} 1.0.0 - @MintrixOfficial</p>
+      <div className="flex flex-col items-center gap-1.5 mt-8 mb-5">
+        <AurevixLogo size={48} />
+        <p className="font-display text-sm font-bold gradient-text mt-1">AUREVIX</p>
+        <p className="text-[10px] uppercase tracking-[0.16em] text-aurevix-silver/70">Mine. Earn. Ascend.</p>
+        <p className="text-[10px] text-gray-600">{t.version} 1.0.0 - {officialChannelHandle}</p>
       </div>
 
       {/* Official Channel button */}
       <button
-        onClick={() => { haptic('light'); play('tap'); openTelegramLink('https://t.me/MintrixOfficial'); }}
-        className="w-full py-3 rounded-xl glass-card text-sm font-medium text-gray-300 btn-press flex items-center justify-center gap-2"
+        onClick={() => {
+          if (!officialChannelUrl) return;
+          haptic('light');
+          play('tap');
+          openTelegramLink(officialChannelUrl);
+        }}
+        disabled={!officialChannelUrl}
+        className="w-full py-3 rounded-xl glass-card text-sm font-semibold text-gray-200 hover:border-aurevix-electric/40 btn-press flex items-center justify-center gap-2 disabled:opacity-50"
       >
-        <Send size={16} className="text-neon-green" /> {t.join_channel}
+        <Send size={16} className="text-aurevix-sky" /> {t.join_channel}
       </button>
 
       {/* Language Picker Modal */}
@@ -326,7 +336,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={() => setShowLangPicker(false)}
           />
-          <div className="relative w-full max-w-lg bg-navy-200 rounded-t-3xl p-6 animate-slide-up border-t border-gray-700/50">
+          <div className="relative w-full max-w-lg bg-navy-200 rounded-t-3xl p-6 animate-slide-up border-t border-aurevix-silver/20">
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-lg font-bold text-white">{t.select_language}</h2>
               <button
@@ -351,8 +361,8 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                     }}
                     className={`w-full flex items-center justify-between p-4 rounded-2xl border transition-all btn-press ${
                       isSelected
-                        ? 'bg-neon-green/10 border-neon-green/40'
-                        : 'glass-card border-gray-700/30 hover:border-gray-600/50'
+                        ? 'bg-aurevix-electric/15 border-aurevix-electric/50'
+                        : 'glass-card border-aurevix-silver/15 hover:border-aurevix-silver/35'
                     }`}
                   >
                     <div className="flex items-center gap-4">
@@ -362,7 +372,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                         <p className="text-xs text-gray-500">{l.label}</p>
                       </div>
                     </div>
-                    {isSelected && <Check size={18} className="text-neon-green" />}
+                    {isSelected && <Check size={18} className="text-aurevix-sky" />}
                   </button>
                 );
               })}
@@ -378,7 +388,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={() => setShowThemePicker(false)}
           />
-          <div className="relative w-full max-w-lg bg-navy-200 rounded-t-3xl p-6 animate-slide-up border-t border-gray-700/50">
+          <div className="relative w-full max-w-lg bg-navy-200 rounded-t-3xl p-6 animate-slide-up border-t border-aurevix-silver/20">
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-lg font-bold text-white">{t.select_theme}</h2>
               <button
@@ -404,15 +414,15 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                     }}
                     className={`w-full flex items-center justify-between p-4 rounded-2xl border transition-all btn-press ${
                       isSelected
-                        ? 'bg-neon-cyan/10 border-neon-cyan/40'
-                        : 'glass-card border-gray-700/30 hover:border-gray-600/50'
+                        ? 'bg-aurevix-electric/15 border-aurevix-electric/50'
+                        : 'glass-card border-aurevix-silver/15 hover:border-aurevix-silver/35'
                     }`}
                   >
                     <div className="flex items-center gap-4">
-                      <MIcon size={20} className={isSelected ? 'text-neon-cyan' : 'text-gray-400'} />
+                      <MIcon size={20} className={isSelected ? 'text-aurevix-sky' : 'text-gray-400'} />
                       <p className="text-sm font-semibold text-white">{themeLabels[m]}</p>
                     </div>
-                    {isSelected && <Check size={18} className="text-neon-cyan" />}
+                    {isSelected && <Check size={18} className="text-aurevix-sky" />}
                   </button>
                 );
               })}

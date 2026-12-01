@@ -2,9 +2,10 @@ import { supabase } from './supabase';
 import type { Profile, Transaction, DepositVerification, WithdrawalRequest, Task, Referral, InvestmentPlan, UserPlan, SpinHistory, SpinPrize, SwapTransaction } from './supabase';
 
 let adminSecret: string | null = null;
-const functionUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-read`;
-const telegramSetupUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/setup-telegram-webhook`;
-const withdrawalActionUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/process-withdrawal-v2`;
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL ?? '';
+const functionUrl = `${supabaseUrl}/functions/v1/admin-read`;
+const telegramSetupUrl = `${supabaseUrl}/functions/v1/setup-telegram-webhook`;
+const withdrawalActionUrl = `${supabaseUrl}/functions/v1/process-withdrawal-v2`;
 
 export function getAdminSecret(): string | null {
   return adminSecret;

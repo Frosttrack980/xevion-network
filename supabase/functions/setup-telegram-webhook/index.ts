@@ -1,10 +1,13 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import {
+  buildCorsHeaders,
+  constantTimeEqual,
+  getAppUrl,
+  getTelegramWebhookSecret,
+  isAdminAuthorized,
+} from '../_shared/config.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey, x-admin-secret',
-};
+const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'x-admin-secret');
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -18,26 +21,23 @@ Deno.serve(async (req: Request) => {
     return new Response(null, { status: 200, headers: corsHeaders });
   }
 
-  const adminSecret = Deno.env.get('ADMIN_SECRET');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const bearerToken = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? '';
-  const authorized = Boolean(
-    (adminSecret && req.headers.get('x-admin-secret') === adminSecret)
-    || (serviceKey && bearerToken === serviceKey),
-  );
+  const authorized = isAdminAuthorized(req)
+    || Boolean(serviceKey && bearerToken && constantTimeEqual(bearerToken, serviceKey));
   if (!authorized) return json({ error: 'Unauthorized' }, 401);
 
   const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
-  const adminSecretValue = Deno.env.get('ADMIN_SECRET');
-  const webhookSecret = adminSecretValue?.replace(/[^A-Za-z0-9_-]/g, '');
+  const webhookSecret = getTelegramWebhookSecret();
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
+  const webAppUrl = getAppUrl();
 
   if (!botToken) return json({ error: 'TELEGRAM_BOT_TOKEN not set' }, 500);
-  if (!webhookSecret) return json({ error: 'A valid webhook secret could not be created' }, 500);
+  if (!webhookSecret) return json({ error: 'TELEGRAM_WEBHOOK_SECRET not set' }, 500);
   if (!supabaseUrl) return json({ error: 'SUPABASE_URL not set' }, 500);
+  if (!webAppUrl) return json({ error: 'APP_URL not set' }, 500);
 
   const webhookUrl = `${supabaseUrl}/functions/v1/telegram-webhook`;
-  const webAppUrl = 'https://mintrix-preview.pages.dev';
   const telegramApi = `https://api.telegram.org/bot${botToken}`;
   const supabase = supabaseUrl && serviceKey ? createClient(supabaseUrl, serviceKey) : null;
 
@@ -94,20 +94,20 @@ Deno.serve(async (req: Request) => {
       }),
       telegramCall('setMyCommands', {
         commands: [
-          { command: 'start', description: 'Open Mintrix and start earning' },
-          { command: 'restart', description: 'Open Mintrix again' },
+          { command: 'start', description: 'Open AUREVIX and start earning' },
+          { command: 'restart', description: 'Open AUREVIX again' },
         ],
       }),
       telegramCall('setMyDescription', {
-        description: 'Mintrix is a Telegram mining and rewards app. Earn MNX through mining, daily rewards, tasks, spins, deposits, and referrals. Swap MNX and withdraw in TON anytime.',
+        description: 'AUREVIX — Mine. Earn. Ascend. Earn AVX through mining, daily rewards, tasks, spins, deposits, and referrals. Swap AVX and withdraw in TON anytime.',
       }),
       telegramCall('setMyShortDescription', {
-        short_description: 'Mine, earn MNX, complete tasks, and grow your rewards.',
+        short_description: 'Mine, earn AVX, complete tasks, and grow your rewards.',
       }),
       telegramCall('setChatMenuButton', {
         menu_button: {
           type: 'web_app',
-          text: 'Open Mintrix',
+          text: 'Open AUREVIX',
           web_app: { url: webAppUrl },
         },
       }),

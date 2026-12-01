@@ -25,15 +25,15 @@ const typeIcons: Record<string, typeof Gift> = {
 };
 
 const typeColors: Record<string, string> = {
-  deposit: 'text-neon-green',
+  deposit: 'text-emerald-400',
   withdraw: 'text-red-400',
-  mining: 'text-neon-cyan',
-  referral: 'text-blue-400',
-  daily: 'text-yellow-400',
-  spin: 'text-pink-400',
-  task: 'text-orange-400',
-  plan: 'text-orange-400',
-  swap: 'text-neon-cyan',
+  mining: 'text-aurevix-sky',
+  referral: 'text-aurevix-electric',
+  daily: 'text-amber-400',
+  spin: 'text-violet-400',
+  task: 'text-sky-400',
+  plan: 'text-aurevix-silver',
+  swap: 'text-aurevix-sky',
 };
 
 export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void }) {
@@ -130,8 +130,8 @@ export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void
     admin_note: request.admin_note,
   }));
   const swapTransactions: Transaction[] = swapHistory.map((swap) => {
-    const fromToken = swap.direction === 'mnx_to_ton' ? 'MNX' : 'TON';
-    const toToken = swap.direction === 'mnx_to_ton' ? 'TON' : 'MNX';
+    const fromToken = swap.direction === 'mnx_to_ton' ? 'AVX' : 'TON';
+    const toToken = swap.direction === 'mnx_to_ton' ? 'TON' : 'AVX';
     const amountIn = Number(swap.amount_in);
     const amountOut = Number(swap.amount_out);
     return {
@@ -143,7 +143,7 @@ export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void
       description: `Swap ${fromToken} → ${toToken} · ${formatBalance(amountIn)} ${fromToken} → ${formatBalance(amountOut)} ${toToken}`,
       created_at: swap.created_at,
       tx_hash: null,
-      token: swap.direction === 'ton_to_mnx' ? 'MNX' : 'TON',
+      token: swap.direction === 'ton_to_mnx' ? 'AVX' : 'TON',
       admin_note: null,
     };
   });
@@ -159,7 +159,7 @@ export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void
       && transaction.type !== 'deposit'
       && transaction.type !== 'swap'
       && transaction.type !== 'mining'
-      && (transaction.token === null || transaction.token === 'MNX')
+      && (transaction.token === null || transaction.token === 'MNX' || transaction.token === 'AVX')
     ))
     .reduce((sum, transaction) => sum + transaction.amount, 0);
   const totalEarnings = nonMiningEarnings === null
@@ -178,12 +178,12 @@ export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void
       {/* Summary Cards */}
       <div className="grid grid-cols-2 gap-3 mb-4">
         <div className="glass-card rounded-2xl p-4">
-          <ArrowDownToLine size={20} className="text-neon-green mb-2" />
-          <p className="text-lg font-bold text-white tabular-nums">{totalEarnings === null ? '…' : `${formatBalance(totalEarnings)} MNX`}</p>
+          <ArrowDownToLine size={20} className="text-emerald-400 mb-2" />
+          <p className="text-lg font-bold text-white tabular-nums">{totalEarnings === null ? '…' : `${formatBalance(totalEarnings)} AVX`}</p>
           <p className="text-[11px] text-gray-500">{t.total_earned}</p>
         </div>
         <div className="glass-card-cyan rounded-2xl p-4">
-          <ArrowUpFromLine size={20} className="text-neon-cyan mb-2" />
+          <ArrowUpFromLine size={20} className="text-aurevix-sky mb-2" />
           <p className="text-lg font-bold text-white tabular-nums">{totalWithdrawals === null ? '…' : `${formatBalance(totalWithdrawals)} TON`}</p>
           <p className="text-[11px] text-gray-500">{t.withdrawn}</p>
         </div>
@@ -193,13 +193,13 @@ export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void
       <div className="grid grid-cols-2 gap-3 mb-6">
         <button
           onClick={() => { haptic('medium'); play('tap'); onNavigate('deposit'); }}
-          className="py-3 rounded-xl bg-neon-green/10 border border-neon-green/30 text-neon-green font-medium text-sm btn-press flex items-center justify-center gap-2"
+          className="py-3 rounded-xl btn-aurevix-primary font-semibold text-sm btn-press flex items-center justify-center gap-2"
         >
           <ArrowDownToLine size={16} /> {t.deposit}
         </button>
         <button
           onClick={() => { haptic('medium'); play('tap'); onNavigate('withdraw'); }}
-          className="py-3 rounded-xl bg-neon-cyan/10 border border-neon-cyan/30 text-neon-cyan font-medium text-sm btn-press flex items-center justify-center gap-2"
+          className="py-3 rounded-xl bg-aurevix-electric/10 border border-aurevix-electric/35 text-aurevix-sky font-semibold text-sm btn-press flex items-center justify-center gap-2"
         >
           <ArrowUpFromLine size={16} /> {t.withdraw}
         </button>
@@ -211,10 +211,10 @@ export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void
           <button
             key={f}
             onClick={() => { haptic('light'); play('tap'); setFilter(f); }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
               filter === f
-                ? 'bg-neon-green/20 text-neon-green border border-neon-green/30'
-                : 'bg-navy-100 text-gray-400 border border-transparent'
+                ? 'bg-aurevix-electric/20 text-aurevix-sky border border-aurevix-electric/40'
+                : 'bg-navy-100/70 text-gray-400 border border-aurevix-silver/10 hover:text-aurevix-silver'
             }`}
           >
             {f.charAt(0).toUpperCase() + f.slice(1)}
@@ -247,14 +247,14 @@ export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void
             : null;
 
           if (swap) {
-            const fromToken = swap.direction === 'mnx_to_ton' ? 'MNX' : 'TON';
-            const toToken = swap.direction === 'mnx_to_ton' ? 'TON' : 'MNX';
+            const fromToken = swap.direction === 'mnx_to_ton' ? 'AVX' : 'TON';
+            const toToken = swap.direction === 'mnx_to_ton' ? 'TON' : 'AVX';
             const fromColor = 'text-white';
             const toColor = 'text-white';
 
             return (
               <div key={tx.id} className="glass-card flex min-w-0 items-start gap-3 rounded-xl p-3 sm:gap-4 sm:p-4">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-navy-50">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-navy-100/80 border border-aurevix-silver/15">
                   <Icon size={18} className={color} />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -273,7 +273,7 @@ export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void
                     {tx.status !== 'completed' && <span className="shrink-0 text-red-400">{tx.status}</span>}
                   </div>
                 </div>
-                <span className={`shrink-0 self-center whitespace-nowrap text-xs font-bold tabular-nums sm:text-sm ${tx.amount > 0 ? 'text-neon-green' : 'text-red-400'}`}>
+                <span className={`shrink-0 self-center whitespace-nowrap text-xs font-bold tabular-nums sm:text-sm ${tx.amount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                   {tx.amount > 0 ? '+' : tx.amount < 0 ? '−' : ''}{formatBalance(Math.abs(tx.amount))}
                 </span>
               </div>
@@ -283,20 +283,20 @@ export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void
           return (
             <div key={tx.id} className="glass-card rounded-xl p-3 flex items-center justify-between gap-3 min-w-0">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-navy-50 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-navy-100/80 border border-aurevix-silver/15 flex items-center justify-center shrink-0">
                   <Icon size={18} className={color} />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-white capitalize">{tx.type === 'plan' ? 'Plan purchase' : tx.type}</p>
                   <p className="text-[10px] text-gray-500 break-all">
-                    {tx.description} - {formatDateTime(tx.created_at)}
+                    {(tx.description ? tx.description.replace(/\bMNX\b/g, 'AVX').replace(/\bMintrix\b/gi, 'AUREVIX') : '')} - {formatDateTime(tx.created_at)}
                   </p>
                   {tx.status !== 'completed' && (
                     <span className={`text-[10px] px-1.5 py-0.5 rounded mt-0.5 inline-block ${
-                      tx.status === 'pending' ? 'bg-yellow-500/20 text-yellow-400'
-                      : tx.status === 'approved' ? 'bg-blue-500/20 text-blue-400'
-                      : tx.status === 'paid' ? 'bg-neon-green/20 text-neon-green'
-                      : tx.status === 'rejected' || tx.status === 'failed' ? 'bg-red-500/20 text-red-400'
+                      tx.status === 'pending' ? 'bg-amber-500/15 text-amber-400'
+                      : tx.status === 'approved' ? 'bg-aurevix-electric/15 text-aurevix-sky'
+                      : tx.status === 'paid' ? 'bg-emerald-500/15 text-emerald-400'
+                      : tx.status === 'rejected' || tx.status === 'failed' ? 'bg-red-500/15 text-red-400'
                       : 'bg-gray-500/20 text-gray-400'
                     }`}>
                       {tx.status}
@@ -304,7 +304,7 @@ export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void
                   )}
                 </div>
               </div>
-              <span className={`text-sm font-bold flex-shrink-0 tabular-nums ${tx.amount > 0 ? 'text-neon-green' : 'text-red-400'}`}>
+              <span className={`text-sm font-bold flex-shrink-0 tabular-nums ${tx.amount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                 {tx.amount > 0 ? '+' : ''}{formatBalance(tx.amount)}
               </span>
             </div>

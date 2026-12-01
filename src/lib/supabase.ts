@@ -1,9 +1,90 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { getOfficialChannelUrl } from '@/lib/config';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+function isUnconfiguredEnv(value: string | undefined): boolean {
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  return !trimmed || /REPLACE_WITH_|YOUR_|example\.com|\.example/i.test(trimmed);
+}
+
+function createMockSupabaseClient(): SupabaseClient {
+  console.warn('[AUREVIX] Supabase env vars not configured — using local demo client');
+
+  const demoPlans = [
+    { id: 'plan-free', name: 'Free Plan', description: 'Starter cloud mining', mining_rate: 0.05 / 24, price: 0, daily_roi: 0, duration_days: 365, is_active: true, sort_order: 0, created_at: new Date().toISOString() },
+    { id: 'plan-starter', name: 'Starter', description: 'Entry boost plan', mining_rate: 0.05, price: 5, daily_roi: 2.5, duration_days: 365, is_active: true, sort_order: 1, created_at: new Date().toISOString() },
+    { id: 'plan-bronze', name: 'Bronze', description: 'Bronze mining tier', mining_rate: 0.15, price: 15, daily_roi: 3.0, duration_days: 365, is_active: true, sort_order: 2, created_at: new Date().toISOString() },
+    { id: 'plan-silver', name: 'Silver', description: 'Silver mining tier', mining_rate: 0.35, price: 35, daily_roi: 3.5, duration_days: 365, is_active: true, sort_order: 3, created_at: new Date().toISOString() },
+    { id: 'plan-gold', name: 'Gold', description: 'Gold mining tier', mining_rate: 0.80, price: 75, daily_roi: 4.0, duration_days: 365, is_active: true, sort_order: 4, created_at: new Date().toISOString() },
+  ];
+
+  const demoTasks = [
+    { id: 'task-1', title: 'Join AUREVIX Announcements', description: 'Stay updated with official AUREVIX news', reward: 25, action_url: getOfficialChannelUrl() || null, icon: 'send', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 1 },
+    { id: 'task-2', title: 'Follow AUREVIX on X', description: 'Follow our official X account', reward: 20, action_url: 'https://x.com', icon: 'twitter', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 2 },
+  ];
+
+  const demoTableData: Record<string, unknown[]> = {
+    investment_plans: demoPlans,
+    tasks: demoTasks,
+    spin_prizes: [],
+    swap_settings: [{ id: 1, mnx_to_ton_rate: 1, swap_fee_mnx: 0.1, swap_fee_ton: 0.1 }],
+    deposit_settings: [{ id: 1, ton_receiving_address: 'REPLACE_WITH_AUREVIX_TON_ADDRESS' }],
+  };
+
+  const makeBuilder = (table: string) => {
+    let singleMode = false;
+    const resolveData = () => {
+      const rows = demoTableData[table] ?? [];
+      return { data: singleMode ? (rows[0] ?? null) : rows, error: null };
+    };
+    const builder: Record<string, unknown> = {
+      select: () => builder,
+      eq: () => builder,
+      neq: () => builder,
+      order: () => builder,
+      limit: () => builder,
+      maybeSingle: () => {
+        singleMode = true;
+        return Promise.resolve(resolveData());
+      },
+      single: () => {
+        singleMode = true;
+        return Promise.resolve(resolveData());
+      },
+      then: (resolve: (val: unknown) => unknown, reject?: (err: unknown) => unknown) =>
+        Promise.resolve(resolveData()).then(resolve, reject),
+    };
+    return builder;
+  };
+
+  const mockChannel = {
+    on: () => mockChannel,
+    subscribe: () => mockChannel,
+  };
+
+  return {
+    from: (table: string) => makeBuilder(table),
+    rpc: async (fn: string) => {
+      if (fn === 'get_withdrawal_minimum') return { data: 5, error: null };
+      return { data: null, error: { message: 'Supabase not configured' } };
+    },
+    functions: {
+      invoke: async (fn: string) => {
+        if (fn === 'ton-market-price') return { data: { price: 5.2 }, error: null };
+        return { data: null, error: { message: 'Supabase not configured' } };
+      },
+    },
+    channel: () => mockChannel,
+    removeChannel: () => Promise.resolve('ok'),
+  } as unknown as SupabaseClient;
+}
+
+export const supabase: SupabaseClient =
+  !isUnconfiguredEnv(supabaseUrl) && !isUnconfiguredEnv(supabaseAnonKey)
+    ? createClient(supabaseUrl, supabaseAnonKey)
+    : createMockSupabaseClient();
 
 export type Profile = {
   id: string;

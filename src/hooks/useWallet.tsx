@@ -4,6 +4,7 @@ import type { SendTransactionRequest } from '@tonconnect/ui-react';
 import { useProfile } from '@/hooks/useProfile';
 import { connectWallet, disconnectWallet } from '@/lib/api';
 import { toUserFriendlyAddress } from '@/lib/format';
+import { APP_CONFIG } from '@/lib/config';
 
 type WalletContextValue = {
   connected: boolean;
@@ -20,7 +21,7 @@ type WalletContextValue = {
 
 const WalletContext = createContext<WalletContextValue | null>(null);
 
-const MANIFEST_URL = `${window.location.origin}/ton-connect-manifest.json`;
+const MANIFEST_URL = APP_CONFIG.tonConnectManifestUrl || `${window.location.origin}/ton-connect-manifest.json`;
 
 function WalletProviderInner({ children }: { children: React.ReactNode }) {
   const [tonConnectUI] = useTonConnectUI();

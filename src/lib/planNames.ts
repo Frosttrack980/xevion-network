@@ -9,10 +9,6 @@ const planNames: Record<LangCode, Record<string, string>> = {
     'Free Plan': 'Бесплатный тариф', Starter: 'Starter', Bronze: 'Bronze', Silver: 'Silver', Gold: 'Gold',
     Platinum: 'Platinum', Diamond: 'Diamond', Emerald: 'Emerald', Ruby: 'Ruby', Whale: 'Whale',
   },
-  ar: {
-    'Free Plan': 'الخطة المجانية', Starter: 'Starter', Bronze: 'Bronze', Silver: 'Silver', Gold: 'Gold',
-    Platinum: 'Platinum', Diamond: 'Diamond', Emerald: 'Emerald', Ruby: 'Ruby', Whale: 'Whale',
-  },
   es: {
     'Free Plan': 'Plan Gratis', Starter: 'Starter', Bronze: 'Bronze', Silver: 'Silver', Gold: 'Gold',
     Platinum: 'Platinum', Diamond: 'Diamond', Emerald: 'Emerald', Ruby: 'Ruby', Whale: 'Whale',

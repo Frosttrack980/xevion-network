@@ -18,9 +18,9 @@ import { haptic } from '@/lib/telegram';
 
 function withdrawalStatusClass(status: WithdrawalRequest['status']): string {
   switch (status) {
-    case 'pending': return 'bg-orange-500/10 text-orange-400 border-orange-500/20';
-    case 'approved': return 'bg-blue-500/10 text-blue-400 border-blue-500/20';
-    case 'paid': return 'bg-neon-green/10 text-neon-green border-neon-green/20';
+    case 'pending': return 'bg-amber-500/10 text-amber-400 border-amber-500/20';
+    case 'approved': return 'bg-aurevix-electric/10 text-aurevix-sky border-aurevix-electric/25';
+    case 'paid': return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
     case 'rejected': return 'bg-red-500/10 text-red-400 border-red-500/20';
     default: return 'bg-gray-500/10 text-gray-400 border-gray-500/20';
   }
@@ -37,7 +37,7 @@ function withdrawalStatusLabel(status: WithdrawalRequest['status']): string {
 }
 
 function cleanNotificationTitle(title: string): string {
-  return title.replace(/^📥\s*/, '');
+  return title.replace(/^📥\s*/, '').replace(/\bMintrix\b/gi, 'AUREVIX').replace(/\bMNX\b/g, 'AVX');
 }
 
 function withdrawalChatTitle(status?: WithdrawalRequest['status']): string {
@@ -88,7 +88,7 @@ function withdrawalChatLines(withdrawal: WithdrawalRequest, status: WithdrawalRe
   if (status === 'rejected') {
     return [
       `Your withdrawal request for ${amount} TON has been declined after review.`,
-      '💬 If you have any questions, please contact Mintrix Support.',
+      '💬 If you have any questions, please contact AUREVIX Support.',
     ];
   }
   if (status === 'paid') {
@@ -96,7 +96,7 @@ function withdrawalChatLines(withdrawal: WithdrawalRequest, status: WithdrawalRe
       `🎉 Your withdrawal of ${amount} TON has been processed successfully.`,
       `💰 Wallet: ${toUserFriendlyAddress(withdrawal.wallet_address, false)}`,
       `🔗 Transaction Hash: ${withdrawal.tx_hash ?? 'N/A'}`,
-      '🙏 Thank you for being part of Mintrix.',
+      '🙏 Thank you for being part of AUREVIX.',
     ];
   }
   return [
@@ -106,9 +106,9 @@ function withdrawalChatLines(withdrawal: WithdrawalRequest, status: WithdrawalRe
 }
 
 const supportChatLines: string[] = [
-  '👋 The Mintrix Support Team has replied to your message.',
-  '📩 Open Mintrix Support to read the response and continue your conversation with our team whenever you\'re ready.',
-  '✨ Thank you for being part of Mintrix!',
+  '👋 The AUREVIX Support Team has replied to your message.',
+  '📩 Open AUREVIX Support to read the response and continue your conversation with our team whenever you\'re ready.',
+  '✨ Thank you for being part of AUREVIX!',
 ];
 
 function bonusGrantIdFromNotification(notification: Notification): string | null {
@@ -121,18 +121,18 @@ function bonusGrantIdFromNotification(notification: Notification): string | null
 function NotificationIcon({ type, withdrawalStatus }: { type: string; withdrawalStatus?: string }) {
   if (type === 'withdrawal') {
     switch (withdrawalStatus) {
-      case 'paid': return <CheckCircle2 size={18} className="text-neon-green" />;
+      case 'paid': return <CheckCircle2 size={18} className="text-emerald-400" />;
       case 'rejected': return <X size={18} className="text-red-400" />;
-      case 'approved': return <Check size={18} className="text-blue-400" />;
-      case 'pending': return <Bell size={18} className="text-neon-green" />;
-      default: return <Bell size={18} className="text-neon-green" />;
+      case 'approved': return <Check size={18} className="text-aurevix-sky" />;
+      case 'pending': return <Bell size={18} className="text-amber-400" />;
+      default: return <Bell size={18} className="text-aurevix-sky" />;
     }
   }
-  if (type === 'support') return <MessageCircle size={18} className="text-neon-cyan" />;
-  if (type === 'bonus_spin') return <Gift size={18} className="text-neon-green" />;
-  if (type === 'deposit') return <TrendingUp size={18} className="text-neon-green" />;
-  if (type === 'referral') return <Users size={18} className="text-neon-cyan" />;
-  return <Bell size={18} className="text-neon-green" />;
+  if (type === 'support') return <MessageCircle size={18} className="text-aurevix-sky" />;
+  if (type === 'bonus_spin') return <Gift size={18} className="text-amber-400" />;
+  if (type === 'deposit') return <TrendingUp size={18} className="text-emerald-400" />;
+  if (type === 'referral') return <Users size={18} className="text-aurevix-electric" />;
+  return <Bell size={18} className="text-aurevix-sky" />;
 }
 
 export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, onOpenSpin, onOpenDeposit, onOpenReferrals }: { onBack: () => void; onOpenSupport: (messageId: string | null) => void; onOpenWithdrawal: (requestId: string) => void; onOpenSpin: () => void; onOpenDeposit: () => void; onOpenReferrals: () => void }) {
@@ -223,7 +223,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
       setNotifications((current) => current.map((item) => item.id === notification.id
         ? { ...item, read_at: new Date().toISOString() }
         : item));
-      window.dispatchEvent(new CustomEvent('mintrix:notifications-changed', {
+      window.dispatchEvent(new CustomEvent('aurevix:notifications-changed', {
         detail: { unreadCount: Math.max(0, unreadCount - 1) },
       }));
     }
@@ -283,7 +283,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
         ...notification,
         read_at: notification.read_at ?? new Date().toISOString(),
       })));
-      window.dispatchEvent(new CustomEvent('mintrix:notifications-changed', {
+      window.dispatchEvent(new CustomEvent('aurevix:notifications-changed', {
         detail: { unreadCount: 0 },
       }));
       play('notification');
@@ -308,7 +308,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
     <PageShell>
       <div className="flex items-center gap-3 mb-6">
         <button onClick={onBack} className="p-2 rounded-xl glass-card btn-press">
-          <ArrowLeft size={20} className="text-neon-green" />
+          <ArrowLeft size={20} className="text-aurevix-sky" />
         </button>
         <div className="flex-1">
           <h1 className="text-2xl font-bold gradient-text">{t.notifications}</h1>
@@ -318,7 +318,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
           <button
             onClick={() => void handleMarkAllRead()}
             disabled={markingAll}
-            className="text-xs text-neon-cyan flex items-center gap-1 disabled:opacity-50"
+            className="text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric flex items-center gap-1 disabled:opacity-50"
           >
             {markingAll ? <Loader2 size={13} className="animate-spin" /> : <CheckCheck size={13} />}
             {t.mark_all_read}
@@ -327,11 +327,11 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-12 text-neon-green"><Loader2 size={24} className="animate-spin" /></div>
+        <div className="flex justify-center py-12 text-aurevix-sky"><Loader2 size={24} className="animate-spin" /></div>
       ) : error ? (
         <div className="glass-card rounded-2xl p-6 text-center">
           <p className="text-sm text-red-400 mb-3">{t.notifications_load_error}</p>
-          <button onClick={() => void loadNotifications(true)} className="text-xs text-neon-cyan">{t.try_again}</button>
+          <button onClick={() => void loadNotifications(true)} className="text-xs font-semibold text-aurevix-sky">{t.try_again}</button>
         </div>
       ) : notifications.length === 0 ? (
         <div className="glass-card rounded-2xl p-8 text-center">
@@ -362,7 +362,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
               : cleanNotificationTitle(notification.title);
             const displayMessage = isWithdrawal && withdrawal && status
               ? withdrawalChatLines(withdrawal, status)[0]
-              : notification.message;
+              : notification.message.replace(/\bMintrix\b/gi, 'AUREVIX').replace(/\bMNX\b/g, 'AVX');
             return (
               <button
                 key={notification.id}
@@ -370,11 +370,11 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
                 className={`notification-item w-full text-left rounded-2xl p-4 border transition-all btn-press ${
                   notification.read_at
                     ? 'notification-item-read border-white/5'
-                    : 'glass-card border-neon-green/20 shadow-[0_0_18px_rgba(0,255,157,0.06)]'
+                    : 'glass-card-cyan border-aurevix-electric/35 shadow-aurevix'
                 }`}
               >
                 <div className="flex gap-3">
-                  <div className={`notification-icon w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${notification.read_at ? 'bg-gray-500/10' : isWithdrawal ? 'bg-white/5' : 'bg-neon-green/10'}`}>
+                  <div className={`notification-icon w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${notification.read_at ? 'bg-gray-500/10' : isWithdrawal ? 'bg-white/5' : 'bg-aurevix-electric/10'}`}>
                     <NotificationIcon type={notification.type} withdrawalStatus={status} />
                   </div>
                   <div className="min-w-0 flex-1">
@@ -382,7 +382,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
                       <p className={`notification-title text-sm font-bold ${notification.read_at ? 'text-gray-300' : 'text-white'}`}>{displayTitle}</p>
                       <div className="flex items-center gap-2 flex-shrink-0">
                         {statusLabel && <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${withdrawalStatusClass(status as WithdrawalRequest['status'])}`}>{statusLabel}</span>}
-                        {!notification.read_at && <span className="w-2 h-2 rounded-full bg-red-400" />}
+                        {!notification.read_at && <span className="w-2 h-2 rounded-full bg-aurevix-electric" />}
                       </div>
                     </div>
                     <p className="notification-message min-w-0 break-words [overflow-wrap:anywhere] text-xs text-gray-400 leading-relaxed mt-1">{displayMessage}</p>
@@ -406,12 +406,12 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
           onClick={() => { haptic('light'); setDetailNotification(null); }}
         >
           <div
-            className="w-full max-w-md min-w-0 glass-card rounded-t-3xl sm:rounded-3xl p-5 max-h-[85vh] overflow-x-hidden overflow-y-auto border border-white/10"
+            className="w-full max-w-md min-w-0 glass-card-cyan rounded-t-3xl sm:rounded-3xl p-5 max-h-[85vh] overflow-x-hidden overflow-y-auto border border-aurevix-silver/20"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
-                <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${detailIsSupport ? 'bg-neon-cyan/10' : detailWithdrawal && detailStatus ? withdrawalStatusClass(detailStatus) : 'bg-neon-cyan/10'}`}>
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${detailIsSupport ? 'bg-aurevix-electric/10' : detailWithdrawal && detailStatus ? withdrawalStatusClass(detailStatus) : 'bg-aurevix-electric/10'}`}>
                   <NotificationIcon
                     type={detailNotification.type}
                     withdrawalStatus={detailStatus}
@@ -447,8 +447,8 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
                   : detailWithdrawal && detailStatus
                     ? withdrawalChatLines(detailWithdrawal, detailStatus)
                     : detailIsBonus
-                      ? [detailNotification?.message ?? '']
-                      : [detailNotification.message]
+                      ? [(detailNotification?.message ?? '').replace(/\bMintrix\b/gi, 'AUREVIX').replace(/\bMNX\b/g, 'AVX')]
+                      : [detailNotification.message.replace(/\bMintrix\b/gi, 'AUREVIX').replace(/\bMNX\b/g, 'AVX')]
                 ).map((line, i) => {
                   const copyField = detailStatus === 'paid' && i === 1
                     ? 'wallet'
@@ -475,7 +475,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
                             setCopiedField(copyField);
                             window.setTimeout(() => setCopiedField(null), 2000);
                           }}
-                          className="shrink-0 p-1 text-neon-cyan btn-press"
+                          className="shrink-0 p-1 text-aurevix-sky btn-press"
                           aria-label={`Copy ${copyField}`}
                         >
                           {copiedField === copyField ? <CheckCircle2 size={14} /> : <Copy size={14} />}
@@ -492,10 +492,10 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
             </div>
 
             {claimOutcome === 'already_claimed' && (
-              <p className="text-sm text-neon-green mt-3 text-center font-semibold">You have already claimed this bonus.</p>
+              <p className="text-sm text-emerald-400 mt-3 text-center font-semibold">You have already claimed this bonus.</p>
             )}
             {claimOutcome === 'expired' && (
-              <p className="text-sm text-orange-300 mt-3 text-center font-semibold">This bonus claim period has expired.</p>
+              <p className="text-sm text-amber-300 mt-3 text-center font-semibold">This bonus claim period has expired.</p>
             )}
             {claimError && (
               <p className="text-xs text-red-400 mt-2 text-center">{claimError}</p>
@@ -509,7 +509,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
                     setDetailNotification(null);
                     onOpenSupport(msgId);
                   }}
-                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-neon-cyan to-neon-green text-navy-300 font-bold text-xs btn-press flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2.5 rounded-xl btn-aurevix-primary font-bold text-xs btn-press flex items-center justify-center gap-1.5"
                 >
                   <MessageCircle size={14} /> Open Conversation
                 </button>
@@ -517,7 +517,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
                 <button
                   onClick={() => void handleClaimBonusSpins(detailBonusGrantId)}
                   disabled={claimingBonus}
-                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-neon-cyan to-neon-green text-navy-300 font-bold text-xs btn-press flex items-center justify-center gap-1.5 disabled:opacity-60"
+                  className="flex-1 py-2.5 rounded-xl btn-aurevix-primary font-bold text-xs btn-press flex items-center justify-center gap-1.5 disabled:opacity-60"
                 >
                   {claimingBonus ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
                   {claimingBonus ? 'Claiming...' : 'Claim Bonus Spins'}
@@ -531,7 +531,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
                       setDetailNotification(null);
                       onOpenWithdrawal(reqId);
                     }}
-                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-neon-cyan to-neon-green text-navy-300 font-bold text-xs btn-press"
+                    className="flex-1 py-2.5 rounded-xl btn-aurevix-primary font-bold text-xs btn-press"
                   >
                     View Withdrawal Details
                   </button>
@@ -541,7 +541,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
                         setDetailNotification(null);
                         onOpenSupport(null);
                       }}
-                      className="flex-1 py-2.5 rounded-xl glass-card text-neon-cyan font-semibold text-xs btn-press flex items-center justify-center gap-1.5"
+                      className="flex-1 py-2.5 rounded-xl glass-card text-aurevix-sky font-semibold text-xs btn-press flex items-center justify-center gap-1.5"
                     >
                       <MessageCircle size={14} /> Contact Support
                     </button>

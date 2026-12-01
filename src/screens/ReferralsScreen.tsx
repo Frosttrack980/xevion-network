@@ -6,6 +6,7 @@ import { formatDate, formatBalance } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
 import { haptic, shareOnTelegram } from '@/lib/telegram';
 import { fetchReferrals, fetchReferralStats } from '@/lib/api';
+import { getBotReferralLink } from '@/lib/config';
 import type { Referral } from '@/lib/supabase';
 import { Users, Copy, Check, Share2, Gift, UserPlus, TrendingUp } from 'lucide-react';
 import { PageShell } from '@/components/PageShell';
@@ -69,9 +70,10 @@ export function ReferralsScreen() {
   if (!profile) return null;
 
   const referralStartParam = `ref_${profile.tg_id}`;
-  const refLink = `https://t.me/MintrixEarnBot?start=${encodeURIComponent(referralStartParam)}`;
+  const refLink = getBotReferralLink(referralStartParam);
 
   const handleCopy = async (value: string = refLink) => {
+    if (!value) return;
     const copied = await copyText(value);
     if (!copied) return;
     haptic('success');
@@ -81,6 +83,7 @@ export function ReferralsScreen() {
   };
 
   const handleShare = () => {
+    if (!refLink) return;
     haptic('light');
     play('tap');
     const text = t.share_text.replace(/\s*\{link\}/, '');
@@ -93,55 +96,59 @@ export function ReferralsScreen() {
       <p className="text-sm text-gray-400 mb-6">{t.invite_friends_desc}</p>
 
       {/* Stats — Total, Active, Earnings */}
-      <div className="grid grid-cols-3 gap-2 mb-6">
+      <div className="grid grid-cols-3 gap-2.5 mb-6">
         <div className="glass-card rounded-2xl p-3 text-center min-w-0 overflow-hidden">
-          <Users size={20} className="text-blue-400 mx-auto mb-1" />
-          <p className="text-xl font-bold text-white">{stats.total_referrals}</p>
+          <Users size={20} className="text-aurevix-electric mx-auto mb-1" />
+          <p className="font-display text-xl font-bold text-white tabular-nums">{stats.total_referrals}</p>
           <p className="text-[10px] text-gray-500">{t.total_referrals}</p>
         </div>
         <div className="glass-card-cyan rounded-2xl p-3 text-center min-w-0 overflow-hidden">
-          <TrendingUp size={20} className="text-neon-cyan mx-auto mb-1" />
-          <p className="text-xl font-bold text-neon-cyan">{stats.active_referrals}</p>
+          <TrendingUp size={20} className="text-aurevix-sky mx-auto mb-1" />
+          <p className="font-display text-xl font-bold text-aurevix-sky tabular-nums">{stats.active_referrals}</p>
           <p className="text-[10px] text-gray-500">{t.active_referrals}</p>
         </div>
         <div className="glass-card rounded-2xl p-3 text-center min-w-0 overflow-hidden">
-          <Gift size={20} className="text-neon-green mx-auto mb-1" />
-          <p className="text-[clamp(0.9rem,5vw,1.25rem)] leading-tight font-bold text-neon-green tabular-nums break-all">{formatBalance(stats.total_earnings)}</p>
+          <Gift size={20} className="text-emerald-400 mx-auto mb-1" />
+          <p className="font-display text-[clamp(0.9rem,5vw,1.25rem)] leading-tight font-bold text-emerald-400 tabular-nums break-all">{formatBalance(stats.total_earnings)}</p>
           <p className="text-[10px] text-gray-500">{t.referral_earnings}</p>
         </div>
       </div>
 
       {/* 15% bonus info banner */}
-      <div className="bg-neon-green/10 border border-neon-green/20 rounded-xl p-3 mb-6 flex items-start gap-2">
-        <Gift size={16} className="text-neon-green flex-shrink-0 mt-0.5" />
+      <div className="bg-aurevix-electric/10 border border-aurevix-electric/25 rounded-2xl p-3.5 mb-6 flex items-start gap-2.5">
+        <Gift size={16} className="text-aurevix-sky flex-shrink-0 mt-0.5" />
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-neon-green break-words">{t.deposit_bonus}</p>
-          <p className="text-[11px] text-neon-green/70 mt-0.5 break-words">
+          <p className="text-xs font-semibold text-aurevix-sky break-words">{t.deposit_bonus}</p>
+          <p className="text-[11px] text-aurevix-silver/80 mt-0.5 break-words">
             {t.bonus_desc}
           </p>
         </div>
       </div>
 
       {/* Referral Link Card */}
-      <div className="glass-card rounded-2xl p-5 mb-6">
+      <div className="glass-card-cyan rounded-2xl p-5 mb-6">
         <div className="flex items-center gap-2 mb-3">
-          <UserPlus size={18} className="text-neon-cyan" />
+          <UserPlus size={18} className="text-aurevix-sky" />
           <p className="text-sm font-semibold text-white">{t.your_referral_link}</p>
         </div>
-        <div className="bg-navy-300 rounded-xl p-3 mb-3">
-          <p className="text-xs text-gray-400 font-mono break-all">{refLink}</p>
+        <div className="bg-navy-300/90 border border-aurevix-silver/15 rounded-xl p-3 mb-3">
+          <p className="text-xs text-gray-400 font-mono break-all">
+            {refLink || 'Referral link unavailable until bot username is configured.'}
+          </p>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <button
             onClick={() => handleCopy()}
-            className="py-2.5 rounded-xl bg-neon-green/10 border border-neon-green/30 text-neon-green font-medium text-sm btn-press flex items-center justify-center gap-2"
+            disabled={!refLink}
+            className="py-2.5 rounded-xl btn-aurevix-primary font-semibold text-sm btn-press flex items-center justify-center gap-2 disabled:opacity-40"
           >
             {copied ? <Check size={16} /> : <Copy size={16} />}
             {copied ? t.copied : t.copy}
           </button>
           <button
             onClick={handleShare}
-            className="py-2.5 rounded-xl bg-neon-cyan/10 border border-neon-cyan/30 text-neon-cyan font-medium text-sm btn-press flex items-center justify-center gap-2"
+            disabled={!refLink}
+            className="py-2.5 rounded-xl bg-aurevix-electric/10 border border-aurevix-electric/35 text-aurevix-sky font-semibold text-sm btn-press flex items-center justify-center gap-2 disabled:opacity-40"
           >
             <Share2 size={16} /> {t.share}
           </button>
@@ -160,7 +167,7 @@ export function ReferralsScreen() {
         {!loading && loadError && (
           <div className="glass-card rounded-xl p-5 text-center">
             <p className="text-sm text-red-400">{loadError}</p>
-            <button onClick={() => void loadReferralData()} className="mt-3 rounded-lg border border-neon-cyan/30 px-3 py-2 text-xs font-semibold text-neon-cyan btn-press">
+            <button onClick={() => void loadReferralData()} className="mt-3 rounded-lg border border-aurevix-electric/35 px-3 py-2 text-xs font-semibold text-aurevix-sky btn-press">
               {t.try_again}
             </button>
           </div>
@@ -180,8 +187,8 @@ export function ReferralsScreen() {
           return (
             <div key={ref.id} className="glass-card rounded-xl p-3 flex items-center justify-between gap-3 min-w-0">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-neon-green/20 to-neon-cyan/20 flex items-center justify-center">
-                  <Users size={16} className="text-neon-cyan" />
+                <div className="w-10 h-10 rounded-full bg-aurevix-electric/15 border border-aurevix-electric/25 flex items-center justify-center shrink-0">
+                  <Users size={16} className="text-aurevix-sky" />
                 </div>
                 <div>
                   <p className="text-sm font-medium text-white truncate">{name}</p>
@@ -190,7 +197,7 @@ export function ReferralsScreen() {
               </div>
               <div className="text-right shrink-0">
                 {isActive ? (
-                  <span className="text-[10px] font-bold text-neon-green flex items-center gap-1">
+                  <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
                     <TrendingUp size={10} /> {t.active}
                   </span>
                 ) : (

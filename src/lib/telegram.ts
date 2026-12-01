@@ -58,10 +58,10 @@ export function getTGUser(): TGUser | null {
   const tg = getTelegramWebApp();
   const user = tg?.initDataUnsafe?.user ?? null;
   if (user) return user;
-  if (tg) return null;
+  if (tg && tg.initData) return null;
 
   if (typeof window !== 'undefined') {
-    const stored = sessionStorage.getItem('mintrix_demo_user');
+    const stored = sessionStorage.getItem('aurevix_demo_user');
     if (stored) {
       try {
         return JSON.parse(stored) as TGUser;
@@ -75,7 +75,7 @@ export function getTGUser(): TGUser | null {
       last_name: 'User',
       username: 'demouser',
     };
-    sessionStorage.setItem('mintrix_demo_user', JSON.stringify(demoUser));
+    sessionStorage.setItem('aurevix_demo_user', JSON.stringify(demoUser));
     return demoUser;
   }
   return null;
@@ -99,11 +99,12 @@ export function getInitData(): string {
 }
 
 export function isDemoMode(): boolean {
-  return !getTelegramWebApp();
+  return !isInsideTelegram();
 }
 
 export function isInsideTelegram(): boolean {
-  return getTelegramWebApp() !== null;
+  const tg = getTelegramWebApp();
+  return Boolean(tg && (tg.initData || tg.initDataUnsafe?.user));
 }
 
 export function initTelegram() {

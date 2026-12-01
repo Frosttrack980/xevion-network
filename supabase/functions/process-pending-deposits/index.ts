@@ -1,15 +1,16 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import {
+  buildCorsHeaders,
+  constantTimeEqual,
+  getDepositMonitorSecret,
+} from '../_shared/config.ts';
 
 // Durable deposit monitor — called every minute by pg_cron via pg_net.
 // Claims pending deposits atomically with SKIP LOCKED, verifies each through
 // the existing verify-deposit edge function, and credits via credit_verified_deposit.
 // Also transitions stale deposits (exceeding max retries) to "review" status.
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey, X-Admin-Secret, X-Deposit-Monitor-Key',
-};
+const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'X-Admin-Secret, X-Deposit-Monitor-Key');
 
 const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
 const MAX_CLAIMED_DEPOSITS = 20;
@@ -39,21 +40,16 @@ function response(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
 }
 
-function constantTimeEqual(left: string, right: string): boolean {
-  if (left.length !== right.length) return false;
-  let difference = 0;
-  for (let index = 0; index < left.length; index += 1) {
-    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
-  }
-  return difference === 0;
-}
-
 async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 async function verifyMonitorKey(supabase: ReturnType<typeof createClient>, key: string): Promise<boolean> {
+  const envSecret = getDepositMonitorSecret();
+  if (envSecret && constantTimeEqual(key, envSecret)) {
+    return true;
+  }
   const { data, error } = await supabase
     .from('deposit_settings')
     .select('monitor_key_hash')

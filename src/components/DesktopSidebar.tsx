@@ -2,7 +2,7 @@ import { LayoutDashboard, Pickaxe, Wallet, Gift, Users, Bell, HelpCircle, Headph
 import { haptic } from '@/lib/telegram';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
-import { MintrixLogo } from '@/components/Logo';
+import { AurevixBrandLockup } from '@/components/Logo';
 import type { Screen } from '@/components/BottomNav';
 
 type SidebarItem = { screen: Screen; label: string; icon: typeof LayoutDashboard };
@@ -44,31 +44,27 @@ export function DesktopSidebar({
           onNavigate(item.screen);
         }}
         aria-current={active ? 'page' : undefined}
-        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-all duration-200 ${
+        className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition-all duration-150 ${
           active
-            ? 'bg-neon-green/10 text-neon-green shadow-[inset_3px_0_0_0_rgba(0,255,157,0.8)]'
+            ? 'bg-aurevix-electric/15 text-aurevix-sky shadow-[inset_3px_0_0_0_#2589E8]'
             : 'text-gray-400 hover:bg-white/5 hover:text-gray-200'
         }`}
       >
-        <Icon size={18} className={active ? 'drop-shadow-[0_0_8px_rgba(0,255,157,0.6)]' : ''} />
+        <Icon size={18} className={active ? 'text-aurevix-electric' : ''} />
         <span>{item.label}</span>
       </button>
     );
   };
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-neon-green/15 bg-navy-200/95 backdrop-blur-xl lg:flex">
-      <div className="flex items-center gap-3 px-6 pb-6 pt-7">
-        <MintrixLogo size={40} />
-        <div>
-          <p className="text-lg font-bold gradient-text">Mintrix</p>
-          <p className="text-[11px] text-gray-500">Mine. Earn. Grow.</p>
-        </div>
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-aurevix-silver/15 bg-navy-200/95 backdrop-blur-xl lg:flex">
+      <div className="px-6 pb-6 pt-7">
+        <AurevixBrandLockup size={40} showTagline />
       </div>
 
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-4 no-scrollbar" aria-label="Main">
         {mainItems.map(renderItem)}
-        <div className="my-3 border-t border-white/5" />
+        <div className="my-3 border-t border-aurevix-silver/10" />
         {secondaryItems.map(renderItem)}
       </nav>
     </aside>

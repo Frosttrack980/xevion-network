@@ -20,7 +20,5 @@
 ALTER TABLE public.deposit_settings
   ADD COLUMN IF NOT EXISTS monitor_key_hash text;
 
-UPDATE public.deposit_settings
-SET monitor_key_hash = 'efc7d4a31c58dda19b4fc0f295a848388a11257f9a6c4edb8eb6a10dfe2a683d'
-WHERE id = 1
-  AND (monitor_key_hash IS NULL OR monitor_key_hash = '');
+-- Configure monitor_key_hash per environment using a newly generated secret SHA-256 hash;
+-- never commit literal keys or hashes to migrations.

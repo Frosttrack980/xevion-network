@@ -1,10 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { buildCorsHeaders, isAdminAuthorized, isPlaceholderValue } from '../_shared/config.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey, X-Admin-Secret',
-};
+const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'X-Admin-Secret');
 
 const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
 
@@ -76,8 +73,7 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const expectedSecret = Deno.env.get('ADMIN_SECRET');
-    if (!expectedSecret || req.headers.get('x-admin-secret') !== expectedSecret) {
+    if (!isAdminAuthorized(req)) {
       return response({ error: 'Unauthorized' }, 401);
     }
 
@@ -104,8 +100,13 @@ Deno.serve(async (req: Request) => {
     const supabase = createClient(supabaseUrl, serviceKey);
 
     if (body.action === 'update-settings') {
-      if (typeof body.tonReceivingAddress !== 'string' || !isValidTonAddress(body.tonReceivingAddress)) {
-        return response({ error: 'Invalid TON address format. Must be a 48-character user-friendly address (e.g. UQ..., EQ...).' }, 400);
+      if (
+        typeof body.tonReceivingAddress !== 'string'
+        || isPlaceholderValue(body.tonReceivingAddress)
+        || body.tonReceivingAddress.trim() === 'UQC7glmir0F6g6CTttN3SrPpHLmY6bP3VBY0JqtiRpeZYB0E'
+        || !isValidTonAddress(body.tonReceivingAddress)
+      ) {
+        return response({ error: 'Invalid TON address format. Must be a valid AUREVIX 48-character user-friendly address (e.g. UQ..., EQ...).' }, 400);
       }
 
       const updatedBy = typeof body.updatedBy === 'string' ? body.updatedBy.trim() || null : null;

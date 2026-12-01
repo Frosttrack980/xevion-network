@@ -23,7 +23,7 @@ export type NotificationCampaign = {
   target_profile?: Pick<AdminNotificationUser, 'username' | 'first_name' | 'tg_id'> | null;
 };
 
-const functionUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/manage-notifications`;
+const functionUrl = `${import.meta.env.VITE_SUPABASE_URL ?? ''}/functions/v1/manage-notifications`;
 
 type AdminResponse = {
   campaigns?: NotificationCampaign[];

@@ -88,23 +88,23 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
     <PageShell>
       <div className="flex items-center gap-3 mb-2">
         <button onClick={onBack} className="p-2 rounded-xl glass-card btn-press">
-          <ArrowLeft size={20} className="text-neon-cyan" />
+          <ArrowLeft size={20} className="text-aurevix-sky" />
         </button>
         <h1 className="text-2xl font-bold gradient-text">{t.daily_rewards}</h1>
       </div>
       <p className="text-sm text-gray-400 mb-6">{t.login_every_day}</p>
 
       {/* Streak Display */}
-      <div className="glass-card rounded-3xl p-6 mb-6 text-center relative overflow-hidden">
-        <div className="absolute -top-10 -right-10 w-32 h-32 rounded-full bg-orange-500/10 blur-3xl" />
+      <div className="glass-card-cyan rounded-3xl p-6 mb-6 text-center relative overflow-hidden">
+        <div className="absolute -top-12 -right-12 w-36 h-36 rounded-full bg-amber-500/10 blur-3xl pointer-events-none" />
         <div className="relative">
-          <Flame size={48} className="text-orange-400 mx-auto mb-3 animate-float" />
-          <p className="text-5xl font-bold text-white mb-1">{currentStreak}</p>
+          <Flame size={46} className="text-amber-400 mx-auto mb-3 animate-float" />
+          <p className="font-display text-5xl font-bold text-white mb-1 tabular-nums">{currentStreak}</p>
           <p className="text-sm text-gray-400">{t.day_streak}</p>
           {alreadyClaimed && (
-            <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-neon-green/10 border border-neon-green/30">
-              <Check size={14} className="text-neon-green" />
-              <span className="text-xs text-neon-green font-medium">{t.claimed_today}</span>
+            <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30">
+              <Check size={14} className="text-emerald-400" />
+              <span className="text-xs text-emerald-400 font-medium">{t.claimed_today}</span>
             </div>
           )}
         </div>
@@ -121,20 +121,20 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
               key={i}
               className={`min-w-0 overflow-hidden rounded-xl p-1.5 text-center border sm:p-2 ${
                 isClaimed
-                  ? 'glass-card border-neon-green/30'
+                  ? 'glass-card border-emerald-400/35'
                   : isToday
-                  ? 'glass-card-cyan border-neon-cyan/40 shadow-neon-cyan'
-                  : 'bg-navy-100 border-transparent opacity-50'
+                  ? 'glass-card-cyan border-aurevix-electric/55 shadow-aurevix'
+                  : 'bg-navy-100/70 border-aurevix-silver/10 opacity-55'
               }`}
             >
               <p className="text-[9px] text-gray-500 mb-1">D{day}</p>
               {isClaimed ? (
-                <Check size={16} className="text-neon-green mx-auto" />
+                <Check size={16} className="text-emerald-400 mx-auto" />
               ) : (
-                <Gift size={16} className={isToday ? 'text-neon-cyan mx-auto' : 'text-gray-600 mx-auto'} />
+                <Gift size={16} className={isToday ? 'text-aurevix-sky mx-auto' : 'text-gray-600 mx-auto'} />
               )}
               <p className={`text-[10px] font-bold mt-1 ${
-                isClaimed ? 'text-neon-green' : isToday ? 'text-neon-cyan' : 'text-gray-600'
+                isClaimed ? 'text-emerald-400' : isToday ? 'text-aurevix-sky' : 'text-gray-600'
               }`}>
                 <span className="numeric-display block whitespace-nowrap text-[clamp(7px,2.5vw,10px)] leading-tight tracking-tight">{reward.toFixed(2)}</span>
               </p>
@@ -149,8 +149,8 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
         disabled={alreadyClaimed || claiming}
         className={`w-full py-4 rounded-2xl font-bold text-base btn-press transition-all ${
           alreadyClaimed
-            ? 'bg-navy-100 text-gray-500'
-            : 'bg-gradient-to-r from-neon-green to-neon-cyan text-navy-300 shadow-neon-green-lg'
+            ? 'bg-navy-100 text-gray-500 border border-aurevix-silver/15'
+            : 'btn-aurevix-primary'
         }`}
       >
         {claiming ? t.claiming : alreadyClaimed ? t.come_back_tomorrow : t.claim_daily}
@@ -161,9 +161,9 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
       )}
 
       {result && (
-        <div className="glass-card rounded-2xl p-4 mt-4 text-center animate-bounce-in">
-          <Gift size={32} className="text-neon-green mx-auto mb-2" />
-          <p className="numeric-display text-lg font-bold text-neon-green">+{result.reward.toFixed(2)} MNX</p>
+        <div className="glass-card rounded-2xl p-4 mt-4 text-center animate-bounce-in border-emerald-500/30">
+          <Gift size={32} className="text-emerald-400 mx-auto mb-2" />
+          <p className="numeric-display text-lg font-bold text-emerald-400">+{result.reward.toFixed(2)} AVX</p>
           <p className="text-xs text-gray-400">{t.reward_claimed.replace('{day}', String(result.rewardDay))} · {t.day_streak}: {result.streak}</p>
         </div>
       )}
@@ -171,7 +171,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
       {/* Info */}
       <div className="glass-card rounded-xl p-4 mt-6">
         <div className="flex items-center gap-2 mb-2">
-          <Calendar size={16} className="text-neon-cyan" />
+          <Calendar size={16} className="text-aurevix-sky" />
           <p className="text-sm font-semibold text-white">{t.how_it_works}</p>
         </div>
         <ul className="space-y-1.5 text-xs text-gray-400">
@@ -189,7 +189,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
         </div>
         {historyLoading ? (
           <div className="glass-card rounded-xl p-5 flex items-center justify-center text-gray-400">
-            <Loader2 size={18} className="animate-spin text-neon-cyan" />
+            <Loader2 size={18} className="animate-spin text-aurevix-sky" />
           </div>
         ) : dailyHistory.length === 0 ? (
           <div className="glass-card rounded-xl p-5 text-center text-sm text-gray-500">
@@ -200,15 +200,15 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
             {dailyHistory.map((transaction) => (
               <div key={transaction.id} className="glass-card rounded-xl p-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-yellow-400/10 flex items-center justify-center flex-shrink-0">
-                    <Gift size={18} className="text-yellow-400" />
+                  <div className="w-10 h-10 rounded-xl bg-amber-400/10 flex items-center justify-center flex-shrink-0">
+                    <Gift size={18} className="text-amber-400" />
                   </div>
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-white">{t.rewards_daily_reward}</p>
-                    <p className="text-[10px] text-gray-500 truncate">{transaction.description} · {formatDateTime(transaction.created_at)}</p>
+                    <p className="text-[10px] text-gray-500 truncate">{transaction.description ? transaction.description.replace(/\bMNX\b/g, 'AVX').replace(/\bMintrix\b/gi, 'AUREVIX') : ''} · {formatDateTime(transaction.created_at)}</p>
                   </div>
                 </div>
-                <span className="text-sm font-bold text-neon-green tabular-nums flex-shrink-0">+{formatBalance(transaction.amount)}</span>
+                <span className="text-sm font-bold text-emerald-400 tabular-nums flex-shrink-0">+{formatBalance(transaction.amount)}</span>
               </div>
             ))}
             {historyHasMore && (
@@ -216,7 +216,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
                 type="button"
                 onClick={() => void handleLoadMore()}
                 disabled={historyLoadingMore}
-                className="w-full rounded-xl border border-neon-cyan/40 py-3 text-sm font-bold text-neon-cyan transition-colors hover:bg-neon-cyan/10 disabled:opacity-50"
+                className="w-full rounded-xl border border-aurevix-electric/40 py-3 text-sm font-bold text-aurevix-sky transition-colors hover:bg-aurevix-electric/10 disabled:opacity-50"
               >
                 {historyLoadingMore ? t.rewards_loading : t.rewards_load_more}
               </button>

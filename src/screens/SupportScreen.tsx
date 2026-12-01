@@ -5,6 +5,7 @@ import { useSound } from '@/hooks/useSound';
 import { fetchSupportMessages, submitSupportMessage } from '@/lib/api';
 import type { SupportMessage } from '@/lib/api';
 import { haptic, openTelegramLink } from '@/lib/telegram';
+import { getOfficialChannelHandle, getOfficialChannelUrl } from '@/lib/config';
 import { formatDateTime } from '@/lib/format';
 import { ArrowLeft, Send, ExternalLink, Check, Loader2, MessageSquare, CornerDownRight, AlertCircle } from 'lucide-react';
 import { PageShell } from '@/components/PageShell';
@@ -107,7 +108,7 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
     <PageShell>
       <div className="flex items-center gap-3 mb-6">
         <button onClick={onBack} className="p-2 rounded-xl glass-card btn-press">
-          <ArrowLeft size={20} className="text-neon-green" />
+          <ArrowLeft size={20} className="text-aurevix-sky" />
         </button>
         <h1 className="text-2xl font-bold gradient-text">{t.support_title}</h1>
       </div>
@@ -115,15 +116,21 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
       {/* Contact options */}
       <div className="space-y-3 mb-6">
         <button
-          onClick={() => { haptic('light'); openTelegramLink('https://t.me/MintrixOfficial'); }}
-          className="w-full glass-card rounded-2xl p-4 flex items-center gap-3 btn-press"
+          onClick={() => {
+            const url = getOfficialChannelUrl();
+            if (!url) return;
+            haptic('light');
+            openTelegramLink(url);
+          }}
+          disabled={!getOfficialChannelUrl()}
+          className="w-full glass-card-cyan rounded-2xl p-4 flex items-center gap-3 btn-press disabled:opacity-50"
         >
-          <div className="w-12 h-12 rounded-xl bg-neon-green/10 flex items-center justify-center">
-            <Send size={22} className="text-neon-green" />
+          <div className="w-12 h-12 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/25 flex items-center justify-center">
+            <Send size={22} className="text-aurevix-sky" />
           </div>
           <div className="flex-1 text-left">
             <p className="text-sm font-semibold text-white">{t.official_channel}</p>
-            <p className="text-xs text-gray-500">@MintrixOfficial</p>
+            <p className="text-xs text-gray-500">{getOfficialChannelHandle()}</p>
           </div>
           <ExternalLink size={16} className="text-gray-600" />
         </button>
@@ -150,7 +157,7 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
       </div>
 
       {sent && (
-        <p className="text-xs text-neon-green text-center mb-2 flex items-center justify-center gap-1">
+        <p className="text-xs text-emerald-400 text-center mb-2 flex items-center justify-center gap-1">
           <Check size={12} /> {t.message_sent}
         </p>
       )}
@@ -162,7 +169,7 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
       <button
         onClick={handleSend}
         disabled={!message.trim() || sending}
-        className="w-full py-3.5 rounded-2xl font-bold text-sm btn-press bg-gradient-to-r from-neon-green to-neon-cyan text-navy-300 disabled:opacity-50 flex items-center justify-center gap-2"
+        className="w-full py-3.5 rounded-2xl font-bold text-sm btn-press btn-aurevix-primary disabled:opacity-50 flex items-center justify-center gap-2"
       >
         {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
         {sending ? t.sending : t.send_message}
@@ -179,7 +186,7 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
       {history.length > 0 && (
         <div className="mt-6">
           <h2 className="text-sm font-semibold text-gray-300 mb-3 flex items-center gap-2">
-            <MessageSquare size={16} className="text-neon-cyan" />
+            <MessageSquare size={16} className="text-aurevix-sky" />
             {t.your_messages}
           </h2>
           <div className="space-y-2">
@@ -187,14 +194,14 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
               <div
                 key={msg.id}
                 ref={msg.id === focusMessageId ? focusedMessageRef : undefined}
-                className={`glass-card rounded-xl p-4 ${msg.id === focusMessageId ? 'border border-neon-cyan/40 shadow-[0_0_18px_rgba(0,229,255,0.12)]' : ''}`}
+                className={`glass-card rounded-xl p-4 ${msg.id === focusMessageId ? 'border border-aurevix-electric/50 shadow-aurevix' : ''}`}
               >
                 <div className="flex items-center justify-between mb-2">
                   <p className="text-sm font-medium text-white">{msg.subject}</p>
                   <span className={`text-[10px] font-semibold px-2 py-0.5 rounded ${
-                    msg.status === 'answered' ? 'bg-neon-green/10 text-neon-green' :
+                    msg.status === 'answered' ? 'bg-emerald-500/10 text-emerald-400' :
                     msg.status === 'closed' ? 'bg-gray-500/10 text-gray-400' :
-                    'bg-orange-500/10 text-orange-400'
+                    'bg-amber-500/10 text-amber-400'
                   }`}>
                     {msg.status === 'answered' ? t.status_answered :
                      msg.status === 'closed' ? t.status_closed :
@@ -207,8 +214,8 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
                 {msg.admin_reply && (
                   <div className="mt-3 pt-3 border-t border-white/5">
                     <div className="flex items-center gap-1.5 mb-1">
-                      <CornerDownRight size={12} className="text-neon-green" />
-                      <span className="text-[10px] font-semibold text-neon-green">{t.support_reply}</span>
+                      <CornerDownRight size={12} className="text-aurevix-sky" />
+                      <span className="text-[10px] font-semibold text-aurevix-sky">{t.support_reply}</span>
                     </div>
                     <p className="text-xs text-gray-300 ml-4 whitespace-pre-wrap">{msg.admin_reply.replace(/\\n/g, '\n')}</p>
                     <p className="text-[10px] text-gray-600 mt-1 ml-4">
@@ -224,10 +231,10 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
       {/* Confirmation Modal */}
       {showConfirm && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowConfirm(false)}>
-          <div className="glass-card rounded-2xl p-5 w-full max-w-sm" onClick={e => e.stopPropagation()}>
+          <div className="glass-card-cyan rounded-2xl p-5 w-full max-w-sm" onClick={e => e.stopPropagation()}>
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl bg-neon-green/10 flex items-center justify-center">
-                <AlertCircle size={20} className="text-neon-green" />
+              <div className="w-10 h-10 rounded-xl bg-aurevix-electric/15 flex items-center justify-center">
+                <AlertCircle size={20} className="text-aurevix-sky" />
               </div>
               <h3 className="text-base font-bold text-white">{t.confirm_send}</h3>
             </div>
@@ -248,7 +255,7 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
               <button
                 onClick={handleConfirmSend}
                 disabled={sending}
-                className="flex-1 py-2.5 rounded-xl bg-neon-green/10 border border-neon-green/30 text-neon-green font-semibold text-sm btn-press disabled:opacity-50 flex items-center justify-center gap-2"
+                className="flex-1 py-2.5 rounded-xl btn-aurevix-primary font-semibold text-sm btn-press disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
                 {sending ? t.sending : t.confirm}

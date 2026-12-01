@@ -36,6 +36,8 @@ import {
   editNotificationCampaign, recallNotificationCampaign,
   type NotificationCampaign,
 } from '@/lib/adminNotifications';
+import { isPlaceholderTonAddress } from '@/lib/config';
+import { AurevixLogo } from '@/components/Logo';
 
 type AdminTab = 'overview' | 'users' | 'special-access' | 'bonus-spins' | 'deposits' | 'withdrawals' | 'transactions' | 'tasks' | 'task-completions' | 'referrals' | 'plans' | 'spins-management' | 'spins' | 'support' | 'notifications' | 'settings';
 
@@ -102,15 +104,13 @@ export function AdminScreen({ onExit }: { onExit: () => void }) {
 
   if (!authed) {
     return (
-      <div className="min-h-screen bg-navy-300 flex flex-col items-center justify-center px-6">
-        <div className="glass-card rounded-3xl p-8 w-full max-w-sm">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="w-12 h-12 rounded-2xl bg-neon-green/10 border border-neon-green/30 flex items-center justify-center">
-              <LayoutDashboard size={24} className="text-neon-green" />
-            </div>
+      <div className="min-h-screen bg-navy-300 bg-gradient-animated flex flex-col items-center justify-center px-6">
+        <div className="glass-card rounded-3xl p-8 w-full max-w-sm border-aurevix-electric/25 shadow-aurevix">
+          <div className="flex items-center gap-3.5 mb-6">
+            <AurevixLogo size="md" />
             <div>
-              <h1 className="text-xl font-bold text-white">Admin Panel</h1>
-              <p className="text-xs text-gray-500">Mintrix Dashboard</p>
+              <h1 className="font-display text-xl font-bold text-white tracking-tight">Admin Panel</h1>
+              <p className="text-xs text-aurevix-silver">AUREVIX Control Center</p>
             </div>
           </div>
 
@@ -122,7 +122,7 @@ export function AdminScreen({ onExit }: { onExit: () => void }) {
               onChange={(e) => setSecret(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
               placeholder="Enter admin secret"
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-4 py-3 pr-12 text-sm text-white placeholder-gray-600 focus:border-neon-green/40 focus:outline-none transition-colors"
+              className="w-full bg-navy-50 border border-white/10 rounded-xl px-4 py-3 pr-12 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none transition-colors"
             />
             <button
               onClick={() => setShowSecret(!showSecret)}
@@ -137,7 +137,7 @@ export function AdminScreen({ onExit }: { onExit: () => void }) {
           <button
             onClick={handleLogin}
             disabled={checkingSession}
-            className="w-full py-3 rounded-xl bg-neon-green/10 border border-neon-green/30 text-neon-green font-semibold text-sm btn-press disabled:opacity-50"
+            className="btn-aurevix-primary w-full py-3 rounded-xl font-semibold text-sm btn-press disabled:opacity-50"
           >
             {checkingSession ? 'Checking...' : 'Login'}
           </button>
@@ -203,11 +203,11 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
   return (
     <div className="h-[100dvh] overflow-y-auto overscroll-contain no-scrollbar bg-navy-300">
       {/* Top Bar */}
-      <div className="sticky top-0 z-40 bg-navy-200/95 backdrop-blur-xl border-b border-neon-green/20">
+      <div className="sticky top-0 z-40 bg-navy-200/95 backdrop-blur-xl border-b border-aurevix-electric/20">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <LayoutDashboard size={20} className="text-neon-green" />
-            <span className="text-sm font-bold text-white">Mintrix Admin</span>
+          <div className="flex items-center gap-2.5">
+            <AurevixLogo size="sm" />
+            <span className="font-display text-sm font-bold text-white tracking-tight">AUREVIX Admin</span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -222,7 +222,7 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
               disabled={telegramSetup === 'loading'}
               className={`p-2 rounded-lg border btn-press disabled:opacity-50 ${
                 telegramSetup === 'success'
-                  ? 'bg-neon-green/10 border-neon-green/30'
+                  ? 'bg-emerald-500/10 border-emerald-500/30'
                   : telegramSetup === 'error'
                   ? 'bg-red-500/10 border-red-500/20'
                   : 'glass-card'
@@ -230,7 +230,7 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
               title={telegramSetup === 'success' ? 'Telegram description updated' : telegramSetup === 'error' ? 'Telegram update failed — try again' : 'Update Telegram bot description'}
               aria-label="Update Telegram bot description"
             >
-              {telegramSetup === 'loading' ? <RefreshCw size={16} className="text-neon-cyan animate-spin" /> : telegramSetup === 'success' ? <Check size={16} className="text-neon-green" /> : <Send size={16} className={telegramSetup === 'error' ? 'text-red-400' : 'text-neon-cyan'} />}
+              {telegramSetup === 'loading' ? <RefreshCw size={16} className="text-aurevix-sky animate-spin" /> : telegramSetup === 'success' ? <Check size={16} className="text-emerald-400" /> : <Send size={16} className={telegramSetup === 'error' ? 'text-red-400' : 'text-aurevix-sky'} />}
             </button>
             <button
               onClick={onLogout}
@@ -261,7 +261,7 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
                   onClick={() => setTab(t.id)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                     active
-                      ? 'bg-neon-green/10 border border-neon-green/30 text-neon-green'
+                      ? 'bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold'
                       : 'text-gray-500 hover:text-gray-300 border border-transparent'
                   }`}
                 >
@@ -275,7 +275,7 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
       </div>
 
       {telegramSetupMessage && (
-        <div className={`max-w-6xl mx-auto px-4 pt-4 text-xs ${telegramSetup === 'error' ? 'text-red-300' : 'text-neon-green'}`}>
+        <div className={`max-w-6xl mx-auto px-4 pt-4 text-xs ${telegramSetup === 'error' ? 'text-red-300' : 'text-emerald-400'}`}>
           {telegramSetupMessage}
         </div>
       )}
@@ -308,8 +308,8 @@ function StatCard({ icon: Icon, label, value, color }: { icon: typeof Users; lab
   return (
     <div className="glass-card rounded-2xl p-4">
       <div className="flex items-center gap-2 mb-2">
-        <div className={`w-8 h-8 rounded-lg ${color} flex items-center justify-center`}>
-          <Icon size={16} className="text-white" />
+        <div className={`w-8 h-8 rounded-lg ${color} flex items-center justify-center shadow-sm`}>
+          <Icon size={16} className="text-white text-on-accent" />
         </div>
         <span className="text-xs text-gray-500">{label}</span>
       </div>
@@ -513,7 +513,7 @@ function AdminSettingsTab() {
   return (
     <div className="space-y-6">
       <SectionHeader title="Wallet Deposit Address Configuration" />
-      {depositMessage && <div className={`rounded-xl border px-3 py-2 text-xs ${depositMessage.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-neon-green/20 bg-neon-green/10 text-neon-green'}`}>{depositMessage.text}</div>}
+      {depositMessage && <div className={`rounded-xl border px-3 py-2 text-xs ${depositMessage.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>{depositMessage.text}</div>}
 
       <div className="glass-card rounded-2xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
@@ -521,19 +521,28 @@ function AdminSettingsTab() {
             <h3 className="text-base font-semibold text-white">TON Deposit Receiving Address</h3>
             <p className="mt-1 text-xs text-gray-500">This is the wallet address where users send TON for deposits. It is used everywhere in the app and for on-chain verification.</p>
           </div>
-          <Wallet size={20} className={depositSettings ? 'text-neon-green' : 'text-gray-600'} />
+          <Wallet size={20} className={depositSettings ? 'text-aurevix-sky' : 'text-gray-600'} />
         </div>
+
+        {depositSettings && isPlaceholderTonAddress(depositSettings.ton_receiving_address) && (
+          <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200">
+            <AlertTriangle size={16} className="mt-0.5 flex-shrink-0 text-red-400" />
+            <span>
+              The active deposit receiving address is an unconfigured placeholder or legacy address. Deposits are blocked in the app until you activate a valid AUREVIX TON wallet address below.
+            </span>
+          </div>
+        )}
 
         {depositSettings && (
           <div className="mb-4">
             <label className="mb-1 block text-[11px] text-gray-500">Currently active address</label>
             <div className="flex items-center gap-2">
-              <code className="flex-1 truncate rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-xs text-neon-green font-mono">{depositSettings.ton_receiving_address}</code>
+              <code className="flex-1 truncate rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-xs text-aurevix-sky font-mono">{depositSettings.ton_receiving_address}</code>
               <button
                 onClick={() => void handleCopyActiveAddress()}
                 className={`flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors ${
                   addressCopied
-                    ? 'border-neon-green/30 bg-neon-green/10 text-neon-green'
+                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
                     : 'border-white/10 bg-navy-50 text-gray-400 hover:text-gray-200'
                 }`}
                 title="Copy full active address"
@@ -542,7 +551,7 @@ function AdminSettingsTab() {
                 {addressCopied ? 'Copied' : 'Copy'}
               </button>
             </div>
-            {addressCopied && <p className="mt-1 text-[10px] text-neon-green">Copied successfully to clipboard.</p>}
+            {addressCopied && <p className="mt-1 text-[10px] text-emerald-400">Copied successfully to clipboard.</p>}
             <div className="mt-3 space-y-2 text-xs">
               <StatusRow label="Last updated" value={depositSettings.updated_at ? formatDateTime(depositSettings.updated_at) : 'Never'} good />
               <StatusRow label="Updated by" value={depositSettings.updated_by ?? 'Unknown'} good />
@@ -557,7 +566,7 @@ function AdminSettingsTab() {
               value={depositAddress}
               onChange={event => { setDepositAddress(event.target.value); setDepositMessage(null); }}
               placeholder="UQ... (48 character TON address)"
-              className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-neon-green/40"
+              className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60"
             />
             <p className="mt-2 rounded-xl border border-yellow-400/20 bg-yellow-400/5 p-3 text-[11px] leading-relaxed text-yellow-200/80">
               The address will be validated and confirmed before activation. Existing deposits, transaction history, and balances are not affected. Deposits sent to a wrong address cannot be recovered.
@@ -565,17 +574,17 @@ function AdminSettingsTab() {
             <button
               onClick={() => void handleValidateDepositAddress()}
               disabled={depositValidating || !depositAddress.trim()}
-              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-neon-green/30 bg-neon-green/10 py-3 text-sm font-semibold text-neon-green disabled:opacity-50"
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-aurevix-electric/40 bg-aurevix-electric/15 py-3 text-sm font-semibold text-aurevix-sky disabled:opacity-50"
             >
               {depositValidating ? <RefreshCw size={15} className="animate-spin" /> : <ShieldCheck size={15} />}
               {depositValidating ? 'Validating...' : 'Validate Address'}
             </button>
           </>
         ) : (
-          <div className="rounded-xl border border-neon-green/20 bg-neon-green/5 p-4">
+          <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4">
             <div className="mb-3 flex items-center gap-2">
-              <ShieldCheck size={16} className="text-neon-green" />
-              <h4 className="text-sm font-semibold text-neon-green">Address Validation Passed</h4>
+              <ShieldCheck size={16} className="text-emerald-400" />
+              <h4 className="text-sm font-semibold text-emerald-400">Address Validation Passed</h4>
             </div>
             <p className="mb-3 text-xs text-gray-400">Please confirm the new deposit receiving address below before activating it.</p>
             <div className="mb-3 space-y-2 rounded-xl border border-white/10 bg-navy-50 p-3">
@@ -601,7 +610,7 @@ function AdminSettingsTab() {
               <button
                 onClick={() => void handleConfirmAndSave()}
                 disabled={depositSaving}
-                className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-neon-green/30 bg-neon-green/10 py-3 text-sm font-semibold text-neon-green disabled:opacity-50"
+                className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/15 py-3 text-sm font-semibold text-emerald-400 disabled:opacity-50"
               >
                 {depositSaving ? <RefreshCw size={15} className="animate-spin" /> : <Check size={15} />}
                 {depositSaving ? 'Activating...' : 'Confirm & Activate'}
@@ -614,7 +623,7 @@ function AdminSettingsTab() {
       {auditLog.length > 0 && (
         <div className="glass-card rounded-2xl p-4">
           <div className="mb-4 flex items-center gap-2">
-            <History size={18} className="text-neon-cyan" />
+            <History size={18} className="text-aurevix-sky" />
             <h3 className="text-base font-semibold text-white">Address Change History</h3>
           </div>
           <div className="space-y-3">
@@ -642,11 +651,11 @@ function AdminSettingsTab() {
                     <div className="text-[10px] text-gray-600">Initial address</div>
                   )}
                   <div className="flex items-start gap-2">
-                    <span className="text-[10px] text-neon-green mt-0.5 flex-shrink-0">To</span>
-                    <code className="min-w-0 flex-1 break-all text-[11px] text-neon-green font-mono">{entry.new_address}</code>
+                    <span className="text-[10px] text-emerald-400 mt-0.5 flex-shrink-0">To</span>
+                    <code className="min-w-0 flex-1 break-all text-[11px] text-emerald-400 font-mono">{entry.new_address}</code>
                     <button
                       onClick={() => void handleCopyAuditAddress(entry.id, 'to', entry.new_address)}
-                      className="flex flex-shrink-0 items-center gap-1 rounded-lg border border-neon-green/20 bg-neon-green/5 px-2 py-1 text-[10px] text-neon-green transition-colors hover:bg-neon-green/10"
+                      className="flex flex-shrink-0 items-center gap-1 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-2 py-1 text-[10px] text-emerald-400 transition-colors hover:bg-emerald-500/10"
                       title="Copy new address"
                     >
                       {auditCopied === `${entry.id}-to` ? <Check size={12} /> : <Copy size={12} />}
@@ -661,7 +670,7 @@ function AdminSettingsTab() {
       )}
 
       <SectionHeader title="Withdrawal Settings" />
-      {withdrawalMessage && <div className={`rounded-xl border px-3 py-2 text-xs ${withdrawalMessage.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-neon-green/20 bg-neon-green/10 text-neon-green'}`}>{withdrawalMessage.text}</div>}
+      {withdrawalMessage && <div className={`rounded-xl border px-3 py-2 text-xs ${withdrawalMessage.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>{withdrawalMessage.text}</div>}
 
       <div className="glass-card rounded-2xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
@@ -669,7 +678,7 @@ function AdminSettingsTab() {
             <h3 className="text-base font-semibold text-white">Free Withdrawal</h3>
             <p className="mt-1 text-xs text-gray-500">When ON, members can withdraw without meeting the deposit requirement. The minimum withdrawal always applies. When OFF, the deposit requirement applies.</p>
           </div>
-          <Wallet size={20} className={withdrawalSettings?.free_withdrawal_enabled ? 'text-neon-green' : 'text-gray-600'} />
+          <Wallet size={20} className={withdrawalSettings?.free_withdrawal_enabled ? 'text-emerald-400' : 'text-gray-600'} />
         </div>
 
         <div className="mb-4 space-y-2 text-xs">
@@ -686,7 +695,7 @@ function AdminSettingsTab() {
             disabled={withdrawalSaving || !withdrawalSettings}
             aria-pressed={Boolean(withdrawalSettings?.free_withdrawal_enabled)}
             aria-label="Toggle free withdrawal"
-            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.free_withdrawal_enabled ? 'bg-neon-green' : 'bg-gray-600'}`}
+            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.free_withdrawal_enabled ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
           >
             <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${withdrawalSettings?.free_withdrawal_enabled ? 'translate-x-5' : ''}`} />
           </button>
@@ -699,7 +708,7 @@ function AdminSettingsTab() {
             <h3 className="text-base font-semibold text-white">Minimum Withdrawal</h3>
             <p className="mt-1 text-xs text-gray-500">The minimum TON amount a member can withdraw in a single request. Changes take effect immediately for all new withdrawal requests.</p>
           </div>
-          <ArrowUpFromLine size={20} className="text-neon-cyan" />
+          <ArrowUpFromLine size={20} className="text-aurevix-sky" />
         </div>
 
         <div className="mb-4 space-y-2 text-xs">
@@ -714,13 +723,13 @@ function AdminSettingsTab() {
             value={minWithdrawalInput}
             onChange={(e) => setMinWithdrawalInput(e.target.value)}
             placeholder={withdrawalSettings ? String(withdrawalSettings.minimum_withdrawal_ton) : 'Enter amount'}
-            className="flex-1 rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-neon-cyan/40"
+            className="flex-1 rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60"
           />
           <button
             type="button"
             onClick={() => void handleSaveMinWithdrawal()}
             disabled={minWithdrawalSaving || !minWithdrawalInput.trim()}
-            className="flex items-center gap-2 rounded-xl border border-neon-cyan/30 bg-neon-cyan/10 px-4 py-2.5 text-sm font-semibold text-neon-cyan disabled:opacity-50"
+            className="flex items-center gap-2 rounded-xl border border-aurevix-electric/40 bg-aurevix-electric/15 px-4 py-2.5 text-sm font-semibold text-aurevix-sky disabled:opacity-50"
           >
             {minWithdrawalSaving ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
             {minWithdrawalSaving ? 'Saving...' : 'Save'}
@@ -729,7 +738,7 @@ function AdminSettingsTab() {
       </div>
 
       <SectionHeader title="Telegram Configuration" />
-      {message && <div className={`rounded-xl border px-3 py-2 text-xs ${message.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-neon-green/20 bg-neon-green/10 text-neon-green'}`}>{message.text}</div>}
+      {message && <div className={`rounded-xl border px-3 py-2 text-xs ${message.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>{message.text}</div>}
 
       <div className="glass-card rounded-2xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
@@ -737,7 +746,7 @@ function AdminSettingsTab() {
             <h3 className="text-base font-semibold text-white">Bot Configuration</h3>
             <p className="mt-1 text-xs text-gray-500">The bot token stays in backend secrets and is never shown or stored in the dashboard.</p>
           </div>
-          <ShieldCheck size={20} className={status?.bot ? 'text-neon-green' : 'text-gray-600'} />
+          <ShieldCheck size={20} className={status?.bot ? 'text-emerald-400' : 'text-gray-600'} />
         </div>
         <div className="space-y-2 text-xs">
           <StatusRow label="Bot connection" value={status?.bot ? `Connected as @${status.bot.username ?? 'unknown'}` : 'Unavailable'} good={Boolean(status?.bot)} />
@@ -748,7 +757,7 @@ function AdminSettingsTab() {
         <p className="mt-4 rounded-xl border border-yellow-400/20 bg-yellow-400/5 p-3 text-[11px] leading-relaxed text-yellow-200/80">
           To replace the bot, update the deployed backend Telegram token through the secure secret manager, then use Reconnect bot here. The token is intentionally never sent through or saved by the browser.
         </p>
-        <button onClick={() => void reconnectBot()} disabled={reconnecting} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-neon-cyan/30 bg-neon-cyan/10 py-3 text-sm font-semibold text-neon-cyan disabled:opacity-50">
+        <button onClick={() => void reconnectBot()} disabled={reconnecting} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-aurevix-electric/40 bg-aurevix-electric/15 py-3 text-sm font-semibold text-aurevix-sky disabled:opacity-50">
           <RefreshCw size={15} className={reconnecting ? 'animate-spin' : ''} />
           {reconnecting ? 'Reconnecting...' : 'Reconnect and Verify Bot'}
         </button>
@@ -760,18 +769,18 @@ function AdminSettingsTab() {
             <h3 className="text-base font-semibold text-white">Official Channel Configuration</h3>
             <p className="mt-1 text-xs text-gray-500">These values update the existing official-channel task and its Telegram link.</p>
           </div>
-          <Send size={20} className={botAdmin ? 'text-neon-green' : 'text-gray-600'} />
+          <Send size={20} className={botAdmin ? 'text-emerald-400' : 'text-gray-600'} />
         </div>
         <label className="mb-1 block text-[11px] text-gray-500">Channel username</label>
-        <input value={channelUsername} onChange={event => setChannelUsername(event.target.value)} placeholder="MintrixOfficial" className="mb-3 w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-neon-cyan/40" />
+        <input value={channelUsername} onChange={event => setChannelUsername(event.target.value)} placeholder="YOUR_AUREVIX_CHANNEL" className="mb-3 w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60" />
         <label className="mb-1 block text-[11px] text-gray-500">Channel ID</label>
-        <input value={channelId} onChange={event => setChannelId(event.target.value)} placeholder="-1001234567890" className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-neon-cyan/40" />
+        <input value={channelId} onChange={event => setChannelId(event.target.value)} placeholder="-1001234567890" className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60" />
         <div className="mt-4 space-y-2 text-xs">
           <StatusRow label="Official channel access" value={officialStatus?.bot_status ?? 'Not checked'} good={botAdmin} />
           <StatusRow label="Manage channel permission" value={botPermissions?.can_manage_chat ? 'Granted' : 'Not confirmed'} good={Boolean(botPermissions?.can_manage_chat)} />
           <StatusRow label="Invite users permission" value={botPermissions?.can_invite_users ? 'Granted' : 'Not confirmed'} good={Boolean(botPermissions?.can_invite_users)} />
         </div>
-        <button onClick={() => void saveChannel()} disabled={saving || !officialTask} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-neon-green/30 bg-neon-green/10 py-3 text-sm font-semibold text-neon-green disabled:opacity-50">
+        <button onClick={() => void saveChannel()} disabled={saving || !officialTask} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-aurevix-electric/40 bg-aurevix-electric/15 py-3 text-sm font-semibold text-aurevix-sky disabled:opacity-50">
           <Check size={15} />
           {saving ? 'Saving...' : 'Save Official Channel'}
         </button>
@@ -785,7 +794,7 @@ function AdminSettingsTab() {
 }
 
 function StatusRow({ label, value, good }: { label: string; value: string; good: boolean }) {
-  return <div className="flex items-center justify-between gap-3"><span className="text-gray-500">{label}</span><span className={good ? 'text-neon-green' : 'text-orange-300'}>{value}</span></div>;
+  return <div className="flex items-center justify-between gap-3"><span className="text-gray-500">{label}</span><span className={good ? 'text-emerald-400' : 'text-orange-300'}>{value}</span></div>;
 }
 
 function OverviewTab({ stats, loading, onStatsRefresh }: { stats: AdminStats | null; loading: boolean; onStatsRefresh: () => void }) {
@@ -824,14 +833,14 @@ function OverviewTab({ stats, loading, onStatsRefresh }: { stats: AdminStats | n
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <StatCard icon={Users} label="Total Users" value={String(stats.totalUsers)} color="bg-blue-500" />
-        <StatCard icon={ArrowDownToLine} label="Total Deposited" value={formatBalance(stats.totalDeposited)} color="bg-neon-green" />
-        <StatCard icon={ArrowUpFromLine} label="Total Withdrawn" value={formatBalance(stats.totalWithdrawn)} color="bg-neon-cyan" />
-        <StatCard icon={Clock} label="Pending Deposits" value={String(stats.pendingDeposits)} color="bg-orange-500" />
-        <StatCard icon={Clock} label="Pending Withdrawals" value={String(stats.pendingWithdrawals)} color="bg-red-500" />
-        <StatCard icon={TrendingUp} label="Total Mined" value={formatBalance(stats.totalMined)} color="bg-purple-500" />
-        <StatCard icon={Wallet} label="Active Plans" value={String(stats.activePlans)} color="bg-pink-500" />
-        <StatCard icon={Gift} label="Total Referrals" value={String(stats.totalReferrals)} color="bg-teal-500" />
+        <StatCard icon={Users} label="Total Users" value={String(stats.totalUsers)} color="bg-aurevix-electric" />
+        <StatCard icon={ArrowDownToLine} label="Total Deposited" value={formatBalance(stats.totalDeposited)} color="bg-emerald-600" />
+        <StatCard icon={ArrowUpFromLine} label="Total Withdrawn" value={formatBalance(stats.totalWithdrawn)} color="bg-sky-600" />
+        <StatCard icon={Clock} label="Pending Deposits" value={String(stats.pendingDeposits)} color="bg-amber-600" />
+        <StatCard icon={Clock} label="Pending Withdrawals" value={String(stats.pendingWithdrawals)} color="bg-red-600" />
+        <StatCard icon={TrendingUp} label="Total Mined" value={formatBalance(stats.totalMined)} color="bg-indigo-600" />
+        <StatCard icon={Wallet} label="Active Plans" value={String(stats.activePlans)} color="bg-violet-600" />
+        <StatCard icon={Gift} label="Total Referrals" value={String(stats.totalReferrals)} color="bg-teal-600" />
       </div>
 
       <div>
@@ -861,7 +870,7 @@ function OverviewTab({ stats, loading, onStatsRefresh }: { stats: AdminStats | n
                   <button
                     onClick={() => void handleUnban(user)}
                     disabled={unbanning === user.id}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neon-green/10 border border-neon-green/30 text-neon-green text-xs font-semibold btn-press disabled:opacity-50 flex-shrink-0"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold btn-press disabled:opacity-50 flex-shrink-0"
                   >
                     {unbanning === user.id ? <RefreshCw size={12} className="animate-spin" /> : <ShieldOff size={12} />}
                     Unban
@@ -879,17 +888,17 @@ function OverviewTab({ stats, loading, onStatsRefresh }: { stats: AdminStats | n
 function StatusBadge({ status }: { status: string }) {
   const colors: Record<string, string> = {
     pending: 'bg-orange-500/10 text-orange-400 border-orange-500/20',
-    confirmed: 'bg-neon-green/10 text-neon-green border-neon-green/20',
-    approved: 'bg-neon-green/10 text-neon-green border-neon-green/20',
-    paid: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
-    completed: 'bg-neon-green/10 text-neon-green border-neon-green/20',
+    confirmed: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
+    approved: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
+    paid: 'bg-aurevix-electric/15 text-aurevix-sky border-aurevix-electric/30',
+    completed: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
     failed: 'bg-red-500/10 text-red-400 border-red-500/20',
     rejected: 'bg-red-500/10 text-red-400 border-red-500/20',
     deleted: 'bg-gray-500/10 text-gray-400 border-gray-500/20',
-    active: 'bg-neon-green/10 text-neon-green border-neon-green/20',
+    active: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
     recalled: 'bg-orange-500/10 text-orange-400 border-orange-500/20',
     open: 'bg-orange-500/10 text-orange-400 border-orange-500/20',
-    answered: 'bg-neon-green/10 text-neon-green border-neon-green/20',
+    answered: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
     closed: 'bg-gray-500/10 text-gray-400 border-gray-500/20',
   };
   const cls = colors[status] || 'bg-gray-500/10 text-gray-400 border-gray-500/20';
@@ -923,8 +932,8 @@ const userSortOptions: { value: `${AdminUserSort}:${AdminUserSortDirection}`; la
   { value: 'newest:desc', label: 'Newest first' },
   { value: 'referrals:desc', label: 'Referrals: High to low' },
   { value: 'referrals:asc', label: 'Referrals: Low to high' },
-  { value: 'mnx:desc', label: 'MNX balance: High to low' },
-  { value: 'mnx:asc', label: 'MNX balance: Low to high' },
+  { value: 'mnx:desc', label: 'AVX balance: High to low' },
+  { value: 'mnx:asc', label: 'AVX balance: Low to high' },
   { value: 'ton:desc', label: 'TON balance: High to low' },
   { value: 'ton:asc', label: 'TON balance: Low to high' },
 ];
@@ -981,21 +990,21 @@ function UsersTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
       <div className="mb-4 flex flex-col gap-2 sm:flex-row">
         <div className="relative flex-1">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by username, name, or referral code..."
-            className="w-full bg-navy-50 border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-gray-600 focus:border-neon-green/40 focus:outline-none"
-          />
-        </div>
-        <select
-          value={sortValue}
-          onChange={(e) => setSortValue(e.target.value as (typeof userSortOptions)[number]['value'])}
-          aria-label="Sort users"
-          style={{ colorScheme: 'dark' }}
-          className="w-full sm:w-64 bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-neon-green/40 focus:outline-none"
-        >
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by username, name, or referral code..."
+              className="w-full bg-navy-50 border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none"
+            />
+          </div>
+          <select
+            value={sortValue}
+            onChange={(e) => setSortValue(e.target.value as (typeof userSortOptions)[number]['value'])}
+            aria-label="Sort users"
+            style={{ colorScheme: 'dark' }}
+            className="w-full sm:w-64 bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
+          >
           {userSortOptions.map((option) => (
             <option key={option.value} value={option.value}>{option.label}</option>
           ))}
@@ -1016,7 +1025,7 @@ function UsersTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
               <thead>
                 <tr className="border-b border-white/10 text-gray-500 text-xs">
                   <th className="text-left p-3">User</th>
-                  <th className="text-left p-3">MNX</th>
+                  <th className="text-left p-3">AVX</th>
                   <th className="text-left p-3">TON</th>
                   <th className="text-left p-3">Withdrawable</th>
                   <th className="text-left p-3">Deposited</th>
@@ -1030,16 +1039,16 @@ function UsersTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
                 {users.map(u => (
                   <tr key={u.id} className="border-b border-white/5 hover:bg-white/5">
                     <td className="p-3">
-                      <button type="button" onClick={() => onUserOpen(u.id)} className="text-white font-medium hover:text-neon-green transition-colors text-left">{u.username ? `@${u.username}` : u.first_name || 'Unknown'}</button>
+                      <button type="button" onClick={() => onUserOpen(u.id)} className="text-white font-medium hover:text-aurevix-sky transition-colors text-left">{u.username ? `@${u.username}` : u.first_name || 'Unknown'}</button>
                       <p className="text-[10px] text-gray-600">TG: {u.tg_id}</p>
                     </td>
-                    <td className="numeric-display p-3 text-neon-green font-mono">{formatBalance(u.balance)}</td>
+                    <td className="numeric-display p-3 text-emerald-400 font-mono">{formatBalance(u.balance)}</td>
                     <td className="numeric-display p-3 text-white font-mono">{formatBalance(u.ton_balance)}</td>
-                    <td className="numeric-display p-3 text-neon-cyan font-mono">{formatBalance(u.withdrawable_balance)}</td>
+                    <td className="numeric-display p-3 text-aurevix-sky font-mono">{formatBalance(u.withdrawable_balance)}</td>
                     <td className="numeric-display p-3 text-white font-mono">{formatBalance(u.total_deposited)}</td>
                     <td className="p-3">
                       {u.plan_name ? (
-                        <span className="text-xs px-2 py-0.5 rounded bg-neon-green/10 text-neon-green">{u.plan_name}</span>
+                        <span className="text-xs px-2 py-0.5 rounded bg-aurevix-electric/15 text-aurevix-sky">{u.plan_name}</span>
                       ) : (
                         <span className="text-xs text-gray-600">Free</span>
                       )}
@@ -1047,7 +1056,7 @@ function UsersTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
                     <td className="p-3 text-gray-400">{u.referral_count}</td>
                     <td className="p-3 text-gray-500 text-xs">{formatDateTime(u.created_at)}</td>
                     <td className="p-3">
-                      <button onClick={() => onUserOpen(u.id)} className="text-gray-400 hover:text-neon-green">
+                      <button onClick={() => onUserOpen(u.id)} className="text-gray-400 hover:text-aurevix-sky">
                         <Eye size={16} />
                       </button>
                     </td>
@@ -1067,7 +1076,7 @@ function UsersTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
               >
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-sm font-medium text-white">{u.username ? `@${u.username}` : u.first_name}</span>
-                  <span className="numeric-display text-xs text-neon-green font-mono">{formatBalance(u.balance)}</span>
+                  <span className="numeric-display text-xs text-emerald-400 font-mono">{formatBalance(u.balance)}</span>
                 </div>
                 <div className="flex items-center gap-2 text-[10px] text-gray-500">
                   <span>TON: {formatBalance(u.ton_balance)}</span>
@@ -1084,7 +1093,7 @@ function UsersTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
                 type="button"
                 onClick={() => void loadMore()}
                 disabled={loadingMore}
-                className="rounded-xl border border-white/10 bg-navy-50 px-5 py-2.5 text-sm text-gray-200 transition-colors hover:border-neon-green/40 hover:text-white disabled:opacity-50"
+                className="rounded-xl border border-white/10 bg-navy-50 px-5 py-2.5 text-sm text-gray-200 transition-colors hover:border-aurevix-electric/50 hover:text-white disabled:opacity-50"
               >
                 {loadingMore ? 'Loading...' : 'Load more'}
               </button>
@@ -1168,7 +1177,7 @@ function UserDetailModal({ user, detail, onClose, onBanStatusChange, onDetailCha
     { label: 'Username', value: user.username ? `@${user.username}` : '—' },
     { label: 'First Name', value: user.first_name ?? '—' },
     { label: 'Last Name', value: user.last_name ?? '—' },
-    { label: 'MNX Balance', value: formatBalance(user.balance) },
+    { label: 'AVX Balance', value: formatBalance(user.balance) },
     { label: 'TON Balance', value: formatBalance(user.ton_balance) },
     { label: 'Withdrawable', value: formatBalance(user.withdrawable_balance) },
     { label: 'Total Mined', value: formatBalance(user.total_mined) },
@@ -1212,7 +1221,7 @@ function UserDetailModal({ user, detail, onClose, onBanStatusChange, onDetailCha
           disabled={banLoading}
           className={`w-full mb-4 py-2.5 rounded-xl text-sm font-semibold btn-press disabled:opacity-50 ${
             user.is_banned
-              ? 'bg-neon-green/10 border border-neon-green/30 text-neon-green'
+              ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400'
               : 'bg-red-500/10 border border-red-500/20 text-red-400'
           }`}
         >
@@ -1261,7 +1270,7 @@ function UserDetailModal({ user, detail, onClose, onBanStatusChange, onDetailCha
                         window.setTimeout(() => setWalletCopied(false), 1600);
                       }
                     }}
-                    className="flex-shrink-0 p-1 rounded-md text-neon-cyan hover:bg-neon-cyan/10"
+                    className="flex-shrink-0 p-1 rounded-md text-aurevix-sky hover:bg-aurevix-electric/10"
                     title="Copy wallet address"
                     aria-label="Copy wallet address"
                   >
@@ -1287,7 +1296,7 @@ function UserDetailModal({ user, detail, onClose, onBanStatusChange, onDetailCha
             <HistoryList title="Withdrawal history" empty="No withdrawals" items={detail.withdrawals.map((item) => ({ id: item.id, label: `${formatBalance(item.amount)} ${item.token}`, meta: `${item.status} · ${formatDateTime(item.created_at)}` }))} />
             <HistoryList title="Deposit history" empty="No deposits" items={detail.deposits.map((item) => ({ id: item.id, label: `${formatBalance(item.amount)} ${item.token}`, meta: `${item.status} · ${formatDateTime(item.created_at)}` }))} />
             <HistoryList title="Recent transactions" empty="No transactions" items={detail.transactions.slice(0, 10).map((item) => ({ id: item.id, label: `${item.type} ${item.amount >= 0 ? '+' : ''}${formatBalance(item.amount)}`, meta: `${item.status} · ${formatDateTime(item.created_at)}` }))} />
-            <HistoryList title="Swap history" empty="No swaps" items={detail.swaps.slice(0, 10).map((item) => ({ id: item.id, label: `${item.direction === 'mnx_to_ton' ? 'MNX → TON' : 'TON → MNX'} · ${formatBalance(item.amount_in)} → ${formatBalance(item.amount_out)}`, meta: `${item.status} · Fee ${formatBalance(item.fee)} · ${formatDateTime(item.created_at)}` }))} />
+            <HistoryList title="Swap history" empty="No swaps" items={detail.swaps.slice(0, 10).map((item) => ({ id: item.id, label: `${item.direction === 'mnx_to_ton' ? 'AVX → TON' : 'TON → AVX'} · ${formatBalance(item.amount_in)} → ${formatBalance(item.amount_out)}`, meta: `${item.status} · Fee ${formatBalance(item.fee)} · ${formatDateTime(item.created_at)}` }))} />
             <HistoryList title="Plans and activity" empty="No plan or spin activity" items={[
               ...detail.plans.map((item) => ({ id: item.id, label: item.plan?.name ?? 'Unknown plan', meta: `${item.is_active ? 'Active' : 'Inactive'} · ${formatDateTime(item.created_at)}` })),
               ...detail.spins.slice(0, 10).map((item) => ({ id: item.id, label: `Spin +${formatBalance(item.prize_amount)}`, meta: `${item.reward_status} · ${formatDateTime(item.spun_at)}` })),
@@ -1347,9 +1356,9 @@ function FreeWithdrawalOverrideSection({ profileId, override, onOverrideChanged 
   const globalLabel = globalEnabled === null ? 'unknown' : globalEnabled ? 'on' : 'off';
 
   return (
-    <div className="mb-4 rounded-xl border border-neon-cyan/20 bg-neon-cyan/5 p-4">
+    <div className="mb-4 rounded-xl border border-aurevix-electric/25 bg-aurevix-electric/5 p-4">
       <div className="flex items-center gap-2 mb-1">
-        <Wallet size={16} className="text-neon-cyan" />
+        <Wallet size={16} className="text-aurevix-sky" />
         <h4 className="text-sm font-semibold text-white">Free Withdrawal Override</h4>
       </div>
       <p className="text-[10px] text-gray-500 mb-3">
@@ -1364,7 +1373,7 @@ function FreeWithdrawalOverrideSection({ profileId, override, onOverrideChanged 
             disabled={saving}
             aria-pressed={choice === option.value}
             className={`py-2 rounded-md text-[11px] font-semibold transition-colors disabled:opacity-50 ${
-              choice === option.value ? 'bg-neon-cyan/15 text-neon-cyan' : 'text-gray-400 hover:text-white'
+              choice === option.value ? 'bg-aurevix-electric/20 text-aurevix-sky' : 'text-gray-400 hover:text-white'
             }`}
           >
             {option.label}
@@ -1372,7 +1381,7 @@ function FreeWithdrawalOverrideSection({ profileId, override, onOverrideChanged 
         ))}
       </div>
       {saving && <p className="text-[11px] text-gray-400 mt-2">Saving...</p>}
-      {msg && <p className={`text-[11px] mt-2 ${msg.type === 'error' ? 'text-red-400' : 'text-neon-green'}`}>{msg.text}</p>}
+      {msg && <p className={`text-[11px] mt-2 ${msg.type === 'error' ? 'text-red-400' : 'text-emerald-400'}`}>{msg.text}</p>}
     </div>
   );
 }
@@ -1420,7 +1429,7 @@ function SpecialSpinAccessSection({ profileId, access, onAccessChanged }: { prof
       access.eligible_10 && '10',
       access.eligible_25 && '25',
       access.eligible_50 && '50',
-    ].filter(Boolean).join(' + ')} MNX`;
+    ].filter(Boolean).join(' + ')} AVX`;
 
   return (
     <div className="mb-4 rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-4">
@@ -1435,7 +1444,7 @@ function SpecialSpinAccessSection({ profileId, access, onAccessChanged }: { prof
         <button
           type="button"
           onClick={() => setEnabled((v) => !v)}
-          className={`relative w-11 h-6 rounded-full transition-colors ${enabled ? 'bg-neon-green' : 'bg-gray-600'}`}
+          className={`relative w-11 h-6 rounded-full transition-colors ${enabled ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
           aria-label="Toggle special spin access"
         >
           <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${enabled ? 'translate-x-5' : ''}`} />
@@ -1443,46 +1452,46 @@ function SpecialSpinAccessSection({ profileId, access, onAccessChanged }: { prof
       </div>
 
       <label className="flex items-center justify-between py-2 border-b border-white/5 cursor-pointer">
-        <span className="text-xs text-gray-300">Eligible for 5 MNX reward</span>
+        <span className="text-xs text-gray-300">Eligible for 5 AVX reward</span>
         <input
           type="checkbox"
           checked={eligible5}
           disabled={!enabled}
           onChange={(e) => setEligible5(e.target.checked)}
-          className="w-4 h-4 accent-neon-green disabled:opacity-40"
+          className="w-4 h-4 accent-aurevix-electric disabled:opacity-40"
         />
       </label>
 
       <label className="flex items-center justify-between py-2 border-b border-white/5 cursor-pointer">
-        <span className="text-xs text-gray-300">Eligible for 10 MNX reward</span>
+        <span className="text-xs text-gray-300">Eligible for 10 AVX reward</span>
         <input
           type="checkbox"
           checked={eligible10}
           disabled={!enabled}
           onChange={(e) => setEligible10(e.target.checked)}
-          className="w-4 h-4 accent-neon-green disabled:opacity-40"
+          className="w-4 h-4 accent-aurevix-electric disabled:opacity-40"
         />
       </label>
 
       <label className="flex items-center justify-between py-2 border-b border-white/5 cursor-pointer">
-        <span className="text-xs text-gray-300">Eligible for 25 MNX reward</span>
+        <span className="text-xs text-gray-300">Eligible for 25 AVX reward</span>
         <input
           type="checkbox"
           checked={eligible25}
           disabled={!enabled}
           onChange={(e) => setEligible25(e.target.checked)}
-          className="w-4 h-4 accent-neon-green disabled:opacity-40"
+          className="w-4 h-4 accent-aurevix-electric disabled:opacity-40"
         />
       </label>
 
       <label className="flex items-center justify-between py-2 border-b border-white/5 cursor-pointer">
-        <span className="text-xs text-gray-300">Eligible for 50 MNX reward</span>
+        <span className="text-xs text-gray-300">Eligible for 50 AVX reward</span>
         <input
           type="checkbox"
           checked={eligible50}
           disabled={!enabled}
           onChange={(e) => setEligible50(e.target.checked)}
-          className="w-4 h-4 accent-neon-green disabled:opacity-40"
+          className="w-4 h-4 accent-aurevix-electric disabled:opacity-40"
         />
       </label>
 
@@ -1491,7 +1500,7 @@ function SpecialSpinAccessSection({ profileId, access, onAccessChanged }: { prof
       </div>
       {access.granted_at && <div className="text-[10px] text-gray-600">Granted: {formatDateTime(access.granted_at)}</div>}
 
-      {msg && <p className={`text-[11px] mt-2 ${msg.type === 'error' ? 'text-red-400' : 'text-neon-green'}`}>{msg.text}</p>}
+      {msg && <p className={`text-[11px] mt-2 ${msg.type === 'error' ? 'text-red-400' : 'text-emerald-400'}`}>{msg.text}</p>}
 
       <div className="flex gap-2 mt-3">
         <button
@@ -1533,7 +1542,7 @@ function SpecialSpinAccessTab({ onUserOpen }: { onUserOpen: (profileId: string) 
           onClick={() => setOnlyEnabled((v) => !v)}
           className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
             onlyEnabled
-              ? 'bg-neon-green/10 border-neon-green/30 text-neon-green'
+              ? 'bg-aurevix-electric/15 border-aurevix-electric/40 text-aurevix-sky'
               : 'border-white/10 text-gray-400 hover:text-gray-200'
           }`}
         >
@@ -1565,16 +1574,16 @@ function SpecialSpinAccessTab({ onUserOpen }: { onUserOpen: (profileId: string) 
                       <Coins size={16} className="text-yellow-400" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-white truncate hover:text-neon-green transition-colors">
+                      <p className="text-sm font-semibold text-white truncate hover:text-aurevix-sky transition-colors">
                         {profile ? (profile.username ? `@${profile.username}` : profile.first_name ?? 'Unknown') : 'Unknown user'}
                       </p>
                       <p className="text-[10px] text-gray-500 mt-0.5">TG: {profile?.tg_id ?? '—'}</p>
                       <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                        <span className={`text-[10px] px-2 py-0.5 rounded border ${entry.enabled ? 'bg-neon-green/10 text-neon-green border-neon-green/20' : 'bg-gray-500/10 text-gray-400 border-gray-500/20'}`}>
+                        <span className={`text-[10px] px-2 py-0.5 rounded border ${entry.enabled ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-gray-500/10 text-gray-400 border-gray-500/20'}`}>
                           {entry.enabled ? 'Enabled' : 'Disabled'}
                         </span>
                         <span className="text-[10px] px-2 py-0.5 rounded border bg-yellow-500/10 text-yellow-400 border-yellow-500/20">{tier}</span>
-                        {profile?.plan_name && <span className="text-[10px] px-2 py-0.5 rounded bg-neon-green/10 text-neon-green border border-neon-green/20">{profile.plan_name}</span>}
+                        {profile?.plan_name && <span className="text-[10px] px-2 py-0.5 rounded bg-aurevix-electric/15 text-aurevix-sky border border-aurevix-electric/30">{profile.plan_name}</span>}
                       </div>
                       <p className="text-[10px] text-gray-600 mt-1.5">
                         Granted: {entry.granted_at ? formatDateTime(entry.granted_at) : '—'}
@@ -1631,20 +1640,20 @@ function BonusSpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void
     <div>
       <SectionHeader title="Bonus Spins" count={summary.length} />
       <div className="grid grid-cols-2 gap-3 mb-4">
-        <StatCard icon={Gift} label="Active bonus spins" value={String(totalActive)} color="bg-neon-green" />
-        <StatCard icon={Plus} label="Grants (all time)" value={String(totalGrantedAllTime)} color="bg-neon-cyan" />
+        <StatCard icon={Gift} label="Active bonus spins" value={String(totalActive)} color="bg-aurevix-electric" />
+        <StatCard icon={Plus} label="Grants (all time)" value={String(totalGrantedAllTime)} color="bg-emerald-600" />
       </div>
 
       <div className="flex items-center gap-2 mb-4">
         <button
           type="button"
           onClick={() => setView('balances')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${view === 'balances' ? 'bg-neon-green/10 border-neon-green/30 text-neon-green' : 'border-white/10 text-gray-400 hover:text-gray-200'}`}
+          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${view === 'balances' ? 'bg-aurevix-electric/15 border-aurevix-electric/40 text-aurevix-sky' : 'border-white/10 text-gray-400 hover:text-gray-200'}`}
         >Members with spins</button>
         <button
           type="button"
           onClick={() => setView('history')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${view === 'history' ? 'bg-neon-green/10 border-neon-green/30 text-neon-green' : 'border-white/10 text-gray-400 hover:text-gray-200'}`}
+          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${view === 'history' ? 'bg-aurevix-electric/15 border-aurevix-electric/40 text-aurevix-sky' : 'border-white/10 text-gray-400 hover:text-gray-200'}`}
         >Grant history</button>
         <button onClick={() => void load()} className="ml-auto p-2 rounded-lg glass-card btn-press" title="Refresh">
           <RefreshCw size={14} className={`text-gray-400 ${loading ? 'animate-spin' : ''}`} />
@@ -1652,7 +1661,7 @@ function BonusSpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void
         <button
           type="button"
           onClick={() => setShowGrantModal(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neon-green/10 border border-neon-green/30 text-neon-green text-xs font-semibold btn-press"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky text-xs font-semibold btn-press"
         >
           <Plus size={14} /> Grant spins
         </button>
@@ -1669,19 +1678,19 @@ function BonusSpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void
               <div key={u.id} className="glass-card rounded-xl p-4">
                 <div className="flex items-center justify-between gap-3">
                   <button type="button" onClick={() => onUserOpen(u.id)} className="flex items-start gap-3 min-w-0 text-left btn-press">
-                    <div className="w-9 h-9 rounded-xl bg-neon-green/10 border border-neon-green/20 flex items-center justify-center flex-shrink-0">
-                      <Gift size={16} className="text-neon-green" />
+                    <div className="w-9 h-9 rounded-xl bg-aurevix-electric/10 border border-aurevix-electric/25 flex items-center justify-center flex-shrink-0">
+                      <Gift size={16} className="text-aurevix-sky" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-white truncate hover:text-neon-green transition-colors">
+                      <p className="text-sm font-semibold text-white truncate hover:text-aurevix-sky transition-colors">
                         {u.username ? `@${u.username}` : u.first_name ?? 'Unknown'}
                       </p>
                       <p className="text-[10px] text-gray-500 mt-0.5">TG: {u.tg_id}</p>
-                      {u.plan_name && <span className="inline-block mt-1 text-[10px] px-2 py-0.5 rounded bg-neon-green/10 text-neon-green border border-neon-green/20">{u.plan_name}</span>}
+                      {u.plan_name && <span className="inline-block mt-1 text-[10px] px-2 py-0.5 rounded bg-aurevix-electric/15 text-aurevix-sky border border-aurevix-electric/30">{u.plan_name}</span>}
                     </div>
                   </button>
                   <div className="text-right flex-shrink-0">
-                    <p className="numeric-display text-lg font-bold text-neon-green">{u.bonus_spins}</p>
+                    <p className="numeric-display text-lg font-bold text-emerald-400">{u.bonus_spins}</p>
                     <p className="text-[10px] text-gray-500">spins left</p>
                   </div>
                 </div>
@@ -1707,7 +1716,7 @@ function BonusSpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void
                   key={f}
                   type="button"
                   onClick={() => setGrantFilter(f)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors capitalize ${grantFilter === f ? 'bg-neon-cyan/10 border-neon-cyan/30 text-neon-cyan' : 'border-white/10 text-gray-400 hover:text-gray-200'}`}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors capitalize ${grantFilter === f ? 'bg-aurevix-electric/15 border-aurevix-electric/40 text-aurevix-sky' : 'border-white/10 text-gray-400 hover:text-gray-200'}`}
                 >
                   {f}{count > 0 && <span className="ml-1 text-gray-500">{count}</span>}
                 </button>
@@ -1722,18 +1731,18 @@ function BonusSpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void
             <div key={g.id} className="glass-card rounded-xl p-4">
               <div className="flex items-center justify-between gap-3">
                 <button type="button" onClick={() => g.profile && onUserOpen(g.profile.id)} className="flex items-start gap-3 min-w-0 text-left btn-press">
-                  <div className={`w-9 h-9 rounded-xl border flex items-center justify-center flex-shrink-0 ${g.is_active && g.status === 'granted' && (!g.expires_at || new Date(g.expires_at).getTime() > now) ? 'bg-neon-green/10 border-neon-green/20' : 'bg-gray-500/10 border-gray-500/20'}`}>
-                    <Gift size={16} className={g.is_active && g.status === 'granted' && (!g.expires_at || new Date(g.expires_at).getTime() > now) ? 'text-neon-green' : 'text-gray-400'} />
+                  <div className={`w-9 h-9 rounded-xl border flex items-center justify-center flex-shrink-0 ${g.is_active && g.status === 'granted' && (!g.expires_at || new Date(g.expires_at).getTime() > now) ? 'bg-emerald-500/10 border-emerald-500/25' : 'bg-gray-500/10 border-gray-500/20'}`}>
+                    <Gift size={16} className={g.is_active && g.status === 'granted' && (!g.expires_at || new Date(g.expires_at).getTime() > now) ? 'text-emerald-400' : 'text-gray-400'} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-white truncate hover:text-neon-green transition-colors">
+                    <p className="text-sm font-semibold text-white truncate hover:text-aurevix-sky transition-colors">
                       {g.profile ? (g.profile.username ? `@${g.profile.username}` : g.profile.first_name ?? 'Unknown') : 'Unknown'}
                     </p>
                     <p className="text-[10px] text-gray-500 mt-0.5">TG: {g.profile?.tg_id ?? '—'}</p>
                     <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                      <span className="text-[10px] px-2 py-0.5 rounded border bg-neon-cyan/10 text-neon-cyan border-neon-cyan/20">{g.amount} granted</span>
-                      <span className={`text-[10px] px-2 py-0.5 rounded border ${g.remaining > 0 && g.status !== 'expired' && (!g.expires_at || new Date(g.expires_at).getTime() > now) ? 'bg-neon-green/10 text-neon-green border-neon-green/20' : 'bg-gray-500/10 text-gray-400 border-gray-500/20'}`}>{g.status === 'expired' || (g.expires_at && new Date(g.expires_at).getTime() <= now) ? 0 : g.remaining} left</span>
-                      <span className={`text-[10px] px-2 py-0.5 rounded border capitalize ${g.status === 'claimed' ? 'bg-neon-green/10 text-neon-green border-neon-green/20' : g.status === 'granted' && (!g.expires_at || new Date(g.expires_at).getTime() > now) ? 'bg-yellow-400/10 text-yellow-400 border-yellow-400/20' : 'bg-gray-500/10 text-gray-400 border-gray-500/20'}`}>{g.expires_at && new Date(g.expires_at).getTime() <= now && g.status === 'granted' ? 'expired' : g.status}</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded border bg-aurevix-electric/15 text-aurevix-sky border-aurevix-electric/30">{g.amount} granted</span>
+                      <span className={`text-[10px] px-2 py-0.5 rounded border ${g.remaining > 0 && g.status !== 'expired' && (!g.expires_at || new Date(g.expires_at).getTime() > now) ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-gray-500/10 text-gray-400 border-gray-500/20'}`}>{g.status === 'expired' || (g.expires_at && new Date(g.expires_at).getTime() <= now) ? 0 : g.remaining} left</span>
+                      <span className={`text-[10px] px-2 py-0.5 rounded border capitalize ${g.status === 'claimed' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : g.status === 'granted' && (!g.expires_at || new Date(g.expires_at).getTime() > now) ? 'bg-yellow-400/10 text-yellow-400 border-yellow-400/20' : 'bg-gray-500/10 text-gray-400 border-gray-500/20'}`}>{g.expires_at && new Date(g.expires_at).getTime() <= now && g.status === 'granted' ? 'expired' : g.status}</span>
                     </div>
                     <p className="text-[10px] text-gray-600 mt-1.5">
                       {formatDateTime(g.granted_at)}{g.reason ? ` · ${g.reason}` : ''}
@@ -1779,7 +1788,7 @@ function GrantBatchList({ batches, totalBatches }: { batches: GrantBatchRow[]; t
             <span>{Math.round((doneCount / totalBatches) * 100)}%</span>
           </div>
           <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-            <div className="h-full bg-neon-green transition-all duration-500" style={{ width: `${(doneCount / totalBatches) * 100}%` }} />
+            <div className="h-full bg-aurevix-electric transition-all duration-500" style={{ width: `${(doneCount / totalBatches) * 100}%` }} />
           </div>
         </div>
       )}
@@ -1787,8 +1796,8 @@ function GrantBatchList({ batches, totalBatches }: { batches: GrantBatchRow[]; t
         {batches.map((b) => (
           <div key={b.batchNumber} className="flex items-center justify-between text-xs rounded-lg border border-white/10 px-3 py-2">
             <div className="flex items-center gap-2 text-gray-200">
-              {b.status === 'running' && <Loader2 size={14} className="animate-spin text-neon-green" />}
-              {b.status === 'done' && <Check size={14} className="text-neon-green" />}
+              {b.status === 'running' && <Loader2 size={14} className="animate-spin text-aurevix-sky" />}
+              {b.status === 'done' && <Check size={14} className="text-emerald-400" />}
               {b.status === 'failed' && <AlertTriangle size={14} className="text-red-400" />}
               <span>Batch {b.batchNumber}{totalBatches !== null ? ` of ${totalBatches}` : ''}</span>
             </div>
@@ -1937,14 +1946,14 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
           <button
             type="button"
             onClick={() => setScope('selected')}
-            className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-colors ${scope === 'selected' ? 'bg-neon-green/10 border-neon-green/30 text-neon-green' : 'border-white/10 text-gray-400'}`}
+            className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-colors ${scope === 'selected' ? 'bg-aurevix-electric/15 border-aurevix-electric/40 text-aurevix-sky' : 'border-white/10 text-gray-400'}`}
           >
             <Users2 size={14} className="inline mr-1" /> Specific members
           </button>
           <button
             type="button"
             onClick={() => setScope('all')}
-            className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-colors ${scope === 'all' ? 'bg-neon-green/10 border-neon-green/30 text-neon-green' : 'border-white/10 text-gray-400'}`}
+            className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-colors ${scope === 'all' ? 'bg-aurevix-electric/15 border-aurevix-electric/40 text-aurevix-sky' : 'border-white/10 text-gray-400'}`}
           >
             <Users size={14} className="inline mr-1" /> All members
           </button>
@@ -1963,7 +1972,7 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
           max={1000}
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
-          className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-neon-green/40 focus:outline-none mb-3"
+          className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none mb-3"
         />
 
         <label className="text-xs text-gray-400 block mb-1">Reason (optional)</label>
@@ -1972,7 +1981,7 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           placeholder="e.g. promo, compensation"
-          className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:border-neon-green/40 focus:outline-none mb-3"
+          className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none mb-3"
         />
 
         <div className="grid grid-cols-2 gap-3 mb-3">
@@ -1985,7 +1994,7 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
               value={claimDeadlineHours}
               onChange={(e) => setClaimDeadlineHours(e.target.value)}
               placeholder="None"
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:border-neon-green/40 focus:outline-none"
+              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none"
             />
           </div>
           <div>
@@ -1997,7 +2006,7 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
               value={usageExpiryHours}
               onChange={(e) => setUsageExpiryHours(e.target.value)}
               placeholder="None"
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:border-neon-green/40 focus:outline-none"
+              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none"
             />
           </div>
         </div>
@@ -2012,7 +2021,7 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search members..."
-                className="w-full bg-navy-50 border border-white/10 rounded-xl pl-10 pr-4 py-2 text-sm text-white placeholder-gray-600 focus:border-neon-green/40 focus:outline-none"
+                className="w-full bg-navy-50 border border-white/10 rounded-xl pl-10 pr-4 py-2 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none"
               />
             </div>
             <div className="max-h-52 overflow-y-auto rounded-xl border border-white/10 bg-navy-50/60">
@@ -2025,10 +2034,10 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
                   key={u.id}
                   type="button"
                   onClick={() => toggle(u.id)}
-                  className={`w-full flex items-center gap-2 px-3 py-2 text-left border-b border-white/5 last:border-0 transition-colors ${selected.has(u.id) ? 'bg-neon-green/10' : 'hover:bg-white/5'}`}
+                  className={`w-full flex items-center gap-2 px-3 py-2 text-left border-b border-white/5 last:border-0 transition-colors ${selected.has(u.id) ? 'bg-aurevix-electric/10' : 'hover:bg-white/5'}`}
                 >
-                  <div className={`w-4 h-4 rounded border flex-shrink-0 flex items-center justify-center ${selected.has(u.id) ? 'bg-neon-green border-neon-green' : 'border-white/20'}`}>
-                    {selected.has(u.id) && <Check size={10} className="text-navy-300" />}
+                  <div className={`w-4 h-4 rounded border flex-shrink-0 flex items-center justify-center ${selected.has(u.id) ? 'bg-aurevix-electric border-aurevix-electric' : 'border-white/20'}`}>
+                    {selected.has(u.id) && <Check size={10} className="text-white text-on-accent" />}
                   </div>
                   <span className="text-xs text-white truncate">{u.username ? `@${u.username}` : u.first_name ?? 'Unknown'}</span>
                   <span className="text-[10px] text-gray-500 ml-auto">TG: {u.tg_id}</span>
@@ -2043,13 +2052,13 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
 
         {error && <p className="text-xs text-red-400 mb-3">{error}</p>}
 
-        {completed && <p className="text-xs text-neon-green text-center mb-3">All batches completed. Review the results above, then close this window.</p>}
+        {completed && <p className="text-xs text-emerald-400 text-center mb-3">All batches completed. Review the results above, then close this window.</p>}
 
         <button
           type="button"
           onClick={completed ? onGranted : handleSubmit}
           disabled={submitting}
-          className="w-full py-3 rounded-xl bg-neon-green/10 border border-neon-green/30 text-neon-green font-semibold text-sm btn-press disabled:opacity-50"
+          className="w-full py-3 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm btn-press disabled:opacity-50"
         >
           {submitting
             ? `Granting... ${batches.reduce((sum, b) => sum + b.granted, 0)} granted`
@@ -2101,13 +2110,13 @@ function BonusSpinsSection({ profileId, balance, grants, onChanged }: { profileI
   };
 
   return (
-    <div className="mb-4 rounded-xl border border-neon-green/20 bg-neon-green/5 p-4">
+    <div className="mb-4 rounded-xl border border-aurevix-electric/25 bg-aurevix-electric/5 p-4">
       <div className="flex items-center gap-2 mb-3">
-        <Gift size={16} className="text-neon-green" />
+        <Gift size={16} className="text-aurevix-sky" />
         <h4 className="text-sm font-semibold text-white">Bonus Spins</h4>
         <div className="ml-auto text-right">
-          <span className="block numeric-display text-sm font-bold text-neon-green">{balance} claimed</span>
-          {pendingSpins > 0 && <span className="block text-[10px] font-medium text-neon-cyan">{pendingSpins} pending claim</span>}
+          <span className="block numeric-display text-sm font-bold text-emerald-400">{balance} claimed</span>
+          {pendingSpins > 0 && <span className="block text-[10px] font-medium text-aurevix-sky">{pendingSpins} pending claim</span>}
         </div>
       </div>
       <p className="text-[10px] text-gray-500 mb-3">Pending spins must be claimed by the member from Spin &amp; Win. Claimed spins can then be used there. Spins already used cannot be recovered.</p>
@@ -2125,7 +2134,7 @@ function BonusSpinsSection({ profileId, balance, grants, onChanged }: { profileI
                   {g.status ? ` · ${g.status}` : ''}
                 </p>
               </div>
-              <span className={`text-[10px] px-2 py-0.5 rounded border flex-shrink-0 ml-2 ${(g.is_active && g.remaining > 0 && g.status !== 'expired' && g.status !== 'revoked' && (!g.expires_at || new Date(g.expires_at).getTime() > now)) ? 'bg-neon-green/10 text-neon-green border-neon-green/20' : 'bg-gray-500/10 text-gray-400 border-gray-500/20'}`}>
+              <span className={`text-[10px] px-2 py-0.5 rounded border flex-shrink-0 ml-2 ${(g.is_active && g.remaining > 0 && g.status !== 'expired' && g.status !== 'revoked' && (!g.expires_at || new Date(g.expires_at).getTime() > now)) ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-gray-500/10 text-gray-400 border-gray-500/20'}`}>
                 {(g.status === 'expired' || g.status === 'revoked' || (g.expires_at && new Date(g.expires_at).getTime() <= now)) ? 0 : g.remaining}/{g.amount} left
               </span>
             </div>
@@ -2143,7 +2152,7 @@ function BonusSpinsSection({ profileId, balance, grants, onChanged }: { profileI
               max={revocableBalance}
               value={revokeAmount}
               onChange={(e) => setRevokeAmount(e.target.value)}
-              className="w-full bg-navy-50 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:border-neon-green/40 focus:outline-none"
+              className="w-full bg-navy-50 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
             />
           </div>
           <button
@@ -2157,7 +2166,7 @@ function BonusSpinsSection({ profileId, balance, grants, onChanged }: { profileI
         </div>
       )}
 
-      {msg && <p className={`text-[11px] mt-2 ${msg.type === 'error' ? 'text-red-400' : 'text-neon-green'}`}>{msg.text}</p>}
+      {msg && <p className={`text-[11px] mt-2 ${msg.type === 'error' ? 'text-red-400' : 'text-emerald-400'}`}>{msg.text}</p>}
     </div>
   );
 }
@@ -2237,7 +2246,7 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
             key={f}
             onClick={() => setFilter(f)}
             className={`px-3 py-1 rounded-lg text-xs capitalize transition-all ${
-              filter === f ? 'bg-neon-green/10 border border-neon-green/30 text-neon-green' : 'text-gray-500 border border-transparent'
+              filter === f ? 'bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-medium' : 'text-gray-500 border border-transparent'
             }`}
           >
             {f}
@@ -2255,12 +2264,12 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
             <div key={d.id} className="glass-card rounded-xl p-3">
               <div className="flex items-center justify-between mb-1">
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => d.profile?.id && onUserOpen(d.profile.id)} className="text-sm font-medium text-white hover:text-neon-green transition-colors">
+                  <button type="button" onClick={() => d.profile?.id && onUserOpen(d.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors">
                     {d.profile?.username ? `@${d.profile.username}` : d.profile?.first_name ?? 'Unknown'}
                   </button>
                   <StatusBadge status={d.status} />
                 </div>
-                <span className="text-sm font-bold text-neon-green">{formatBalance(d.amount)} {d.token}</span>
+                <span className="text-sm font-bold text-emerald-400">{formatBalance(d.amount)} {d.token}</span>
               </div>
               <div className="grid grid-cols-1 gap-1 text-[10px] text-gray-500 mb-1">
                 <div className="flex items-center gap-1 min-w-0">
@@ -2271,7 +2280,7 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
                       <button
                         type="button"
                         onClick={() => void handleCopy(d.on_chain_tx_hash ?? '', `${d.id}:onchain`)}
-                        className="flex-shrink-0 p-1 rounded text-neon-green hover:bg-neon-green/10"
+                        className="flex-shrink-0 p-1 rounded text-aurevix-sky hover:bg-aurevix-electric/10"
                         title="Copy on-chain transaction hash"
                         aria-label="Copy on-chain transaction hash"
                       >
@@ -2298,7 +2307,7 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
                   )}
                 </div>
                 <span>{formatDateTime(d.created_at)}</span>
-                {d.credited && <span className="text-neon-green">Credited</span>}
+                {d.credited && <span className="text-emerald-400">Credited</span>}
                 {d.failure_reason && <span className="text-red-400/80">Reason: {d.failure_reason}</span>}
               </div>
               {((d.status === 'pending' || d.status === 'failed') && !d.credited) && (
@@ -2306,7 +2315,7 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
                   <button
                     onClick={() => setConfirmDeposit(d)}
                     disabled={actionLoading === d.id}
-                    className="flex-1 py-1.5 rounded-lg bg-neon-green/10 border border-neon-green/30 text-neon-green text-xs font-medium btn-press disabled:opacity-50"
+                    className="flex-1 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-medium btn-press disabled:opacity-50"
                   >
                     Confirm Deposit
                   </button>
@@ -2380,7 +2389,7 @@ function ConfirmDepositModal({
 
         <div className="space-y-3 mb-4">
           <div className="text-xs text-gray-400">
-            <p>This will manually credit <span className="text-neon-green font-bold">{formatBalance(deposit.amount)} {deposit.token}</span> to the user's account.</p>
+            <p>This will manually credit <span className="text-emerald-400 font-bold">{formatBalance(deposit.amount)} {deposit.token}</span> to the user's account.</p>
             <p className="mt-1 text-gray-500">Use this when on-chain verification failed or was delayed, but you have confirmed the transaction on the TON blockchain yourself.</p>
           </div>
           {deposit.status === 'failed' && (
@@ -2395,7 +2404,7 @@ function ConfirmDepositModal({
               value={onChainTxHash}
               onChange={(e) => setOnChainTxHash(e.target.value)}
               placeholder="Paste the actual blockchain TX hash"
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-600 font-mono focus:border-neon-green/40 focus:outline-none transition-colors"
+              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-600 font-mono focus:border-aurevix-electric/60 focus:outline-none transition-colors"
             />
             <p className="text-[10px] text-gray-600 mt-1">Paste the actual transaction hash from the TON blockchain. The submitted wallet payload is not a blockchain transaction hash.</p>
           </div>
@@ -2404,7 +2413,7 @@ function ConfirmDepositModal({
         <button
           onClick={() => onConfirm(onChainTxHash.trim())}
           disabled={loading || !onChainTxHash.trim()}
-          className="w-full py-2.5 rounded-xl bg-neon-green/10 border border-neon-green/30 text-neon-green font-semibold text-sm btn-press disabled:opacity-50"
+          className="w-full py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 font-semibold text-sm btn-press disabled:opacity-50"
         >
           {loading ? 'Confirming...' : 'Confirm & Credit Deposit'}
         </button>
@@ -2462,7 +2471,7 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
             key={f}
             onClick={() => setFilter(f)}
             className={`px-3 py-1 rounded-lg text-xs capitalize transition-all whitespace-nowrap ${
-              filter === f ? 'bg-neon-green/10 border border-neon-green/30 text-neon-green' : 'text-gray-500 border border-transparent'
+              filter === f ? 'bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-medium' : 'text-gray-500 border border-transparent'
             }`}
           >
             {f}
@@ -2480,17 +2489,17 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
             <div key={w.id} className="glass-card rounded-xl p-4">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => w.profile?.id && onUserOpen(w.profile.id)} className="text-sm font-medium text-white hover:text-neon-green transition-colors">
+                  <button type="button" onClick={() => w.profile?.id && onUserOpen(w.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors">
                     {w.profile?.username ? `@${w.profile.username}` : w.profile?.first_name ?? 'Unknown'}
                   </button>
                   <StatusBadge status={w.status} />
                 </div>
                 <div className="flex items-center gap-1">
-                  <span className="text-sm font-bold text-neon-cyan">{formatBalance(w.amount)} {w.token}</span>
+                  <span className="text-sm font-bold text-aurevix-sky">{formatBalance(w.amount)} {w.token}</span>
                   <button
                     type="button"
                     onClick={() => void handleCopy(formatBalance(w.amount), `${w.id}:amount`)}
-                    className="flex-shrink-0 p-1 rounded text-neon-cyan hover:bg-neon-cyan/10"
+                    className="flex-shrink-0 p-1 rounded text-aurevix-sky hover:bg-aurevix-electric/10"
                     title="Copy withdrawal amount"
                     aria-label="Copy withdrawal amount"
                   >
@@ -2504,7 +2513,7 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
                   <button
                     type="button"
                     onClick={() => void handleCopy(toUserFriendlyAddress(w.wallet_address, false), `${w.id}:wallet`)}
-                    className="flex-shrink-0 p-1 rounded text-neon-cyan hover:bg-neon-cyan/10"
+                    className="flex-shrink-0 p-1 rounded text-aurevix-sky hover:bg-aurevix-electric/10"
                     title="Copy full withdrawal address"
                     aria-label="Copy full withdrawal address"
                   >
@@ -2520,7 +2529,7 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
                     <button
                       type="button"
                       onClick={() => void handleCopy(w.tx_hash ?? '', `${w.id}:tx`)}
-                      className="flex-shrink-0 p-1 rounded text-neon-cyan hover:bg-neon-cyan/10"
+                      className="flex-shrink-0 p-1 rounded text-aurevix-sky hover:bg-aurevix-electric/10"
                       title="Copy full transaction hash"
                       aria-label="Copy full transaction hash"
                     >
@@ -2535,7 +2544,7 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
                   <button
                     onClick={() => setActionModal({ withdrawal: w, action: 'approve' })}
                     disabled={actionLoading === w.id}
-                    className="flex-1 py-1.5 rounded-lg bg-neon-green/10 border border-neon-green/30 text-neon-green text-xs font-medium btn-press disabled:opacity-50"
+                    className="flex-1 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-medium btn-press disabled:opacity-50"
                   >
                     Approve
                   </button>
@@ -2553,7 +2562,7 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
                   <button
                     onClick={() => setActionModal({ withdrawal: w, action: 'paid' })}
                     disabled={actionLoading === w.id}
-                    className="flex-1 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-medium btn-press disabled:opacity-50"
+                    className="flex-1 py-1.5 rounded-lg bg-aurevix-electric/15 border border-aurevix-electric/35 text-aurevix-sky text-xs font-medium btn-press disabled:opacity-50"
                   >
                     Mark as Paid
                   </button>
@@ -2588,7 +2597,7 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
                 <button
                   onClick={() => setActionModal({ withdrawal: w, action: 'approve' })}
                   disabled={actionLoading === w.id}
-                  className="w-full mt-2 py-1.5 rounded-lg bg-neon-green/10 border border-neon-green/30 text-neon-green text-xs font-medium btn-press disabled:opacity-50"
+                  className="w-full mt-2 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-medium btn-press disabled:opacity-50"
                 >
                   Approve Again
                 </button>
@@ -2635,12 +2644,12 @@ function WithdrawalActionModal({
   const actionStyle = action === 'reject'
     ? 'bg-red-500/10 border-red-500/30 text-red-400'
     : action === 'paid'
-      ? 'bg-blue-500/10 border-blue-500/30 text-blue-400'
+      ? 'bg-aurevix-electric/15 border-aurevix-electric/40 text-aurevix-sky'
       : action === 'correct_hash'
         ? 'bg-yellow-500/10 border-yellow-500/20 text-yellow-300'
         : action === 'undo_paid'
           ? 'bg-orange-500/10 border-orange-500/20 text-orange-300'
-          : 'bg-neon-green/10 border-neon-green/30 text-neon-green';
+          : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400';
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
@@ -2670,7 +2679,7 @@ function WithdrawalActionModal({
               value={txHash}
               onChange={(e) => setTxHash(e.target.value)}
               placeholder="Enter TX hash"
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-neon-green/40 focus:outline-none"
+              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none"
             />
           </div>
         )}
@@ -2681,7 +2690,7 @@ function WithdrawalActionModal({
             onChange={(e) => setNote(e.target.value)}
             placeholder="Optional note..."
             rows={2}
-            className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-neon-green/40 focus:outline-none resize-none"
+            className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none resize-none"
           />
         </div>
         <button
@@ -2708,9 +2717,9 @@ function TransactionsTab({ onUserOpen }: { onUserOpen: (profileId: string) => vo
   }, []);
 
   const typeColors: Record<string, string> = {
-    deposit: 'text-neon-green',
+    deposit: 'text-emerald-400',
     withdraw: 'text-red-400',
-    mining: 'text-neon-cyan',
+    mining: 'text-aurevix-sky',
     referral: 'text-blue-400',
     daily: 'text-orange-400',
     spin: 'text-yellow-400',
@@ -2735,13 +2744,13 @@ function TransactionsTab({ onUserOpen }: { onUserOpen: (profileId: string) => vo
                   <StatusBadge status={tx.status} />
                 </div>
                 <p className="text-[10px] text-gray-500 mt-0.5">
-                  <button type="button" onClick={() => tx.profile?.id && onUserOpen(tx.profile.id)} className="hover:text-neon-green transition-colors">{tx.profile?.username ? `@${tx.profile.username}` : tx.profile?.first_name ?? 'Unknown'}</button>
+                  <button type="button" onClick={() => tx.profile?.id && onUserOpen(tx.profile.id)} className="hover:text-aurevix-sky transition-colors">{tx.profile?.username ? `@${tx.profile.username}` : tx.profile?.first_name ?? 'Unknown'}</button>
                   {' · '}
                   {formatDateTime(tx.created_at)}
                 </p>
                 {tx.description && <p className="text-[10px] text-gray-600 mt-0.5 truncate">{tx.description}</p>}
               </div>
-              <span className={`text-sm font-bold flex-shrink-0 ${tx.amount >= 0 ? 'text-neon-green' : 'text-red-400'}`}>
+              <span className={`text-sm font-bold flex-shrink-0 ${tx.amount >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                 {tx.amount >= 0 ? '+' : ''}{formatBalance(tx.amount)}
               </span>
             </div>
@@ -2813,7 +2822,7 @@ function TasksTab() {
     if (title !== editingTask.title) updates.title = title;
     const reward = Number(editReward);
     if (!Number.isFinite(reward) || reward <= 0 || reward > 1000) {
-      setEditError('Reward must be greater than 0 and up to 1000 MNX.');
+      setEditError('Reward must be greater than 0 and up to 1000 AVX.');
       return;
     }
     if (reward !== Number(editingTask.reward)) updates.reward = reward;
@@ -2855,128 +2864,128 @@ function TasksTab() {
           { key: 'active', label: 'Active', count: activeTasks.length },
           { key: 'inactive', label: 'Inactive', count: inactiveTasks.length },
         ] as const).map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setSection(tab.key)}
-            className={`py-2 rounded-lg text-xs font-semibold transition-colors ${section === tab.key ? 'bg-neon-green/15 text-neon-green' : 'text-gray-400 hover:text-white'}`}
-          >
-            {tab.label} ({tab.count})
-          </button>
-        ))}
-      </div>
-      {taskNotice && (
-        <div className={`mb-4 rounded-xl border px-3 py-2 text-xs ${taskNotice.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-neon-green/20 bg-neon-green/10 text-neon-green'}`}>
-          {taskNotice.message}
-        </div>
-      )}
-      {loading ? (
-        <div className="text-center text-gray-500 py-8">Loading...</div>
-      ) : visibleTasks.length === 0 ? (
-        <EmptyState message={section === 'active' ? 'No active tasks found' : 'No inactive tasks found'} />
-      ) : (
-        <div className="space-y-2">
-          {visibleTasks.map(t => (
-            <div key={t.id} className="glass-card rounded-xl p-4">
-              <div className="flex items-start justify-between gap-3 mb-2">
-                <div className="flex items-start gap-2 min-w-0">
-                  {(() => {
-                    const Icon = adminTaskIconMap[t.icon] || CheckSquare;
-                    return (
-                      <span className="w-8 h-8 rounded-lg bg-navy-50 flex-shrink-0 flex items-center justify-center">
-                        <Icon size={16} className="text-neon-cyan" />
-                      </span>
-                    );
-                  })()}
-                  <span className="text-sm font-medium text-white break-words">{t.title}</span>
-                </div>
-                <span className="text-sm font-bold text-neon-green flex-shrink-0">+{formatBalance(t.reward)}</span>
-              </div>
-              {t.description && <p className="text-xs text-gray-500 mb-2 break-words">{t.description}</p>}
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-gray-500">
-                <span className={t.is_active ? 'text-neon-green' : 'text-red-400'}>
-                  {t.is_active ? 'Active' : 'Inactive'}
-                </span>
-                <span>Completions: {t.completion_count ?? 0}</span>
-                {t.verification_type && <span className="capitalize">Verify: {t.verification_type}</span>}
-                {t.action_url && (
-                  <a href={t.action_url} target="_blank" rel="noopener noreferrer" className="text-neon-cyan flex items-center gap-1">
-                    Link <ExternalLink size={10} />
-                  </a>
-                )}
-              </div>
-              <div className="flex items-center gap-2 mt-3">
-                <button
-                  type="button"
-                  onClick={() => void handleToggleTask(t)}
-                  className={`px-3 py-1 rounded-lg text-xs border transition-colors ${t.is_active ? 'border-red-500/20 bg-red-500/10 text-red-400' : 'border-neon-green/30 bg-neon-green/10 text-neon-green'}`}
-                >
-                  {t.is_active ? 'Turn off' : 'Turn on'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openTaskEditor(t)}
-                  className="px-3 py-1 rounded-lg text-xs border border-neon-cyan/20 bg-neon-cyan/10 text-neon-cyan"
-                >
-                  Edit
-                </button>
-                {t.verification_type === 'channel_join_request' && !t.action_url && (
-                  <button
-                    type="button"
-                    onClick={() => void handleCreateInviteLink(t)}
-                    className="px-3 py-1 rounded-lg text-xs border border-neon-green/30 bg-neon-green/10 text-neon-green"
-                  >
-                    Create invite link
-                  </button>
-                )}
-              </div>
-            </div>
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setSection(tab.key)}
+              className={`py-2 rounded-lg text-xs font-semibold transition-colors ${section === tab.key ? 'bg-aurevix-electric/20 text-aurevix-sky' : 'text-gray-400 hover:text-white'}`}
+            >
+              {tab.label} ({tab.count})
+            </button>
           ))}
         </div>
-      )}
-      {editingTask && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditingTask(null)}>
-          <div className="glass-card rounded-2xl p-5 w-full max-w-md" onClick={(event) => event.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-bold text-white">Edit task</h3>
-              <button onClick={() => setEditingTask(null)} className="text-gray-400 hover:text-white"><X size={20} /></button>
-            </div>
-            <label className="text-xs text-gray-400 mb-1 block">Title</label>
-            <input
-              value={editTitle}
-              onChange={(event) => setEditTitle(event.target.value)}
-              maxLength={120}
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3"
-            />
-            <label className="text-xs text-gray-400 mb-1 block">Reward (MNX)</label>
-            <input
-              value={editReward}
-              onChange={(event) => { setEditReward(event.target.value); setEditError(null); }}
-              inputMode="decimal"
-              placeholder="0.5"
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-1"
-            />
-            <p className="text-[10px] text-gray-500 mb-3">Applies to future completions only. Past rewards are not changed.</p>
-            {editError && <p className="text-xs text-red-300 mb-3">{editError}</p>}
-            {(editingTask.verification_type === 'channel_join' || editingTask.verification_type === 'channel_join_request') && (
-              <>
-                <label className="text-xs text-gray-400 mb-1 block">Channel ID</label>
-                <input
-                  value={editChannelId}
-                  onChange={(event) => setEditChannelId(event.target.value)}
-                  placeholder="-1001234567890"
-                  className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-1"
-                />
-                <p className="text-[10px] text-gray-500 mb-4">Changing the channel ID re-opens this task for everyone and creates a new join-request invite link.</p>
-              </>
-            )}
-            <div className="flex gap-2">
-              <button onClick={() => setEditingTask(null)} className="flex-1 py-2.5 rounded-xl bg-gray-500/10 border border-gray-500/20 text-gray-400 font-medium text-sm">Cancel</button>
-              <button onClick={() => void handleSaveTask()} disabled={taskSaving || !editTitle.trim()} className="flex-1 py-2.5 rounded-xl bg-neon-green/10 border border-neon-green/30 text-neon-green font-semibold text-sm disabled:opacity-50">{taskSaving ? 'Saving...' : 'Save changes'}</button>
+        {taskNotice && (
+          <div className={`mb-4 rounded-xl border px-3 py-2 text-xs ${taskNotice.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>
+            {taskNotice.message}
+          </div>
+        )}
+        {loading ? (
+          <div className="text-center text-gray-500 py-8">Loading...</div>
+        ) : visibleTasks.length === 0 ? (
+          <EmptyState message={section === 'active' ? 'No active tasks found' : 'No inactive tasks found'} />
+        ) : (
+          <div className="space-y-2">
+            {visibleTasks.map(t => (
+              <div key={t.id} className="glass-card rounded-xl p-4">
+                <div className="flex items-start justify-between gap-3 mb-2">
+                  <div className="flex items-start gap-2 min-w-0">
+                    {(() => {
+                      const Icon = adminTaskIconMap[t.icon] || CheckSquare;
+                      return (
+                        <span className="w-8 h-8 rounded-lg bg-navy-50 flex-shrink-0 flex items-center justify-center">
+                          <Icon size={16} className="text-aurevix-sky" />
+                        </span>
+                      );
+                    })()}
+                    <span className="text-sm font-medium text-white break-words">{t.title}</span>
+                  </div>
+                  <span className="text-sm font-bold text-emerald-400 flex-shrink-0">+{formatBalance(t.reward)}</span>
+                </div>
+                {t.description && <p className="text-xs text-gray-500 mb-2 break-words">{t.description}</p>}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-gray-500">
+                  <span className={t.is_active ? 'text-emerald-400' : 'text-red-400'}>
+                    {t.is_active ? 'Active' : 'Inactive'}
+                  </span>
+                  <span>Completions: {t.completion_count ?? 0}</span>
+                  {t.verification_type && <span className="capitalize">Verify: {t.verification_type}</span>}
+                  {t.action_url && (
+                    <a href={t.action_url} target="_blank" rel="noopener noreferrer" className="text-aurevix-sky flex items-center gap-1">
+                      Link <ExternalLink size={10} />
+                    </a>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 mt-3">
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleTask(t)}
+                    className={`px-3 py-1 rounded-lg text-xs border transition-colors ${t.is_active ? 'border-red-500/20 bg-red-500/10 text-red-400' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'}`}
+                  >
+                    {t.is_active ? 'Turn off' : 'Turn on'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openTaskEditor(t)}
+                    className="px-3 py-1 rounded-lg text-xs border border-aurevix-electric/30 bg-aurevix-electric/15 text-aurevix-sky"
+                  >
+                    Edit
+                  </button>
+                  {t.verification_type === 'channel_join_request' && !t.action_url && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCreateInviteLink(t)}
+                      className="px-3 py-1 rounded-lg text-xs border border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                    >
+                      Create invite link
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {editingTask && (
+          <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditingTask(null)}>
+            <div className="glass-card rounded-2xl p-5 w-full max-w-md" onClick={(event) => event.stopPropagation()}>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-base font-bold text-white">Edit task</h3>
+                <button onClick={() => setEditingTask(null)} className="text-gray-400 hover:text-white"><X size={20} /></button>
+              </div>
+              <label className="text-xs text-gray-400 mb-1 block">Title</label>
+              <input
+                value={editTitle}
+                onChange={(event) => setEditTitle(event.target.value)}
+                maxLength={120}
+                className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+              />
+              <label className="text-xs text-gray-400 mb-1 block">Reward (AVX)</label>
+              <input
+                value={editReward}
+                onChange={(event) => { setEditReward(event.target.value); setEditError(null); }}
+                inputMode="decimal"
+                placeholder="0.5"
+                className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-1 focus:border-aurevix-electric/60 focus:outline-none"
+              />
+              <p className="text-[10px] text-gray-500 mb-3">Applies to future completions only. Past rewards are not changed.</p>
+              {editError && <p className="text-xs text-red-300 mb-3">{editError}</p>}
+              {(editingTask.verification_type === 'channel_join' || editingTask.verification_type === 'channel_join_request') && (
+                <>
+                  <label className="text-xs text-gray-400 mb-1 block">Channel ID</label>
+                  <input
+                    value={editChannelId}
+                    onChange={(event) => setEditChannelId(event.target.value)}
+                    placeholder="-1001234567890"
+                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-1 focus:border-aurevix-electric/60 focus:outline-none"
+                  />
+                  <p className="text-[10px] text-gray-500 mb-4">Changing the channel ID re-opens this task for everyone and creates a new join-request invite link.</p>
+                </>
+              )}
+              <div className="flex gap-2">
+                <button onClick={() => setEditingTask(null)} className="flex-1 py-2.5 rounded-xl bg-gray-500/10 border border-gray-500/20 text-gray-400 font-medium text-sm">Cancel</button>
+                <button onClick={() => void handleSaveTask()} disabled={taskSaving || !editTitle.trim()} className="flex-1 py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm disabled:opacity-50">{taskSaving ? 'Saving...' : 'Save changes'}</button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
     </div>
   );
 }
@@ -3010,13 +3019,13 @@ function ReferralsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void 
           {referrals.map(r => (
             <div key={r.id} className="glass-card rounded-lg p-3 flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm">
-                <button type="button" onClick={() => r.referrer?.id && onUserOpen(r.referrer.id)} className="text-white font-medium hover:text-neon-green transition-colors">{name(r.referrer)}</button>
+                <button type="button" onClick={() => r.referrer?.id && onUserOpen(r.referrer.id)} className="text-white font-medium hover:text-aurevix-sky transition-colors">{name(r.referrer)}</button>
                 <ChevronRight size={14} className="text-gray-600" />
-                <button type="button" onClick={() => r.referred?.id && onUserOpen(r.referred.id)} className="text-gray-300 hover:text-neon-green transition-colors">{name(r.referred)}</button>
+                <button type="button" onClick={() => r.referred?.id && onUserOpen(r.referred.id)} className="text-gray-300 hover:text-aurevix-sky transition-colors">{name(r.referred)}</button>
               </div>
               <div className="flex items-center gap-2">
                 {r.bonus_paid ? (
-                  <span className="text-[10px] text-neon-green flex items-center gap-1">
+                  <span className="text-[10px] text-emerald-400 flex items-center gap-1">
                     <CheckCircle2 size={12} /> Paid
                   </span>
                 ) : (
@@ -3059,13 +3068,13 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
       <div className="flex gap-2 mb-4">
         <button
           onClick={() => setSubTab('plans')}
-          className={`px-3 py-1 rounded-lg text-xs ${subTab === 'plans' ? 'bg-neon-green/10 border border-neon-green/30 text-neon-green' : 'text-gray-500 border border-transparent'}`}
+          className={`px-3 py-1 rounded-lg text-xs ${subTab === 'plans' ? 'bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-medium' : 'text-gray-500 border border-transparent'}`}
         >
           Plans ({plans.length})
         </button>
         <button
           onClick={() => setSubTab('userPlans')}
-          className={`px-3 py-1 rounded-lg text-xs ${subTab === 'userPlans' ? 'bg-neon-green/10 border border-neon-green/30 text-neon-green' : 'text-gray-500 border border-transparent'}`}
+          className={`px-3 py-1 rounded-lg text-xs ${subTab === 'userPlans' ? 'bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-medium' : 'text-gray-500 border border-transparent'}`}
         >
           User Plans ({userPlans.length})
         </button>
@@ -3077,7 +3086,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
             <div key={p.id} className="glass-card rounded-xl p-4">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-sm font-bold text-white">{p.name}</span>
-                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded ${p.is_active ? 'bg-neon-green/10 text-neon-green' : 'bg-red-500/10 text-red-400'}`}>
+                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded ${p.is_active ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
                   {p.is_active ? 'Active' : 'Inactive'}
                 </span>
               </div>
@@ -3085,7 +3094,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
               <div className="grid grid-cols-3 gap-2 text-[10px] text-gray-500">
                 <div><span className="text-gray-600">Price</span><br /><span className="text-white font-mono">{formatBalance(p.price)}</span></div>
                 <div><span className="text-gray-600">Rate</span><br /><span className="text-white font-mono">{formatBalance(p.mining_rate)}</span></div>
-                <div><span className="text-gray-600">Daily ROI</span><br /><span className="text-neon-green font-mono">{formatBalance(p.daily_roi)}</span></div>
+                <div><span className="text-gray-600">Daily ROI</span><br /><span className="text-emerald-400 font-mono">{formatBalance(p.daily_roi)}</span></div>
               </div>
             </div>
           ))}
@@ -3097,13 +3106,13 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
           ) : userPlans.map(up => (
             <div key={up.id} className="glass-card rounded-lg p-3 flex items-center justify-between">
               <div>
-                <button type="button" onClick={() => up.profile?.id && onUserOpen(up.profile.id)} className="text-sm font-medium text-white hover:text-neon-green transition-colors">
+                <button type="button" onClick={() => up.profile?.id && onUserOpen(up.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors">
                   {up.profile?.username ? `@${up.profile.username}` : up.profile?.first_name ?? 'Unknown'}
                 </button>
                 <p className="text-[10px] text-gray-500">{up.plan?.name ?? 'Unknown plan'}</p>
               </div>
               <div className="text-right">
-                <p className="text-xs text-neon-green font-mono">{formatBalance(up.mining_rate)}/hr</p>
+                <p className="text-xs text-emerald-400 font-mono">{formatBalance(up.mining_rate)}/hr</p>
                 <p className="text-[10px] text-gray-500">{up.is_active ? 'Active' : 'Expired'}</p>
               </div>
             </div>
@@ -3160,7 +3169,7 @@ function TaskCompletionsTab({ onUserOpen }: { onUserOpen: (profileId: string) =>
       {completions.length > 0 && (
         <div className="glass-card rounded-xl p-3 mb-4">
           <p className="text-xs text-gray-500">Total Rewards Awarded (shown)</p>
-          <p className="text-lg font-bold text-neon-green">{formatBalance(totalRewards)} MNX</p>
+          <p className="text-lg font-bold text-emerald-400">{formatBalance(totalRewards)} AVX</p>
         </div>
       )}
       <div className="relative mb-4">
@@ -3170,7 +3179,7 @@ function TaskCompletionsTab({ onUserOpen }: { onUserOpen: (profileId: string) =>
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search loaded completions by user, task, or TG ID..."
-          className="w-full bg-navy-50 border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-gray-600 focus:border-neon-green/40 focus:outline-none"
+          className="w-full bg-navy-50 border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none"
         />
       </div>
       {loading ? (
@@ -3185,18 +3194,18 @@ function TaskCompletionsTab({ onUserOpen }: { onUserOpen: (profileId: string) =>
               return (
                 <div key={c.id} className="glass-card rounded-lg p-3 flex items-center justify-between">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-neon-cyan/10 flex items-center justify-center flex-shrink-0">
-                      <Icon size={14} className="text-neon-cyan" />
+                    <div className="w-8 h-8 rounded-lg bg-aurevix-electric/10 flex items-center justify-center flex-shrink-0">
+                      <Icon size={14} className="text-aurevix-sky" />
                     </div>
                     <div className="min-w-0">
-                      <button type="button" onClick={() => c.profile?.id && onUserOpen(c.profile.id)} className="text-sm font-medium text-white hover:text-neon-green transition-colors truncate block">
+                      <button type="button" onClick={() => c.profile?.id && onUserOpen(c.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors truncate block">
                         {c.profile?.username ? `@${c.profile.username}` : c.profile?.first_name ?? 'Unknown'}
                       </button>
                       <p className="text-[10px] text-gray-500 truncate">{c.task?.title ?? 'Unknown task'}</p>
                       <p className="text-[10px] text-gray-600">{formatDateTime(c.completed_at)}{c.channel_id ? ` · ${c.channel_id}` : ''}</p>
                     </div>
                   </div>
-                  <span className="text-sm font-bold text-neon-green flex-shrink-0 ml-2">+{formatBalance(c.reward ?? c.task?.reward ?? 0)}</span>
+                  <span className="text-sm font-bold text-emerald-400 flex-shrink-0 ml-2">+{formatBalance(c.reward ?? c.task?.reward ?? 0)}</span>
                 </div>
               );
             })}
@@ -3205,7 +3214,7 @@ function TaskCompletionsTab({ onUserOpen }: { onUserOpen: (profileId: string) =>
             <button
               onClick={handleLoadMore}
               disabled={loadingMore}
-              className="w-full mt-3 py-2.5 rounded-xl glass-card text-sm text-gray-300 hover:text-neon-green transition-colors btn-press disabled:opacity-50"
+              className="w-full mt-3 py-2.5 rounded-xl glass-card text-sm text-gray-300 hover:text-aurevix-sky transition-colors btn-press disabled:opacity-50"
             >
               {loadingMore ? 'Loading...' : 'Load More'}
             </button>
@@ -3277,7 +3286,7 @@ function SpinsManagementTab() {
       <SectionHeader title="Spin & Win Probabilities" count={prizes.length} />
 
       {notice && (
-        <div className={`mb-4 rounded-xl border px-3 py-2 text-xs ${notice.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-neon-green/20 bg-neon-green/10 text-neon-green'}`}>
+        <div className={`mb-4 rounded-xl border px-3 py-2 text-xs ${notice.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>
           {notice.message}
         </div>
       )}
@@ -3285,7 +3294,7 @@ function SpinsManagementTab() {
       <div className="glass-card rounded-xl p-3 mb-4">
         <div className="flex items-center justify-between">
           <span className="text-xs text-gray-500">Total Probability</span>
-          <span className={`text-lg font-bold font-mono ${isValid ? 'text-neon-green' : totalRounded > 100 ? 'text-red-400' : 'text-orange-400'}`}>
+          <span className={`text-lg font-bold font-mono ${isValid ? 'text-emerald-400' : totalRounded > 100 ? 'text-red-400' : 'text-orange-400'}`}>
             {totalRounded.toFixed(2)}%
           </span>
         </div>
@@ -3310,7 +3319,7 @@ function SpinsManagementTab() {
                 <Coins size={16} style={{ color: prize.color }} />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-white">{formatBalance(prize.prize_value)} MNX</p>
+                <p className="text-sm font-medium text-white">{formatBalance(prize.prize_value)} AVX</p>
                 <p className="text-[10px] text-gray-500 truncate">{prize.label}</p>
               </div>
               <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -3322,7 +3331,7 @@ function SpinsManagementTab() {
                   value={prob}
                   onChange={e => handleChange(prize.id, e.target.value)}
                   className={`w-20 bg-navy-50 border rounded-lg px-2 py-1.5 text-sm text-white text-right font-mono focus:outline-none transition-colors ${
-                    edited ? 'border-neon-green/40' : 'border-white/10 focus:border-neon-green/40'
+                    edited ? 'border-aurevix-electric/60' : 'border-white/10 focus:border-aurevix-electric/60'
                   }`}
                 />
                 <span className="text-xs text-gray-500">%</span>
@@ -3335,7 +3344,7 @@ function SpinsManagementTab() {
       <button
         onClick={handleSave}
         disabled={!isValid || !hasChanges || saving}
-        className="w-full mt-4 py-3 rounded-xl bg-neon-green/10 border border-neon-green/30 text-neon-green font-semibold text-sm btn-press disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+        className="w-full mt-4 py-3 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm btn-press disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
       >
         {saving ? <RefreshCw size={14} className="animate-spin" /> : <Save size={14} />}
         {saving ? 'Saving...' : 'Save Probabilities'}
@@ -3367,7 +3376,7 @@ function SpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
       {spins.length > 0 && (
         <div className="glass-card rounded-xl p-3 mb-4">
           <p className="text-xs text-gray-500">Total Awarded</p>
-          <p className="text-lg font-bold text-neon-green">{formatBalance(totalAwarded)} MNX</p>
+          <p className="text-lg font-bold text-emerald-400">{formatBalance(totalAwarded)} AVX</p>
         </div>
       )}
       {loading ? (
@@ -3379,14 +3388,14 @@ function SpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
           {spins.map(sp => (
             <div key={sp.id} className="glass-card rounded-lg p-3 flex items-center justify-between">
               <div>
-                <button type="button" onClick={() => sp.profile?.id && onUserOpen(sp.profile.id)} className="text-sm font-medium text-white hover:text-neon-green transition-colors">
+                <button type="button" onClick={() => sp.profile?.id && onUserOpen(sp.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors">
                   {sp.profile?.username ? `@${sp.profile.username}` : sp.profile?.first_name ?? 'Unknown'}
                 </button>
                 <p className="text-[10px] text-gray-500">{formatDateTime(sp.spun_at)}</p>
               </div>
               <div className="flex items-center gap-2">
                 <StatusBadge status={sp.reward_status} />
-                <span className="text-sm font-bold text-neon-green">+{formatBalance(sp.prize_amount)}</span>
+                <span className="text-sm font-bold text-emerald-400">+{formatBalance(sp.prize_amount)}</span>
               </div>
             </div>
           ))}
@@ -3477,7 +3486,7 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
     <div>
       <SectionHeader title="Support Messages" count={messages.length} />
       {supportNotice && (
-        <div className={`mb-4 rounded-xl border px-3 py-2 text-xs ${supportNotice.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-neon-green/20 bg-neon-green/10 text-neon-green'}`}>
+        <div className={`mb-4 rounded-xl border px-3 py-2 text-xs ${supportNotice.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>
           {supportNotice.message}
         </div>
       )}
@@ -3487,7 +3496,7 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
             key={f}
             onClick={() => setFilter(f)}
             className={`px-3 py-1 rounded-lg text-xs capitalize transition-all whitespace-nowrap ${
-              filter === f ? 'bg-neon-green/10 border border-neon-green/30 text-neon-green' : 'text-gray-500 border border-transparent'
+              filter === f ? 'bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-medium' : 'text-gray-500 border border-transparent'
             }`}
           >
             {f}
@@ -3505,11 +3514,11 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
             <div key={msg.id} className="glass-card rounded-xl p-4">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-neon-cyan/10 flex items-center justify-center">
-                    <MessageSquare size={14} className="text-neon-cyan" />
+                  <div className="w-8 h-8 rounded-lg bg-aurevix-electric/10 flex items-center justify-center">
+                    <MessageSquare size={14} className="text-aurevix-sky" />
                   </div>
                   <div>
-                    <button type="button" onClick={() => msg.profile?.id && onUserOpen(msg.profile.id)} className="text-sm font-medium text-white hover:text-neon-green transition-colors">
+                    <button type="button" onClick={() => msg.profile?.id && onUserOpen(msg.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors">
                       {msg.profile?.username ? `@${msg.profile.username}` : msg.profile?.first_name ?? 'Unknown'}
                     </button>
                     <p className="text-[10px] text-gray-600">TG: {msg.tg_id}</p>
@@ -3525,8 +3534,8 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
               {msg.admin_reply && (
                 <div className="mt-3 pt-3 border-t border-white/5">
                   <div className="flex items-center gap-1.5 mb-1">
-                    <CornerDownRight size={12} className="text-neon-green" />
-                    <span className="text-[10px] font-semibold text-neon-green">Admin Reply</span>
+                    <CornerDownRight size={12} className="text-emerald-400" />
+                    <span className="text-[10px] font-semibold text-emerald-400">Admin Reply</span>
                   </div>
                   <p className="text-xs text-gray-300 ml-4 whitespace-pre-wrap">{msg.admin_reply.replace(/\\n/g, '\n')}</p>
                   <p className="text-[10px] text-gray-600 mt-1 ml-4">
@@ -3540,7 +3549,7 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
                   {!msg.admin_reply && msg.status !== 'closed' && (
                     <button
                       onClick={() => { setReplyModal(msg); setReplyText(''); setReplyResult(null); }}
-                      className="flex-1 min-w-[120px] py-1.5 rounded-lg bg-neon-green/10 border border-neon-green/30 text-neon-green text-xs font-medium btn-press flex items-center justify-center gap-1"
+                      className="flex-1 min-w-[120px] py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-medium btn-press flex items-center justify-center gap-1"
                     >
                       <Send size={12} /> Reply
                     </button>
@@ -3549,7 +3558,7 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
                     <button
                       onClick={() => { setEditReplyModal(msg); setEditReplyText((msg.admin_reply ?? '').replace(/\\n/g, '\n')); }}
                       disabled={sending}
-                      className="flex-1 min-w-[100px] py-1.5 rounded-lg bg-neon-cyan/10 border border-neon-cyan/20 text-neon-cyan text-xs font-medium btn-press flex items-center justify-center gap-1 disabled:opacity-50"
+                      className="flex-1 min-w-[100px] py-1.5 rounded-lg bg-aurevix-electric/15 border border-aurevix-electric/35 text-aurevix-sky text-xs font-medium btn-press flex items-center justify-center gap-1 disabled:opacity-50"
                     >
                       <Edit3 size={12} /> Edit
                     </button>
@@ -3582,11 +3591,11 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
               maxLength={5000}
               rows={6}
               autoFocus
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-neon-green/40 focus:outline-none resize-none mb-3"
+              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none resize-none mb-3"
             />
             <div className="flex gap-2">
               <button onClick={() => setEditReplyModal(null)} className="flex-1 py-2.5 rounded-xl bg-gray-500/10 border border-gray-500/20 text-gray-400 font-medium text-sm btn-press">Cancel</button>
-              <button onClick={() => void handleEditReply()} disabled={!editReplyText.trim() || sending} className="flex-1 py-2.5 rounded-xl bg-neon-cyan/10 border border-neon-cyan/20 text-neon-cyan font-semibold text-sm btn-press disabled:opacity-50">{sending ? 'Saving...' : 'Save Reply'}</button>
+              <button onClick={() => void handleEditReply()} disabled={!editReplyText.trim() || sending} className="flex-1 py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm btn-press disabled:opacity-50">{sending ? 'Saving...' : 'Save Reply'}</button>
             </div>
           </div>
         </div>
@@ -3615,11 +3624,11 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
               placeholder="Type your reply to this user..."
               rows={4}
               autoFocus
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-neon-green/40 focus:outline-none resize-none mb-3"
+              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none resize-none mb-3"
             />
 
             {replyResult && (
-              <p className={`text-xs mb-3 ${replyResult.type === 'success' ? 'text-neon-green' : 'text-red-400'}`}>
+              <p className={`text-xs mb-3 ${replyResult.type === 'success' ? 'text-emerald-400' : 'text-red-400'}`}>
                 {replyResult.message}
               </p>
             )}
@@ -3634,7 +3643,7 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
               <button
                 onClick={handleReply}
                 disabled={!replyText.trim() || sending}
-                className="flex-1 py-2.5 rounded-xl bg-neon-green/10 border border-neon-green/30 text-neon-green font-semibold text-sm btn-press disabled:opacity-50 flex items-center justify-center gap-2"
+                className="flex-1 py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm btn-press disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {sending ? 'Sending...' : 'Send Reply'}
               </button>
@@ -3731,23 +3740,23 @@ function NotificationsAdminTab() {
     <div className="space-y-6">
       <SectionHeader title="Send Notifications" />
       <div className="glass-card rounded-2xl p-5">
-        <div className="flex items-center gap-2 mb-4"><Megaphone size={18} className="text-neon-green" /><p className="text-sm font-semibold text-white">New announcement</p></div>
+        <div className="flex items-center gap-2 mb-4"><Megaphone size={18} className="text-aurevix-sky" /><p className="text-sm font-semibold text-white">New announcement</p></div>
         <div className="grid sm:grid-cols-2 gap-3 mb-3">
           <label className="text-xs text-gray-400">Category<select value={type} onChange={(e) => setType(e.target.value)} className="w-full mt-1 bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"><option value="info">Important update</option><option value="success">Reward announcement</option><option value="reward">Promotion</option><option value="support">Technical update</option></select></label>
           <label className="text-xs text-gray-400">Audience<select value={targetType} onChange={(e) => setTargetType(e.target.value as 'all' | 'specific')} className="w-full mt-1 bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"><option value="all">All users</option><option value="specific">Specific user</option></select></label>
           <label className="text-xs text-gray-400">Delivery<select value={deliveryChannel} onChange={(e) => setDeliveryChannel(e.target.value as 'both' | 'bot' | 'chat')} className="w-full mt-1 bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"><option value="both">In-app bot and chat</option><option value="bot">In-app bot only</option><option value="chat">Chat only</option></select></label>
         </div>
-        {targetType === 'specific' && <div className="relative mb-3"><Search size={15} className="absolute left-3 top-3 text-gray-500" /><input value={selectedUser ? `${selectedUser.username ? `@${selectedUser.username}` : selectedUser.first_name ?? 'User'} · ${selectedUser.tg_id}` : search} onChange={(e) => { setSelectedUser(null); setSearch(e.target.value); }} placeholder="Search username, user ID, or Telegram ID" className="w-full bg-navy-50 border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-neon-green/40" />{users.length > 0 && !selectedUser && <div className="absolute z-10 top-full left-0 right-0 mt-1 glass-card rounded-xl p-1">{users.map((user) => <button key={user.id} onClick={() => { setSelectedUser(user); setUsers([]); }} className="w-full text-left rounded-lg px-3 py-2 hover:bg-neon-green/10"><p className="text-sm text-white">{user.username ? `@${user.username}` : user.first_name ?? 'Unknown'}</p><p className="text-[10px] text-gray-500">User ID: {user.id} · Telegram ID: {user.tg_id}</p></button>)}</div>}</div>}
-        {deliveryChannel === 'chat' && <p className="text-xs text-neon-cyan bg-neon-cyan/5 border border-neon-cyan/20 rounded-xl px-3 py-2 mb-3">This announcement will be sent only to Telegram chat and will not appear in the in-app notification center.</p>}
-        {deliveryChannel === 'bot' && <p className="text-xs text-neon-green bg-neon-green/5 border border-neon-green/20 rounded-xl px-3 py-2 mb-3">This announcement will appear only in users’ in-app bot inboxes.</p>}
-        <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Notification title" className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-neon-green/40 mb-3" />
-        <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={5000} rows={4} placeholder="Write the announcement message" className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-neon-green/40 resize-none mb-3" />
-        {(title.trim() || message.trim()) && <div className="rounded-xl border border-neon-green/20 bg-neon-green/5 p-3 mb-3"><p className="text-[10px] uppercase tracking-wider text-neon-green mb-2">Preview</p><p className="text-sm font-semibold text-white">{title || 'Notification title'}</p><p className="text-xs text-gray-400 mt-1 whitespace-pre-wrap">{message || 'Your message will appear here.'}</p></div>}
-        {notice && <p className={`text-xs mb-3 ${notice.type === 'error' ? 'text-red-400' : notice.type === 'warning' ? 'text-amber-300' : 'text-neon-green'}`}>{notice.message}</p>}
-        <button onClick={handleSend} disabled={sending || !title.trim() || !message.trim() || (targetType === 'specific' && !selectedUser)} className="w-full py-2.5 rounded-xl bg-neon-green/10 border border-neon-green/30 text-neon-green font-semibold text-sm disabled:opacity-50">{sending ? 'Sending...' : 'Send notification'}</button>
+        {targetType === 'specific' && <div className="relative mb-3"><Search size={15} className="absolute left-3 top-3 text-gray-500" /><input value={selectedUser ? `${selectedUser.username ? `@${selectedUser.username}` : selectedUser.first_name ?? 'User'} · ${selectedUser.tg_id}` : search} onChange={(e) => { setSelectedUser(null); setSearch(e.target.value); }} placeholder="Search username, user ID, or Telegram ID" className="w-full bg-navy-50 border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-aurevix-electric/60" />{users.length > 0 && !selectedUser && <div className="absolute z-10 top-full left-0 right-0 mt-1 glass-card rounded-xl p-1">{users.map((user) => <button key={user.id} onClick={() => { setSelectedUser(user); setUsers([]); }} className="w-full text-left rounded-lg px-3 py-2 hover:bg-aurevix-electric/10"><p className="text-sm text-white">{user.username ? `@${user.username}` : user.first_name ?? 'Unknown'}</p><p className="text-[10px] text-gray-500">User ID: {user.id} · Telegram ID: {user.tg_id}</p></button>)}</div>}</div>}
+        {deliveryChannel === 'chat' && <p className="text-xs text-aurevix-sky bg-aurevix-electric/10 border border-aurevix-electric/25 rounded-xl px-3 py-2 mb-3">This announcement will be sent only to Telegram chat and will not appear in the in-app notification center.</p>}
+        {deliveryChannel === 'bot' && <p className="text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 rounded-xl px-3 py-2 mb-3">This announcement will appear only in users’ in-app bot inboxes.</p>}
+        <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Notification title" className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-aurevix-electric/60 mb-3" />
+        <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={5000} rows={4} placeholder="Write the announcement message" className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-aurevix-electric/60 resize-none mb-3" />
+        {(title.trim() || message.trim()) && <div className="rounded-xl border border-aurevix-electric/25 bg-aurevix-electric/5 p-3 mb-3"><p className="text-[10px] uppercase tracking-wider text-aurevix-sky mb-2">Preview</p><p className="text-sm font-semibold text-white">{title || 'Notification title'}</p><p className="text-xs text-gray-400 mt-1 whitespace-pre-wrap">{message || 'Your message will appear here.'}</p></div>}
+        {notice && <p className={`text-xs mb-3 ${notice.type === 'error' ? 'text-red-400' : notice.type === 'warning' ? 'text-amber-300' : 'text-emerald-400'}`}>{notice.message}</p>}
+        <button onClick={handleSend} disabled={sending || !title.trim() || !message.trim() || (targetType === 'specific' && !selectedUser)} className="w-full py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm disabled:opacity-50">{sending ? 'Sending...' : 'Send notification'}</button>
       </div>
-      <div><SectionHeader title="Notification history" count={campaigns.length} />{loading ? <div className="text-center text-gray-500 py-8">Loading...</div> : campaigns.length === 0 ? <EmptyState message="No announcements sent yet" /> : <div className="space-y-2">{campaigns.map((campaign) => <div key={campaign.id} className="glass-card rounded-xl p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-semibold text-white">{campaign.title}</p><p className="text-xs text-gray-400 mt-1 whitespace-pre-wrap">{campaign.message}</p></div><StatusBadge status={campaign.status} /></div><div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 text-[10px] text-gray-500"><span>{campaign.target_type === 'all' ? 'All users' : campaign.target_profile?.username ? `@${campaign.target_profile.username}` : 'Specific user'}</span><span className={`font-semibold px-2 py-0.5 rounded border ${campaign.delivery_channel === 'chat' ? 'bg-neon-cyan/10 text-neon-cyan border-neon-cyan/20' : campaign.delivery_channel === 'bot' ? 'bg-neon-green/10 text-neon-green border-neon-green/20' : 'bg-neon-green/10 text-neon-green border-neon-green/20'}`}>{campaign.delivery_channel === 'chat' ? 'Chat only' : campaign.delivery_channel === 'bot' ? 'In-app bot only' : 'In-app bot and chat'}</span><span>{campaign.recipient_count} recipient{campaign.recipient_count === 1 ? '' : 's'}</span><span>{formatDateTime(campaign.created_at)}</span><span>Sent by {campaign.sender_label}</span></div>{campaign.status === 'active' && <div className="flex gap-2 mt-3"><button onClick={() => { setEditing(campaign); setEditTitle(campaign.title); setEditMessage(campaign.message); }} className="flex-1 py-1.5 rounded-lg bg-neon-cyan/10 border border-neon-cyan/20 text-neon-cyan text-xs flex items-center justify-center gap-1"><Edit3 size={12} /> Edit</button><button onClick={() => void handleRecall(campaign)} className="flex-1 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-center justify-center gap-1"><Trash2 size={12} /> Recall</button></div>}</div>)}</div>}</div>
-      {editing && <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditing(null)}><div className="glass-card rounded-2xl p-5 w-full max-w-md" onClick={(event) => event.stopPropagation()}><div className="flex items-center justify-between mb-4"><h3 className="text-base font-bold text-white">Edit notification</h3><button onClick={() => setEditing(null)} className="text-gray-400"><X size={20} /></button></div><input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} maxLength={120} className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3" /><textarea value={editMessage} onChange={(e) => setEditMessage(e.target.value)} maxLength={5000} rows={5} className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white resize-none mb-4" /><button onClick={() => void handleEdit()} className="w-full py-2.5 rounded-xl bg-neon-green/10 border border-neon-green/30 text-neon-green font-semibold text-sm">Save changes</button></div></div>}
+      <div><SectionHeader title="Notification history" count={campaigns.length} />{loading ? <div className="text-center text-gray-500 py-8">Loading...</div> : campaigns.length === 0 ? <EmptyState message="No announcements sent yet" /> : <div className="space-y-2">{campaigns.map((campaign) => <div key={campaign.id} className="glass-card rounded-xl p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-semibold text-white">{campaign.title}</p><p className="text-xs text-gray-400 mt-1 whitespace-pre-wrap">{campaign.message}</p></div><StatusBadge status={campaign.status} /></div><div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 text-[10px] text-gray-500"><span>{campaign.target_type === 'all' ? 'All users' : campaign.target_profile?.username ? `@${campaign.target_profile.username}` : 'Specific user'}</span><span className={`font-semibold px-2 py-0.5 rounded border ${campaign.delivery_channel === 'chat' ? 'bg-aurevix-electric/15 text-aurevix-sky border-aurevix-electric/30' : campaign.delivery_channel === 'bot' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'}`}>{campaign.delivery_channel === 'chat' ? 'Chat only' : campaign.delivery_channel === 'bot' ? 'In-app bot only' : 'In-app bot and chat'}</span><span>{campaign.recipient_count} recipient{campaign.recipient_count === 1 ? '' : 's'}</span><span>{formatDateTime(campaign.created_at)}</span><span>Sent by {campaign.sender_label}</span></div>{campaign.status === 'active' && <div className="flex gap-2 mt-3"><button onClick={() => { setEditing(campaign); setEditTitle(campaign.title); setEditMessage(campaign.message); }} className="flex-1 py-1.5 rounded-lg bg-aurevix-electric/15 border border-aurevix-electric/35 text-aurevix-sky text-xs flex items-center justify-center gap-1"><Edit3 size={12} /> Edit</button><button onClick={() => void handleRecall(campaign)} className="flex-1 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-center justify-center gap-1"><Trash2 size={12} /> Recall</button></div>}</div>)}</div>}</div>
+      {editing && <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditing(null)}><div className="glass-card rounded-2xl p-5 w-full max-w-md" onClick={(event) => event.stopPropagation()}><div className="flex items-center justify-between mb-4"><h3 className="text-base font-bold text-white">Edit notification</h3><button onClick={() => setEditing(null)} className="text-gray-400"><X size={20} /></button></div><input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} maxLength={120} className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none" /><textarea value={editMessage} onChange={(e) => setEditMessage(e.target.value)} maxLength={5000} rows={5} className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white resize-none mb-4 focus:border-aurevix-electric/60 focus:outline-none" /><button onClick={() => void handleEdit()} className="w-full py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm">Save changes</button></div></div>}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
 
-const THEME_KEY = 'mintrix_theme';
+const THEME_KEY = 'aurevix_theme';
 
 export type ThemeMode = 'dark' | 'light' | 'system';
 

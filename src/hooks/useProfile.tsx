@@ -12,7 +12,7 @@ type ProfileContextValue = {
   miningRate: number;
 };
 
-const FREE_MINING_RATE = 0.01;
+const FREE_MINING_RATE = 0.05 / 24;
 
 async function creditBackgroundMining(profile: Profile): Promise<Profile> {
   if (!profile.wallet_address) return profile;
@@ -46,7 +46,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       const p = await Promise.race([
         getOrCreateProfile(),
         new Promise<null>((_, reject) => {
-          window.setTimeout(() => reject(new Error('Telegram verification timed out. Please reopen Mintrix from Telegram.')), 15000);
+          window.setTimeout(() => reject(new Error('Telegram verification timed out. Please reopen AUREVIX from Telegram.')), 15000);
         }),
       ]);
       if (p?.is_banned) {

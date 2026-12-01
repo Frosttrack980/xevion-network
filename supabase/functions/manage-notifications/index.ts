@@ -1,10 +1,12 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import {
+  buildCorsHeaders,
+  constantTimeEqual,
+  getAppUrl,
+  isAdminAuthorized,
+} from '../_shared/config.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey, X-Admin-Secret',
-};
+const corsHeaders = buildCorsHeaders('GET, POST, PATCH, DELETE, OPTIONS', 'X-Admin-Secret');
 
 const allowedTypes = new Set(['info', 'success', 'reward', 'support']);
 const userCorsHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
@@ -23,15 +25,6 @@ type AnnouncementBody = {
 
 function response(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: userCorsHeaders });
-}
-
-function constantTimeEqual(left: string, right: string): boolean {
-  if (left.length !== right.length) return false;
-  let difference = 0;
-  for (let index = 0; index < left.length; index += 1) {
-    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
-  }
-  return difference === 0;
 }
 
 async function verifyTelegramInitData(initData: string): Promise<TelegramUser | null> {
@@ -67,17 +60,8 @@ async function getServiceClient() {
   return createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 }
 
-function getAdminSecret(req: Request): string | null {
-  return req.headers.get('x-admin-secret');
-}
-
 function escapeTelegramHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-async function requireAdmin(req: Request): Promise<boolean> {
-  const expected = Deno.env.get('ADMIN_SECRET');
-  return Boolean(expected && getAdminSecret(req) && getAdminSecret(req) === expected);
 }
 
 function validateAnnouncement(body: AnnouncementBody) {
@@ -100,7 +84,9 @@ Deno.serve(async (req: Request) => {
     const supabase = await getServiceClient();
     const url = new URL(req.url);
 
-    if (req.method === 'GET' && await requireAdmin(req)) {
+    const isAdmin = isAdminAuthorized(req);
+
+    if (req.method === 'GET' && isAdmin) {
       if (url.searchParams.get('resource') === 'users') {
         const search = url.searchParams.get('search')?.trim() ?? '';
         if (!search) return response({ users: [] });
@@ -127,7 +113,7 @@ Deno.serve(async (req: Request) => {
       return response({ campaigns: data ?? [] });
     }
 
-    if (!await requireAdmin(req)) {
+    if (!isAdmin) {
       const body = await req.json().catch(() => ({}));
       const telegramUser = await verifyTelegramInitData(body.initData ?? '');
       if (!telegramUser) return response({ error: 'Unauthorized' }, 401);
@@ -221,6 +207,7 @@ Deno.serve(async (req: Request) => {
       let telegramSentCount = 0;
       let telegramFailureCount = 0;
       const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
+      const appUrl = getAppUrl();
       if (announcement.deliveryChannel !== 'bot' && botToken) {
         const telegramApiUrl = `https://api.telegram.org/bot${botToken}/sendMessage`;
         for (const recipient of recipients) {
@@ -232,11 +219,13 @@ Deno.serve(async (req: Request) => {
               chat_id: recipient.tg_id,
               text: `<b>${escapeTelegramHtml(announcement.title)}</b>\n\n${escapeTelegramHtml(announcement.message)}`,
               parse_mode: 'HTML',
-              reply_markup: {
-                inline_keyboard: [[
-                  { text: 'Open Mintrix', web_app: { url: 'https://mintrix-preview.pages.dev' } },
-                ]],
-              },
+              ...(appUrl ? {
+                reply_markup: {
+                  inline_keyboard: [[
+                    { text: 'Open AUREVIX', web_app: { url: appUrl } },
+                  ]],
+                },
+              } : {}),
             }),
           });
           const telegramData = await telegramResponse.json().catch(() => null);
@@ -263,7 +252,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    if ((req.method === 'PATCH' || req.method === 'DELETE') && await requireAdmin(req)) {
+    if ((req.method === 'PATCH' || req.method === 'DELETE') && isAdmin) {
       const body = await req.json();
       const campaignId = body.campaignId;
       if (!campaignId) return response({ error: 'Invalid notification' }, 400);
@@ -332,6 +321,7 @@ Deno.serve(async (req: Request) => {
       let telegramUpdatedCount = 0;
       let telegramFailureCount = 0;
       const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
+      const appUrl = getAppUrl();
       if (botToken) {
         const telegramApiUrl = `https://api.telegram.org/bot${botToken}/editMessageText`;
         for (const notification of campaignNotifications ?? []) {
@@ -345,11 +335,13 @@ Deno.serve(async (req: Request) => {
               message_id: notification.telegram_message_id,
               text: `<b>${escapeTelegramHtml(title)}</b>\n\n${escapeTelegramHtml(message)}`,
               parse_mode: 'HTML',
-              reply_markup: {
-                inline_keyboard: [[
-                  { text: 'Open Mintrix', web_app: { url: 'https://mintrix-preview.pages.dev' } },
-                ]],
-              },
+              ...(appUrl ? {
+                reply_markup: {
+                  inline_keyboard: [[
+                    { text: 'Open AUREVIX', web_app: { url: appUrl } },
+                  ]],
+                },
+              } : {}),
             }),
           });
           const telegramData = await telegramResponse.json().catch(() => null);

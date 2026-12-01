@@ -39,8 +39,8 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
   const rate = tonPrice !== null && tonPrice > 0 ? 1 / tonPrice : null;
   const configuredFee = direction === 'mnx_to_ton' ? settings.swap_fee_mnx : settings.swap_fee_ton;
   const fee = Number.isFinite(configuredFee) ? Math.max(configuredFee, REQUIRED_SWAP_FEE) : REQUIRED_SWAP_FEE;
-  const fromToken = direction === 'mnx_to_ton' ? 'MNX' : 'TON';
-  const toToken = direction === 'mnx_to_ton' ? 'TON' : 'MNX';
+  const fromToken = direction === 'mnx_to_ton' ? 'AVX' : 'TON';
+  const toToken = direction === 'mnx_to_ton' ? 'TON' : 'AVX';
   const available = direction === 'mnx_to_ton' ? mnxBalance : tonBalance;
   const amountNumber = Number.parseFloat(amount) || 0;
   const hasEnteredAmount = amount !== '' && amountNumber > 0 && Number.isFinite(amountNumber);
@@ -140,69 +140,69 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
   }, [amountNumber, direction, fromToken, play, profile, refresh, tonPrice]);
 
   if (!profile) return null;
-  if (success) return <PageShell centered><div className="glass-card w-full max-w-sm rounded-3xl p-8 text-center"><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-neon-green/10"><Check size={32} className="text-neon-green" /></div><h2 className="mb-5 text-xl font-bold text-white">{t.swap_success}</h2><button onClick={() => setSuccess(false)} className="w-full rounded-xl bg-gradient-to-r from-neon-green to-neon-cyan py-3 font-bold text-navy-300">{t.done}</button></div></PageShell>;
+  if (success) return <PageShell centered><div className="glass-card-cyan w-full max-w-sm rounded-3xl p-8 text-center"><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/10 border border-emerald-500/25"><Check size={32} className="text-emerald-400" /></div><h2 className="mb-5 text-xl font-bold text-white">{t.swap_success}</h2><button onClick={() => setSuccess(false)} className="w-full rounded-xl btn-aurevix-primary py-3 font-bold">{t.done}</button></div></PageShell>;
 
-  if (confirming) return <PageShell><Header title={t.swap_confirm} onBack={() => setConfirming(false)} /><div className="glass-card mb-4 space-y-4 rounded-3xl p-5"><Summary label={t.swap_from} value={`${formatBalance(amountNumber)} ${fromToken}`} /><Summary label={t.swap_to} value={`${formatBalance(receive)} ${toToken}`} tone="green" /><Summary label={t.swap_fee} value={`${formatBalance(fee)} ${fromToken}`} tone="yellow" /><Summary label={t.swap_rate} value={rate === null ? t.swap_loading : direction === 'mnx_to_ton' ? `1 MNX = ${formatBalance(rate)} TON` : `1 TON = ${formatBalance(1 / rate)} MNX`} tone="cyan" /><Summary label={t.swap_total_debited} value={`${formatBalance(total)} ${fromToken}`} /></div>{error && <ErrorMessage message={error} />}<button onClick={() => void confirm()} disabled={submitting} className="w-full rounded-2xl bg-gradient-to-r from-neon-green to-neon-cyan py-4 font-bold text-navy-300 disabled:opacity-50">{submitting ? <span className="flex justify-center gap-2"><Loader2 size={18} className="animate-spin" />{t.processing_dots}</span> : t.swap_confirm}</button></PageShell>;
+  if (confirming) return <PageShell><Header title={t.swap_confirm} onBack={() => setConfirming(false)} /><div className="glass-card mb-4 space-y-4 rounded-3xl p-5"><Summary label={t.swap_from} value={`${formatBalance(amountNumber)} ${fromToken}`} /><Summary label={t.swap_to} value={`${formatBalance(receive)} ${toToken}`} tone="green" /><Summary label={t.swap_fee} value={`${formatBalance(fee)} ${fromToken}`} tone="yellow" /><Summary label={t.swap_rate} value={rate === null ? t.swap_loading : direction === 'mnx_to_ton' ? `1 AVX = ${formatBalance(rate)} TON` : `1 TON = ${formatBalance(1 / rate)} AVX`} tone="cyan" /><Summary label={t.swap_total_debited} value={`${formatBalance(total)} ${fromToken}`} /></div>{error && <ErrorMessage message={error} />}<button onClick={() => void confirm()} disabled={submitting} className="w-full rounded-2xl btn-aurevix-primary py-4 font-bold disabled:opacity-50">{submitting ? <span className="flex justify-center gap-2"><Loader2 size={18} className="animate-spin" />{t.processing_dots}</span> : t.swap_confirm}</button></PageShell>;
 
   const rateLabel = rate === null ? t.swap_loading_rate : direction === 'mnx_to_ton'
-    ? `1 MNX = ${formatBalance(rate)} TON`
-    : `1 TON = ${formatBalance(1 / rate)} MNX`;
+    ? `1 AVX = ${formatBalance(rate)} TON`
+    : `1 TON = ${formatBalance(1 / rate)} AVX`;
 
   return <PageShell>
     <Header title={t.swap_header_title} subtitle={t.swap_header_subtitle} onBack={onBack} showSwapIcon />
 
-    <div className="glass-card-cyan mb-4 rounded-2xl border border-neon-cyan/15 p-4 shadow-[0_12px_32px_rgba(0,180,255,0.06)]">
+    <div className="glass-card-cyan mb-4 rounded-2xl border border-aurevix-electric/25 p-4">
       <div className="grid grid-cols-2 gap-4">
         <div>
           <p className="mb-1 text-xs font-medium text-gray-500">{t.swap_ton_balance}</p>
-          <p className="tabular-nums text-2xl font-bold tracking-tight text-neon-cyan">{formatBalance(tonBalance)}</p>
-          <p className="mt-1 text-sm font-semibold text-neon-cyan/80">TON</p>
+          <p className="tabular-nums text-2xl font-bold tracking-tight text-aurevix-sky">{formatBalance(tonBalance)}</p>
+          <p className="mt-1 text-sm font-semibold text-aurevix-sky/80">TON</p>
         </div>
         <div className="text-right">
           <p className="mb-1 text-xs font-medium text-gray-500">{t.swap_mnx_balance}</p>
           <p className="tabular-nums text-2xl font-bold tracking-tight text-white">{formatBalance(mnxBalance)}</p>
-          <p className="mt-1 text-sm font-semibold text-gray-300">MNX</p>
+          <p className="mt-1 text-sm font-semibold text-aurevix-silver">AVX</p>
         </div>
       </div>
     </div>
 
-    <div className="rounded-2xl border border-neon-cyan/30 bg-navy-100/70 p-3 shadow-[0_16px_40px_rgba(0,180,255,0.08)] sm:p-4">
+    <div className="glass-card rounded-2xl border border-aurevix-electric/30 p-3 sm:p-4">
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="text-base font-semibold text-gray-300">{t.swap_you_pay}</h2>
-        <div className="flex items-center gap-3 text-sm text-neon-cyan">
+        <div className="flex items-center gap-3 text-sm text-aurevix-sky">
           <span className="text-xs">{t.swap_available.replace('{amount}', formatBalance(available)).replace('{token}', fromToken)}</span>
-          <button onClick={handleMax} disabled={maxAmount <= 0} className="font-bold text-neon-green underline underline-offset-2 transition-colors hover:text-white disabled:opacity-40">{t.swap_max_btn}</button>
+          <button onClick={handleMax} disabled={maxAmount <= 0} className="font-bold text-aurevix-electric underline underline-offset-2 transition-colors hover:text-aurevix-sky disabled:opacity-40">{t.swap_max_btn}</button>
         </div>
       </div>
-      <div className="min-w-0 rounded-2xl border border-neon-cyan/40 bg-navy-50/45 p-3">
+      <div className="min-w-0 rounded-2xl border border-aurevix-silver/20 bg-navy-200/70 p-3">
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,44%)] items-center gap-2 sm:gap-3">
           <input type="text" inputMode="decimal" value={amount} onChange={(event) => handleAmountChange(event.target.value)} placeholder="0" className="tabular-nums min-w-0 w-full bg-transparent text-2xl font-bold tracking-tight text-white outline-none placeholder:text-gray-600" />
-          <button type="button" onClick={switchDirection} className="flex min-w-0 w-full max-w-full items-center justify-center gap-1.5 overflow-hidden rounded-full border border-neon-cyan/40 bg-navy-100 px-2 py-2.5 text-base font-bold text-white shadow-inner shadow-neon-cyan/10 sm:gap-2 sm:px-4">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-neon-green to-neon-cyan text-navy-300">{fromToken === 'MNX' ? 'M' : 'T'}</span>
-            <span className="truncate">{fromToken}</span><ChevronDown size={18} className="shrink-0 text-neon-cyan" />
+          <button type="button" onClick={switchDirection} className="flex min-w-0 w-full max-w-full items-center justify-center gap-1.5 overflow-hidden rounded-full border border-aurevix-electric/40 bg-navy-100 px-2 py-2.5 text-base font-bold text-white sm:gap-2 sm:px-4">
+            <span className="text-on-accent flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-aurevix-electric to-aurevix-deep border border-aurevix-sky/40">{fromToken === 'AVX' ? 'A' : 'T'}</span>
+            <span className="truncate">{fromToken}</span><ChevronDown size={18} className="shrink-0 text-aurevix-sky" />
           </button>
         </div>
         <p className="mt-1 text-sm text-gray-400">≈ {hasValidAmount && receive > 0 ? formatBalance(receive) : '0.000000'} {toToken}</p>
       </div>
 
       <div className="relative my-5 flex items-center justify-center">
-        <div className="absolute inset-x-0 h-px bg-neon-cyan/35" />
-        <button type="button" onClick={switchDirection} className="relative flex h-14 w-14 items-center justify-center rounded-full border border-neon-green bg-navy-100 text-neon-green shadow-[0_0_18px_rgba(0,255,157,0.16)]" aria-label={t.swap_switch}><ArrowDownUp size={27} /></button>
+        <div className="absolute inset-x-0 h-px bg-aurevix-silver/20" />
+        <button type="button" onClick={switchDirection} className="relative flex h-12 w-12 items-center justify-center rounded-full border border-aurevix-electric bg-navy-200 text-aurevix-sky shadow-aurevix hover:border-aurevix-sky transition-colors" aria-label={t.swap_switch}><ArrowDownUp size={22} /></button>
       </div>
 
-      <div className="mb-4 min-w-0 rounded-2xl border border-neon-cyan/40 bg-navy-50/45 p-3">
+      <div className="mb-4 min-w-0 rounded-2xl border border-aurevix-silver/20 bg-navy-200/70 p-3">
         <div className="mb-2 text-base font-semibold text-gray-300">{t.swap_you_receive} <span className="text-sm font-normal text-gray-500">{t.swap_estimated}</span></div>
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,44%)] items-center gap-2 sm:gap-3">
-          <span className="tabular-nums min-w-0 truncate text-2xl font-bold tracking-tight text-neon-green">{hasValidAmount && receive > 0 ? formatBalance(receive) : '0.000000'}</span>
-          <button type="button" onClick={switchDirection} className="flex min-w-0 w-full max-w-full items-center justify-center gap-1.5 overflow-hidden rounded-full border border-neon-cyan/40 bg-navy-100 px-2 py-2.5 text-base font-bold text-white shadow-inner shadow-neon-cyan/10 sm:gap-2 sm:px-4">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-neon-cyan to-blue-500 text-white">{toToken === 'TON' ? 'T' : 'M'}</span>
-            <span className="truncate">{toToken}</span><ChevronDown size={18} className="shrink-0 text-neon-cyan" />
+          <span className="tabular-nums min-w-0 truncate text-2xl font-bold tracking-tight text-emerald-400">{hasValidAmount && receive > 0 ? formatBalance(receive) : '0.000000'}</span>
+          <button type="button" onClick={switchDirection} className="flex min-w-0 w-full max-w-full items-center justify-center gap-1.5 overflow-hidden rounded-full border border-aurevix-electric/40 bg-navy-100 px-2 py-2.5 text-base font-bold text-white sm:gap-2 sm:px-4">
+            <span className="text-on-accent flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-aurevix-sky to-aurevix-electric">{toToken === 'TON' ? 'T' : 'A'}</span>
+            <span className="truncate">{toToken}</span><ChevronDown size={18} className="shrink-0 text-aurevix-sky" />
           </button>
         </div>
         <p className="mt-1 text-sm text-gray-400">≈ {hasValidAmount && receive > 0 ? formatBalance(receive) : '0.000000'} {toToken}</p>
       </div>
 
-      <div className="mb-4 space-y-0 rounded-2xl border border-neon-cyan/25 bg-navy-50/30 px-3 py-2.5">
+      <div className="mb-4 space-y-1 rounded-2xl border border-aurevix-silver/15 bg-navy-300/60 px-3.5 py-2.5">
         <Info label={t.swap_exchange_rate} value={rateLabel.replace(t.swap_loading_rate, t.swap_loading)} tone="cyan" />
         <Info label={t.swap_swap_fee} value={`${formatBalance(fee)} ${fromToken}`} tone="yellow" />
         <Info label={t.swap_you_will_receive} value={`${formatBalance(receive)} ${toToken}`} tone="green" />
@@ -210,14 +210,14 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
       </div>
       {error && <ErrorMessage message={error} />}
       {insufficient && !error && <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-xs text-red-400"><AlertCircle size={14} className="shrink-0" />{direction === 'mnx_to_ton' ? t.swap_insufficient : t.swap_insufficient_ton}</div>}
-      <button onClick={submit} disabled={!canSwap} className="w-full rounded-2xl bg-gradient-to-r from-neon-green to-neon-cyan py-3.5 text-base font-bold text-navy-300 shadow-neon-green-lg transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40">{t.swap_review} <ArrowRight className="ml-2 inline" size={22} /></button>
+      <button onClick={submit} disabled={!canSwap} className="w-full rounded-2xl btn-aurevix-primary py-3.5 text-base font-bold transition-all disabled:cursor-not-allowed disabled:opacity-40">{t.swap_review} <ArrowRight className="ml-2 inline" size={20} /></button>
     </div>
 
     <div className="mt-6">
       <p className="mb-2 text-sm font-semibold text-gray-300">{t.swap_history}</p>
       {history.length === 0 ? (
-        <div className="glass-card flex flex-col items-center justify-center rounded-xl border border-neon-cyan/10 p-6 text-center">
-          <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-navy-50/60">
+        <div className="glass-card flex flex-col items-center justify-center rounded-xl border border-aurevix-silver/15 p-6 text-center">
+          <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-navy-100/70">
             <Clock size={20} className="text-gray-600" />
           </div>
           <p className="text-xs text-gray-500">{t.swap_no_history}</p>
@@ -225,10 +225,10 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
       ) : (
         <div className="space-y-2">
           {history.map((item) => {
-            const itemFrom = item.direction === 'mnx_to_ton' ? 'MNX' : 'TON';
-            const itemTo = item.direction === 'mnx_to_ton' ? 'TON' : 'MNX';
+            const itemFrom = item.direction === 'mnx_to_ton' ? 'AVX' : 'TON';
+            const itemTo = item.direction === 'mnx_to_ton' ? 'TON' : 'AVX';
             return (
-              <div key={item.id} className="glass-card rounded-xl border border-neon-cyan/10 p-3">
+              <div key={item.id} className="glass-card rounded-xl border border-aurevix-silver/15 p-3">
                 <div className="mb-1 grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
                   <div className="flex min-w-0 items-center gap-2 whitespace-nowrap tabular-nums text-xs font-bold text-white">
                     <span className="min-w-0 truncate">{formatBalance(item.amount_in)} {itemFrom}</span>
@@ -238,7 +238,7 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
                   <SwapStatusBadge status={item.status} t={t} />
                 </div>
                 <div className="flex items-center justify-between">
-                  <DirectionLabel from={itemFrom} to={itemTo} className="text-[10px] font-semibold text-neon-cyan" />
+                  <DirectionLabel from={itemFrom} to={itemTo} className="text-[10px] font-semibold text-aurevix-sky" />
                   <p className="text-[10px] text-gray-600">{formatDateTime(item.created_at)}</p>
                 </div>
               </div>
@@ -253,11 +253,11 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
 function DirectionLabel({ from, to, className = '' }: { from: string; to: string; className?: string }) { return <span className={`inline-flex items-center justify-center gap-1 whitespace-nowrap ${className}`}><span>{from}</span><span className="inline-flex w-3 shrink-0 justify-center"><ArrowRight size={12} strokeWidth={2.5} aria-hidden="true" /></span><span>{to}</span></span>; }
 
 function SwapStatusBadge({ status, t }: { status: 'completed' | 'failed'; t: ReturnType<typeof useLanguage>['t'] }) {
-  if (status === 'completed') return <span className="flex items-center gap-1 text-[10px] font-bold text-neon-green"><Check size={10} /> {t.swap_status_completed}</span>;
+  if (status === 'completed') return <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-400"><Check size={10} /> {t.swap_status_completed}</span>;
   return <span className="flex items-center gap-1 text-[10px] font-bold text-red-400"><XCircle size={10} /> {t.swap_status_failed}</span>;
 }
 
-function Header({ title, subtitle, onBack, showSwapIcon = false }: { title: ReactNode; subtitle?: string; onBack?: () => void; showSwapIcon?: boolean }) { return <div className="mb-6 flex items-center gap-3">{onBack && <button onClick={onBack} className="rounded-xl p-2 glass-card btn-press"><ArrowLeft size={20} className="text-neon-green" /></button>}{showSwapIcon && <ArrowLeftRight size={42} strokeWidth={2.5} className="shrink-0 text-neon-cyan" /> }<div className="min-w-0"><h1 className="text-2xl font-bold leading-tight gradient-text">{title}</h1>{subtitle && <p className="gradient-text mt-1 text-xs font-semibold tracking-wide">{subtitle}</p>}</div></div>; }
-function Summary({ label, value, tone = 'white' }: { label: string; value: string; tone?: 'white' | 'green' | 'yellow' | 'cyan' }) { const colors = { white: 'text-white', green: 'text-neon-green', yellow: 'text-yellow-400', cyan: 'text-neon-cyan' }; return <div className="flex justify-between"><span className="text-sm text-gray-500">{label}</span><span className={`numeric-display tabular-nums font-bold ${colors[tone]}`}>{value}</span></div>; }
-function Info({ label, value, tone, icon }: { label: string; value: string; tone: 'cyan' | 'yellow' | 'green' | 'muted'; icon?: ReactNode }) { const colors = { cyan: 'text-neon-cyan', yellow: 'text-yellow-400', green: 'text-neon-green', muted: 'text-gray-400' }; return <div className="flex items-center justify-between text-[11px]"><span className="flex items-center gap-1 text-gray-500">{icon}{label}</span><span className={`numeric-display tabular-nums font-medium ${colors[tone]}`}>{value}</span></div>; }
+function Header({ title, subtitle, onBack, showSwapIcon = false }: { title: ReactNode; subtitle?: string; onBack?: () => void; showSwapIcon?: boolean }) { return <div className="mb-6 flex items-center gap-3">{onBack && <button onClick={onBack} className="rounded-xl p-2 glass-card btn-press"><ArrowLeft size={20} className="text-aurevix-sky" /></button>}{showSwapIcon && <ArrowLeftRight size={36} strokeWidth={2.2} className="shrink-0 text-aurevix-sky" /> }<div className="min-w-0"><h1 className="text-2xl font-bold leading-tight gradient-text">{title}</h1>{subtitle && <p className="text-aurevix-silver/80 mt-1 text-xs font-medium tracking-wide">{subtitle}</p>}</div></div>; }
+function Summary({ label, value, tone = 'white' }: { label: string; value: string; tone?: 'white' | 'green' | 'yellow' | 'cyan' }) { const colors = { white: 'text-white', green: 'text-emerald-400', yellow: 'text-amber-400', cyan: 'text-aurevix-sky' }; return <div className="flex justify-between"><span className="text-sm text-gray-500">{label}</span><span className={`numeric-display tabular-nums font-bold ${colors[tone]}`}>{value}</span></div>; }
+function Info({ label, value, tone, icon }: { label: string; value: string; tone: 'cyan' | 'yellow' | 'green' | 'muted'; icon?: ReactNode }) { const colors = { cyan: 'text-aurevix-sky', yellow: 'text-amber-400', green: 'text-emerald-400', muted: 'text-gray-400' }; return <div className="flex items-center justify-between text-[11px]"><span className="flex items-center gap-1 text-gray-500">{icon}{label}</span><span className={`numeric-display tabular-nums font-medium ${colors[tone]}`}>{value}</span></div>; }
 function ErrorMessage({ message }: { message: string }) { return <div className="mb-3 flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-red-400"><AlertCircle size={15} className="mt-0.5 shrink-0" /><p className="text-sm">{message}</p></div>; }

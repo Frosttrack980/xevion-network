@@ -1,12 +1,12 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import {
+  buildCorsHeaders,
+  getAppUrl,
+  isAdminAuthorized,
+} from '../_shared/config.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey, X-Admin-Secret',
-};
+const corsHeaders = buildCorsHeaders('GET, POST, PUT, DELETE, OPTIONS', 'X-Admin-Secret');
 const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
-const appUrl = 'https://mintrix-preview.pages.dev';
 const functionVersion = '2026-10-26-withdrawal-telegram-cleanup-v4';
 
 function response(body: unknown, status = 200) {
@@ -109,6 +109,7 @@ function toUserFriendlyAddress(rawAddress: string, bounceable = false): string {
 }
 
 async function sendTelegramMessage(botToken: string, chatId: number, text: string): Promise<number> {
+  const appUrl = getAppUrl();
   const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -116,7 +117,7 @@ async function sendTelegramMessage(botToken: string, chatId: number, text: strin
       chat_id: chatId,
       text,
       parse_mode: 'HTML',
-      reply_markup: { inline_keyboard: [[{ text: 'Open Mintrix', web_app: { url: appUrl } }]] },
+      ...(appUrl ? { reply_markup: { inline_keyboard: [[{ text: 'Open AUREVIX', web_app: { url: appUrl } }]] } } : {}),
     }),
   });
   const data = await telegramResponse.json().catch(() => null) as { ok?: boolean; result?: { message_id?: number }; description?: string } | null;
@@ -199,8 +200,7 @@ Deno.serve(async (req: Request) => {
 
   let failureStage = 'request validation';
   try {
-    const adminSecret = Deno.env.get('ADMIN_SECRET');
-    if (!adminSecret || req.headers.get('x-admin-secret') !== adminSecret) return response({ error: 'Unauthorized' }, 401);
+    if (!isAdminAuthorized(req)) return response({ error: 'Unauthorized' }, 401);
 
     const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
     if (req.method !== 'POST') return response({ error: 'Method not allowed' }, 405);
@@ -303,7 +303,7 @@ Deno.serve(async (req: Request) => {
           const message = body.action === 'approve'
             ? `<b>✅ Withdrawal Request Approved</b>\n\nYour withdrawal request for <b>${escapeHtml(amount)} TON</b> has been approved and is being prepared for payment.\n\n💰 Wallet: <code>${escapeHtml(wallet)}</code>\n\n📩 We will notify you once the payment has been sent.`
             : body.action === 'reject'
-              ? `<b>⚠️ Withdrawal Request Declined</b>\n\nYour withdrawal request for <b>${escapeHtml(amount)} TON</b> was declined after review.\n\n💬 Please contact Mintrix Support if you have questions.`
+              ? `<b>⚠️ Withdrawal Request Declined</b>\n\nYour withdrawal request for <b>${escapeHtml(amount)} TON</b> was declined after review.\n\n💬 Please contact AUREVIX Support if you have questions.`
               : `<b>💸 Withdrawal Payment Successful</b>\n\n🎉 Your withdrawal of <b>${escapeHtml(amount)} TON</b> has been processed successfully.\n\n💰 Wallet: <code>${escapeHtml(wallet)}</code>\n\n🔗 Transaction Hash: <code>${escapeHtml(typeof body.txHash === 'string' ? body.txHash.trim() : '')}</code>`;
           const sentMessageId = await sendTelegramMessage(botToken, chatId, message);
           try {
@@ -404,14 +404,15 @@ Deno.serve(async (req: Request) => {
           '',
           `🔗 Transaction Hash: <code>${escapeHtml(typeof body.txHash === 'string' ? body.txHash.trim() : '')}</code>`,
           '',
-          '🙏 Thank you for being part of Mintrix.',
+          '🙏 Thank you for being part of AUREVIX.',
           '',
         ].join('\n');
         try {
+          const appUrl = getAppUrl();
           const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/editMessageText`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ chat_id: chatId, message_id: tgMessageId, text: message, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: 'Open Mintrix', web_app: { url: appUrl } }]] } }),
+            body: JSON.stringify({ chat_id: chatId, message_id: tgMessageId, text: message, parse_mode: 'HTML', ...(appUrl ? { reply_markup: { inline_keyboard: [[{ text: 'Open AUREVIX', web_app: { url: appUrl } }]] } } : {}) }),
           });
           const telegramData = await telegramResponse.json().catch(() => null) as { ok?: boolean; description?: string } | null;
           if (!telegramResponse.ok || !telegramData?.ok) {
@@ -524,7 +525,7 @@ Deno.serve(async (req: Request) => {
             '',
             `Your withdrawal request for <b>${escapeHtml(Number(request.amount).toFixed(6))} TON</b> was declined after review.`,
             '',
-            typeof body.adminNote === 'string' && body.adminNote.trim() ? `💬 Note: ${escapeHtml(body.adminNote.trim())}` : '💬 Please contact Mintrix Support if you have questions.',
+            typeof body.adminNote === 'string' && body.adminNote.trim() ? `💬 Note: ${escapeHtml(body.adminNote.trim())}` : '💬 Please contact AUREVIX Support if you have questions.',
           ].join('\n')
         : [
             '<b>💸 Withdrawal Payment Successful</b>',
@@ -534,7 +535,7 @@ Deno.serve(async (req: Request) => {
             `💰 Wallet: <code>${escapeHtml(displayWalletAddress)}</code>`,
             `🔗 Transaction Hash: <code>${escapeHtml(typeof body.txHash === 'string' ? body.txHash.trim() : '')}</code>`,
             '',
-            '🙏 Thank you for being part of Mintrix.',
+            '🙏 Thank you for being part of AUREVIX.',
             '',
           ].join('\n');
 

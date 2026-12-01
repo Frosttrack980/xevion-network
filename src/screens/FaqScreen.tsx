@@ -27,16 +27,16 @@ export function FaqScreen({ onBack }: { onBack: () => void }) {
     <PageShell>
       <div className="flex items-center gap-3 mb-6">
         <button onClick={onBack} className="p-2 rounded-xl glass-card btn-press">
-          <ArrowLeft size={20} className="text-neon-cyan" />
+          <ArrowLeft size={20} className="text-aurevix-sky" />
         </button>
         <h1 className="text-2xl font-bold gradient-text">{t.faq_title}</h1>
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         {faqs.map((faq, i) => {
           const isOpen = expanded === i;
           return (
-            <div key={i} className="glass-card rounded-2xl overflow-hidden">
+            <div key={i} className={`glass-card rounded-2xl overflow-hidden transition-colors ${isOpen ? 'border-aurevix-electric/35' : ''}`}>
               <button
                 onClick={() => {
                   haptic('light');
@@ -48,11 +48,11 @@ export function FaqScreen({ onBack }: { onBack: () => void }) {
                 <span className="text-sm font-medium text-white pr-3">{faq.q}</span>
                 <ChevronDown
                   size={18}
-                  className={`text-gray-400 flex-shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                  className={`flex-shrink-0 transition-transform ${isOpen ? 'rotate-180 text-aurevix-sky' : 'text-gray-400'}`}
                 />
               </button>
               {isOpen && (
-                <div className="px-4 pb-4 text-sm text-gray-400 animate-slide-up">
+                <div className="px-4 pb-4 text-sm text-gray-400 leading-relaxed animate-slide-up">
                   {faq.a.replace(
                     /\{minimum\}/g,
                     minimum === undefined ? t.loading_dots : minimum === null ? t.min_withdrawal_unavailable : String(minimum),
