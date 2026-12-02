@@ -17,6 +17,7 @@ import {
   resolveCorsOrigin,
   sanitizePostgrestSearch,
   validateAdminTaskCreatePayload,
+  validateAdminTaskUpdatePayload,
   validateSafeTaskActionUrl,
   verifyTelegramInitDataHmac,
   verifyTelegramInitDataHmacDetailed,
@@ -1135,6 +1136,85 @@ describe('Tasks section helpers & admin task validation', () => {
         verificationType: 'referral_count',
         verificationRequirement: 10001,
       }).ok,
+    ).toBe(false);
+  });
+
+  test('validateAdminTaskUpdatePayload allows modifying qualified referrals, normal referrals, and verification type on existing tasks', () => {
+    const existingQualifiedTask = {
+      title: 'Invite 3 friends',
+      verification_type: 'referral_deposit_count',
+      verification_requirement: 3,
+      verification_channel_id: null,
+      verification_channel_username: null,
+      action_url: null,
+    };
+
+    expect(
+      validateAdminTaskUpdatePayload(
+        { verificationRequirement: 7 },
+        existingQualifiedTask,
+      ),
+    ).toEqual({
+      ok: true,
+      updates: { verification_requirement: 7 },
+      effectiveVerificationType: 'referral_deposit_count',
+      newChannelId: null,
+    });
+
+    // Switching an existing task to normal referrals (no deposit) with updated count
+    expect(
+      validateAdminTaskUpdatePayload(
+        { verificationType: 'referral_count', verificationRequirement: 5 },
+        existingQualifiedTask,
+      ),
+    ).toEqual({
+      ok: true,
+      updates: {
+        verification_type: 'referral_count',
+        verification_requirement: 5,
+      },
+      effectiveVerificationType: 'referral_count',
+      newChannelId: null,
+    });
+
+    // Switching a standard link task to qualified referrals requires a valid count
+    const existingLinkTask = {
+      title: 'Share AUREVIX',
+      verification_type: null,
+      verification_requirement: null,
+      verification_channel_id: null,
+      verification_channel_username: null,
+      action_url: 'https://x.com/aurevix',
+    };
+
+    expect(
+      validateAdminTaskUpdatePayload(
+        { verificationType: 'referral_deposit_count' },
+        existingLinkTask,
+      ).ok,
+    ).toBe(false);
+
+    expect(
+      validateAdminTaskUpdatePayload(
+        { verificationType: 'referral_deposit_count', verificationRequirement: 4 },
+        existingLinkTask,
+      ),
+    ).toEqual({
+      ok: true,
+      updates: {
+        verification_type: 'referral_deposit_count',
+        verification_requirement: 4,
+      },
+      effectiveVerificationType: 'referral_deposit_count',
+      newChannelId: null,
+    });
+
+    // Rejects invalid requirement counts on existing tasks
+    expect(
+      validateAdminTaskUpdatePayload(
+        { verificationRequirement: 0 },
+        existingQualifiedTask,
+      ).ok,
     ).toBe(false);
   });
 

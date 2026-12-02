@@ -2966,6 +2966,7 @@ function TasksTab() {
   const [editDescription, setEditDescription] = useState('');
   const [editActionUrl, setEditActionUrl] = useState('');
   const [editIcon, setEditIcon] = useState('check-square');
+  const [editVerificationType, setEditVerificationType] = useState('');
   const [editSortOrder, setEditSortOrder] = useState('100');
   const [editRequirement, setEditRequirement] = useState('1');
   const [editChannelId, setEditChannelId] = useState('');
@@ -2980,9 +2981,11 @@ function TasksTab() {
       actionUrl?: string | null;
       icon?: string;
       sortOrder?: number;
-      verificationRequirement?: number;
+      verificationType?: string | null;
+      verificationRequirement?: number | null;
       verificationChannelId?: string;
-      verificationChannelUsername?: string;
+      verificationChannelUsername?: string | null;
+      ensureInviteLink?: boolean;
       reward?: number;
     };
   } | null>(null);
@@ -3016,11 +3019,15 @@ function TasksTab() {
     void loadTasks();
   }, [loadTasks]);
 
+  const sortTasksList = (list: (Task & { completion_count?: number })[]) =>
+    [...list].sort((a, b) => {
+      if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+      return new Date(a.created_at ?? 0).getTime() - new Date(b.created_at ?? 0).getTime();
+    });
+
   const applyTaskUpdate = (updated: Task) => {
     setTasks((current) =>
-      current
-        .map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
-        .sort((a, b) => a.sort_order - b.sort_order),
+      sortTasksList(current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))),
     );
   };
 
@@ -3094,7 +3101,7 @@ function TasksTab() {
       setCreateError(result.error ?? 'Could not create task.');
       return;
     }
-    setTasks((current) => [...current, { ...result.task!, completion_count: 0 }].sort((a, b) => a.sort_order - b.sort_order));
+    setTasks((current) => sortTasksList([...current, { ...result.task!, completion_count: 0 }]));
     setSection(result.task.is_active ? 'active' : 'inactive');
     setCreatingTask(false);
     setTaskNotice({ type: 'success', message: 'Task created.' });
@@ -3128,6 +3135,7 @@ function TasksTab() {
     setEditDescription(task.description ?? '');
     setEditActionUrl(task.action_url ?? '');
     setEditIcon(task.icon || 'check-square');
+    setEditVerificationType(task.verification_type ?? '');
     setEditSortOrder(String(task.sort_order ?? 100));
     setEditRequirement(String(task.verification_requirement ?? 1));
     setEditChannelId(task.verification_channel_id ?? '');
@@ -3145,9 +3153,11 @@ function TasksTab() {
       actionUrl?: string | null;
       icon?: string;
       sortOrder?: number;
-      verificationRequirement?: number;
+      verificationType?: string | null;
+      verificationRequirement?: number | null;
       verificationChannelId?: string;
-      verificationChannelUsername?: string;
+      verificationChannelUsername?: string | null;
+      ensureInviteLink?: boolean;
       reward?: number;
     },
   ) => {
@@ -3172,12 +3182,18 @@ function TasksTab() {
       actionUrl?: string | null;
       icon?: string;
       sortOrder?: number;
-      verificationRequirement?: number;
+      verificationType?: string | null;
+      verificationRequirement?: number | null;
       verificationChannelId?: string;
-      verificationChannelUsername?: string;
+      verificationChannelUsername?: string | null;
+      ensureInviteLink?: boolean;
       reward?: number;
     } = {};
     const title = editTitle.trim();
+    if (!title) {
+      setEditError('Title is required.');
+      return;
+    }
     if (title !== editingTask.title) updates.title = title;
     const trimmedDesc = editDescription.trim();
     if (trimmedDesc !== (editingTask.description ?? '').trim()) {
@@ -3198,17 +3214,22 @@ function TasksTab() {
     if (sortOrder !== (editingTask.sort_order ?? 100)) {
       updates.sortOrder = sortOrder;
     }
+    const nextVerificationType = editVerificationType || null;
+    const prevVerificationType = editingTask.verification_type ?? null;
+    if (nextVerificationType !== prevVerificationType) {
+      updates.verificationType = nextVerificationType;
+    }
     const isCountTask =
-      editingTask.verification_type === 'referral_count'
-      || editingTask.verification_type === 'referral_deposit_count'
-      || editingTask.verification_type === 'swap_count';
+      nextVerificationType === 'referral_count'
+      || nextVerificationType === 'referral_deposit_count'
+      || nextVerificationType === 'swap_count';
     if (isCountTask) {
       const reqCount = Number(editRequirement);
       if (!Number.isInteger(reqCount) || reqCount < 1 || reqCount > 10000) {
         setEditError('Required count must be a whole number between 1 and 10000.');
         return;
       }
-      if (reqCount !== (editingTask.verification_requirement ?? 1)) {
+      if (reqCount !== editingTask.verification_requirement || updates.verificationType !== undefined) {
         updates.verificationRequirement = reqCount;
       }
     }
@@ -3218,19 +3239,28 @@ function TasksTab() {
       return;
     }
     if (reward !== Number(editingTask.reward)) updates.reward = reward;
-    const hasChannel = editingTask.verification_type === 'channel_join' || editingTask.verification_type === 'channel_join_request';
+    const hasChannel = nextVerificationType === 'channel_join' || nextVerificationType === 'channel_join_request';
     const channelId = editChannelId.trim();
+    if (hasChannel && !/^-?\d{5,20}$/.test(channelId)) {
+      setEditError('Channel ID must be a numeric Telegram chat ID such as -1001234567890.');
+      return;
+    }
     const channelChanged = hasChannel && channelId !== (editingTask.verification_channel_id ?? '');
-    if (editingTask.verification_type === 'channel_join') {
+    if (nextVerificationType === 'channel_join') {
       const username = editChannelUsername.trim().replace(/^@/, '');
-      if (username && username !== (editingTask.verification_channel_username ?? '')) {
-        updates.verificationChannelUsername = username;
+      if (username !== (editingTask.verification_channel_username ?? '')) {
+        updates.verificationChannelUsername = username || null;
       }
+    }
+    if (nextVerificationType === 'channel_join_request' && !trimmedUrl) {
+      updates.ensureInviteLink = true;
     }
     if (channelChanged) {
       updates.verificationChannelId = channelId;
-      setPendingTaskUpdates({ taskId: editingTask.id, updates });
-      return;
+      if (editingTask.verification_channel_id) {
+        setPendingTaskUpdates({ taskId: editingTask.id, updates });
+        return;
+      }
     }
     if (Object.keys(updates).length === 0) {
       setEditingTask(null);
@@ -3558,14 +3588,60 @@ function TasksTab() {
                 </div>
               </div>
               <p className="text-[10px] text-gray-500 mb-3">Applies to future completions only. Past rewards are not changed.</p>
-              {(editingTask.verification_type === 'referral_count'
-                || editingTask.verification_type === 'referral_deposit_count'
-                || editingTask.verification_type === 'swap_count') && (
+              <div className="grid grid-cols-2 gap-3 mb-3">
+                <div>
+                  <label className="text-xs text-gray-400 mb-1 block">Icon</label>
+                  <select
+                    value={editIcon}
+                    onChange={(event) => setEditIcon(event.target.value)}
+                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
+                  >
+                    <option value="check-square">Check Square</option>
+                    <option value="send">Telegram</option>
+                    <option value="twitter">X / Twitter</option>
+                    <option value="youtube">YouTube</option>
+                    <option value="users">Referrals / Users</option>
+                    <option value="wallet">Wallet / Deposit</option>
+                    <option value="repeat-2">Swap</option>
+                    <option value="trophy">Trophy</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs text-gray-400 mb-1 block">Verification</label>
+                  <select
+                    value={editVerificationType}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      setEditVerificationType(next);
+                      setEditError(null);
+                      if (
+                        (next === 'referral_count' || next === 'referral_deposit_count' || next === 'swap_count')
+                        && (!Number.isInteger(Number(editRequirement)) || Number(editRequirement) < 1)
+                      ) {
+                        setEditRequirement('1');
+                      }
+                    }}
+                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
+                  >
+                    <option value="">Link / Standard Claim</option>
+                    <option value="channel_join">Channel Join</option>
+                    <option value="channel_join_request">Channel Join Request</option>
+                    <option value="first_deposit">First Deposit</option>
+                    <option value="first_withdrawal">First Withdrawal</option>
+                    <option value="swap_count">Swap Count</option>
+                    <option value="referral_count">Referrals (No Deposit)</option>
+                    <option value="referral_deposit_count">Referral Deposits</option>
+                  </select>
+                </div>
+              </div>
+              {(editVerificationType === 'referral_count'
+                || editVerificationType === 'referral_deposit_count'
+                || editVerificationType === 'swap_count') && (
                 <>
                   <label className="text-xs text-gray-400 mb-1 block">
-                    {editingTask.verification_type === 'swap_count'
+                    {editVerificationType === 'swap_count'
                       ? 'Required Swaps'
-                      : editingTask.verification_type === 'referral_count'
+                      : editVerificationType === 'referral_count'
                       ? 'Required Referrals (No Deposit Needed)'
                       : 'Required Qualified Referrals (With Deposit)'}
                   </label>
@@ -3574,43 +3650,27 @@ function TasksTab() {
                     onChange={(event) => { setEditRequirement(event.target.value); setEditError(null); }}
                     inputMode="numeric"
                     placeholder="3"
-                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-1 focus:border-aurevix-electric/60 focus:outline-none"
                   />
+                  <p className="text-[10px] text-gray-500 mb-3">
+                    {editVerificationType === 'referral_count'
+                      ? 'Referrers can claim the exact reward once they invite this many friends — no deposit required.'
+                      : editVerificationType === 'referral_deposit_count'
+                      ? 'Only counts referrals who complete a confirmed deposit.'
+                      : 'Users must complete this many swaps before claiming.'}
+                  </p>
                 </>
               )}
-              <label className="text-xs text-gray-400 mb-1 block">Icon</label>
-              <select
-                value={editIcon}
-                onChange={(event) => setEditIcon(event.target.value)}
-                className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
-              >
-                <option value="check-square">Check Square</option>
-                <option value="send">Telegram</option>
-                <option value="twitter">X / Twitter</option>
-                <option value="youtube">YouTube</option>
-                <option value="users">Referrals / Users</option>
-                <option value="wallet">Wallet / Deposit</option>
-                <option value="repeat-2">Swap</option>
-                <option value="trophy">Trophy</option>
-              </select>
-              <label className="text-xs text-gray-400 mb-1 block">Action URL</label>
-              <input
-                value={editActionUrl}
-                onChange={(event) => setEditActionUrl(event.target.value)}
-                placeholder="https://..."
-                className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
-              />
-              {editError && <p className="text-xs text-red-300 mb-3">{editError}</p>}
-              {(editingTask.verification_type === 'channel_join' || editingTask.verification_type === 'channel_join_request') && (
+              {(editVerificationType === 'channel_join' || editVerificationType === 'channel_join_request') && (
                 <>
                   <label className="text-xs text-gray-400 mb-1 block">Channel ID</label>
                   <input
                     value={editChannelId}
-                    onChange={(event) => setEditChannelId(event.target.value)}
+                    onChange={(event) => { setEditChannelId(event.target.value); setEditError(null); }}
                     placeholder="-1001234567890"
                     className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
                   />
-                  {editingTask.verification_type === 'channel_join' && (
+                  {editVerificationType === 'channel_join' && (
                     <>
                       <label className="text-xs text-gray-400 mb-1 block">Channel Username</label>
                       <input
@@ -3621,9 +3681,19 @@ function TasksTab() {
                       />
                     </>
                   )}
-                  <p className="text-[10px] text-gray-500 mb-4">Changing the channel ID re-opens this task for everyone and creates a new join-request invite link.</p>
+                  {editVerificationType === 'channel_join_request' && (
+                    <p className="text-[10px] text-gray-500 mb-3">Changing the channel ID re-opens join-request tasks for everyone and creates a new join-request invite link.</p>
+                  )}
                 </>
               )}
+              <label className="text-xs text-gray-400 mb-1 block">Action URL</label>
+              <input
+                value={editActionUrl}
+                onChange={(event) => { setEditActionUrl(event.target.value); setEditError(null); }}
+                placeholder={editVerificationType === 'channel_join_request' ? 'Leave empty to auto-create invite link' : 'https://...'}
+                className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+              />
+              {editError && <p className="text-xs text-red-300 mb-3">{editError}</p>}
               <div className="flex gap-2">
                 <button onClick={() => setEditingTask(null)} className="flex-1 py-2.5 rounded-xl bg-gray-500/10 border border-gray-500/20 text-gray-400 font-medium text-sm">Cancel</button>
                 <button onClick={() => void handleSaveTask()} disabled={taskSaving || !editTitle.trim()} className="flex-1 py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm disabled:opacity-50">{taskSaving ? 'Saving...' : 'Save changes'}</button>

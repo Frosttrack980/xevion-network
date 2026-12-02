@@ -442,6 +442,176 @@ export function validateAdminTaskCreatePayload(
   };
 }
 
+export type ExistingTaskForUpdate = {
+  title: string;
+  verification_type: string | null;
+  verification_requirement?: number | null;
+  verification_channel_id: string | null;
+  verification_channel_username: string | null;
+  action_url: string | null;
+};
+
+export function validateAdminTaskUpdatePayload(
+  body: Record<string, unknown>,
+  current: ExistingTaskForUpdate,
+): { ok: true; updates: Record<string, unknown>; effectiveVerificationType: TaskVerificationType | null; newChannelId: string | null } | { ok: false; error: string } {
+  const updates: Record<string, unknown> = {};
+
+  if (body.title !== undefined) {
+    if (typeof body.title !== 'string' || !body.title.trim() || body.title.trim().length > 120) {
+      return { ok: false, error: 'Title must be between 1 and 120 characters' };
+    }
+    updates.title = body.title.trim();
+  }
+
+  if (body.description !== undefined) {
+    if (body.description === null) {
+      updates.description = null;
+    } else if (typeof body.description !== 'string' || body.description.trim().length > 300) {
+      return { ok: false, error: 'Description must be 300 characters or fewer' };
+    } else {
+      updates.description = body.description.trim() || null;
+    }
+  }
+
+  if (body.isActive !== undefined) {
+    if (typeof body.isActive !== 'boolean') {
+      return { ok: false, error: 'isActive must be true or false' };
+    }
+    updates.is_active = body.isActive;
+  }
+
+  if (body.reward !== undefined) {
+    if (typeof body.reward !== 'number' || !Number.isFinite(body.reward) || body.reward <= 0 || body.reward > 1000) {
+      return { ok: false, error: 'Reward must be greater than 0 and up to 1000 AVX' };
+    }
+    updates.reward = body.reward;
+  }
+
+  if (body.icon !== undefined) {
+    if (typeof body.icon !== 'string' || !(TASK_ICON_ALLOWLIST as readonly string[]).includes(body.icon)) {
+      return { ok: false, error: 'Invalid task icon' };
+    }
+    updates.icon = body.icon;
+  }
+
+  if (body.sortOrder !== undefined) {
+    if (typeof body.sortOrder !== 'number' || !Number.isInteger(body.sortOrder) || body.sortOrder < 0 || body.sortOrder > 10000) {
+      return { ok: false, error: 'Sort order must be a whole number between 0 and 10000' };
+    }
+    updates.sort_order = body.sortOrder;
+  }
+
+  if (body.actionUrl !== undefined) {
+    const urlCheck = validateSafeTaskActionUrl(body.actionUrl);
+    if (!urlCheck.ok) {
+      return { ok: false, error: urlCheck.error };
+    }
+    updates.action_url = urlCheck.url;
+  }
+
+  let effectiveVerificationType = (current.verification_type ?? null) as TaskVerificationType | null;
+  if (body.verificationType !== undefined) {
+    if (body.verificationType === null || body.verificationType === '') {
+      effectiveVerificationType = null;
+    } else if (
+      typeof body.verificationType !== 'string'
+      || !(TASK_VERIFICATION_TYPE_ALLOWLIST as readonly string[]).includes(body.verificationType)
+    ) {
+      return { ok: false, error: 'Invalid verification type' };
+    } else {
+      effectiveVerificationType = body.verificationType as TaskVerificationType;
+    }
+    if (effectiveVerificationType !== (current.verification_type ?? null)) {
+      updates.verification_type = effectiveVerificationType;
+    }
+  }
+
+  const isCountTask =
+    effectiveVerificationType === 'referral_count'
+    || effectiveVerificationType === 'referral_deposit_count'
+    || effectiveVerificationType === 'swap_count';
+  const isSingleMilestoneTask =
+    effectiveVerificationType === 'first_deposit'
+    || effectiveVerificationType === 'first_withdrawal';
+  const isChannelTask =
+    effectiveVerificationType === 'channel_join'
+    || effectiveVerificationType === 'channel_join_request';
+
+  if (isCountTask) {
+    if (body.verificationRequirement !== undefined) {
+      if (
+        typeof body.verificationRequirement !== 'number'
+        || !Number.isInteger(body.verificationRequirement)
+        || body.verificationRequirement < 1
+        || body.verificationRequirement > 10000
+      ) {
+        return { ok: false, error: 'Required count must be a whole number between 1 and 10000' };
+      }
+      updates.verification_requirement = body.verificationRequirement;
+    } else if (updates.verification_type !== undefined) {
+      const existingReq = current.verification_requirement;
+      if (typeof existingReq !== 'number' || !Number.isInteger(existingReq) || existingReq < 1 || existingReq > 10000) {
+        return { ok: false, error: 'Required count must be a whole number between 1 and 10000' };
+      }
+    }
+  } else if (isSingleMilestoneTask) {
+    if (updates.verification_type !== undefined && current.verification_requirement !== 1) {
+      updates.verification_requirement = 1;
+    }
+  } else {
+    if (body.verificationRequirement !== undefined && body.verificationRequirement !== null) {
+      return { ok: false, error: 'This task type does not support editing a required count' };
+    }
+    if (updates.verification_type !== undefined && current.verification_requirement !== null) {
+      updates.verification_requirement = null;
+    }
+  }
+
+  let newChannelId: string | null = null;
+  if (isChannelTask) {
+    if (body.verificationChannelId !== undefined) {
+      if (typeof body.verificationChannelId !== 'string' || !/^-?\d{5,20}$/.test(body.verificationChannelId.trim())) {
+        return { ok: false, error: 'Channel ID must be a numeric Telegram chat ID such as -1001234567890' };
+      }
+      newChannelId = body.verificationChannelId.trim();
+      updates.verification_channel_id = newChannelId;
+    } else if (
+      updates.verification_type !== undefined
+      && (!current.verification_channel_id || !/^-?\d{5,20}$/.test(current.verification_channel_id))
+    ) {
+      return { ok: false, error: 'Channel ID must be a numeric Telegram chat ID such as -1001234567890' };
+    }
+
+    if (effectiveVerificationType === 'channel_join') {
+      if (body.verificationChannelUsername !== undefined) {
+        if (body.verificationChannelUsername === null || body.verificationChannelUsername === '') {
+          updates.verification_channel_username = null;
+        } else {
+          if (
+            typeof body.verificationChannelUsername !== 'string'
+            || !/^@?[A-Za-z0-9_]{3,64}$/.test(body.verificationChannelUsername.trim())
+          ) {
+            return { ok: false, error: 'Channel username must be a valid Telegram username' };
+          }
+          const username = body.verificationChannelUsername.trim().replace(/^@/, '');
+          updates.verification_channel_username = username;
+          if (body.actionUrl === undefined) {
+            updates.action_url = `https://t.me/${username}`;
+          }
+        }
+      }
+    } else if (updates.verification_type !== undefined && current.verification_channel_username !== null) {
+      updates.verification_channel_username = null;
+    }
+  } else if (updates.verification_type !== undefined) {
+    if (current.verification_channel_id !== null) updates.verification_channel_id = null;
+    if (current.verification_channel_username !== null) updates.verification_channel_username = null;
+  }
+
+  return { ok: true, updates, effectiveVerificationType, newChannelId };
+}
+
 export const PUBLIC_CATALOG_RESOURCES = [
   'investment_plans',
   'tasks',

@@ -163,6 +163,7 @@ export type Task = {
   verification_channel_username: string | null;
   verification_requirement: number | null;
   sort_order: number;
+  created_at?: string;
 };
 
 export type TaskCompletion = {

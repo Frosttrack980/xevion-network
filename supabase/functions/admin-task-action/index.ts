@@ -5,9 +5,8 @@ import {
   getEnv,
   isAdminAuthorized,
   isUuid,
-  TASK_ICON_ALLOWLIST,
   validateAdminTaskCreatePayload,
-  validateSafeTaskActionUrl,
+  validateAdminTaskUpdatePayload,
 } from '../_shared/config.ts';
 
 async function createJoinRequestInviteLink(
@@ -110,81 +109,9 @@ Deno.serve(async (req: Request) => {
       return response({ error: 'Valid task id is required' }, 400);
     }
 
-    const updates: Record<string, unknown> = {};
-
-    if (body.title !== undefined) {
-      if (typeof body.title !== 'string' || !body.title.trim() || body.title.trim().length > 120) {
-        return response({ error: 'Title must be between 1 and 120 characters' }, 400);
-      }
-      updates.title = body.title.trim();
-    }
-
-    if (body.description !== undefined) {
-      if (body.description === null) {
-        updates.description = null;
-      } else if (typeof body.description !== 'string' || body.description.trim().length > 300) {
-        return response({ error: 'Description must be 300 characters or fewer' }, 400);
-      } else {
-        updates.description = body.description.trim() || null;
-      }
-    }
-
-    if (body.isActive !== undefined) {
-      if (typeof body.isActive !== 'boolean') return response({ error: 'isActive must be true or false' }, 400);
-      updates.is_active = body.isActive;
-    }
-
-    if (body.reward !== undefined) {
-      if (typeof body.reward !== 'number' || !Number.isFinite(body.reward) || body.reward <= 0 || body.reward > 1000) {
-        return response({ error: 'Reward must be greater than 0 and up to 1000 AVX' }, 400);
-      }
-      updates.reward = body.reward;
-    }
-
-    if (body.icon !== undefined) {
-      if (typeof body.icon !== 'string' || !(TASK_ICON_ALLOWLIST as readonly string[]).includes(body.icon)) {
-        return response({ error: 'Invalid task icon' }, 400);
-      }
-      updates.icon = body.icon;
-    }
-
-    if (body.sortOrder !== undefined) {
-      if (typeof body.sortOrder !== 'number' || !Number.isInteger(body.sortOrder) || body.sortOrder < 0 || body.sortOrder > 10000) {
-        return response({ error: 'Sort order must be a whole number between 0 and 10000' }, 400);
-      }
-      updates.sort_order = body.sortOrder;
-    }
-
-    if (body.actionUrl !== undefined) {
-      const urlCheck = validateSafeTaskActionUrl(body.actionUrl);
-      if (!urlCheck.ok) {
-        return response({ error: urlCheck.error }, 400);
-      }
-      updates.action_url = urlCheck.url;
-    }
-
-    let newChannelId: string | null = null;
-    if (body.verificationChannelId !== undefined) {
-      if (typeof body.verificationChannelId !== 'string' || !/^-?\d{5,20}$/.test(body.verificationChannelId.trim())) {
-        return response({ error: 'Channel ID must be a numeric Telegram chat ID such as -1001234567890' }, 400);
-      }
-      newChannelId = body.verificationChannelId.trim();
-      updates.verification_channel_id = newChannelId;
-    }
-
-    const ensureInviteLink = body.ensureInviteLink === true;
-    if (
-      Object.keys(updates).length === 0
-      && !ensureInviteLink
-      && body.verificationChannelUsername === undefined
-      && body.verificationRequirement === undefined
-    ) {
-      return response({ error: 'Nothing to update' }, 400);
-    }
-
     const { data: current, error: currentError } = await supabase
       .from('tasks')
-      .select('title, verification_type, verification_channel_id, verification_channel_username, action_url')
+      .select('title, verification_type, verification_requirement, verification_channel_id, verification_channel_username, action_url')
       .eq('id', body.taskId)
       .maybeSingle();
     if (currentError) {
@@ -193,39 +120,20 @@ Deno.serve(async (req: Request) => {
     }
     if (!current) return response({ error: 'Task not found' }, 404);
 
-    if (body.verificationRequirement !== undefined) {
-      const isCountTask =
-        current.verification_type === 'referral_count'
-        || current.verification_type === 'referral_deposit_count'
-        || current.verification_type === 'swap_count';
-      if (!isCountTask) {
-        return response({ error: 'This task type does not support editing a required count' }, 400);
-      }
-      if (
-        typeof body.verificationRequirement !== 'number'
-        || !Number.isInteger(body.verificationRequirement)
-        || body.verificationRequirement < 1
-        || body.verificationRequirement > 10000
-      ) {
-        return response({ error: 'Required count must be a whole number between 1 and 10000' }, 400);
-      }
-      updates.verification_requirement = body.verificationRequirement;
+    const validatedUpdate = validateAdminTaskUpdatePayload(body, current);
+    if (!validatedUpdate.ok) {
+      return response({ error: validatedUpdate.error }, 400);
     }
 
-    if (body.verificationChannelUsername !== undefined) {
-      if (typeof body.verificationChannelUsername !== 'string' || !/^@?[A-Za-z0-9_]{3,64}$/.test(body.verificationChannelUsername.trim())) {
-        return response({ error: 'Channel username must be a valid Telegram username' }, 400);
-      }
-      const username = body.verificationChannelUsername.trim().replace(/^@/, '');
-      updates.verification_channel_username = username;
-      if (current.verification_type === 'channel_join' && body.actionUrl === undefined) {
-        updates.action_url = `https://t.me/${username}`;
-      }
-    }
+    const { updates, effectiveVerificationType, newChannelId } = validatedUpdate;
+    const ensureInviteLink = body.ensureInviteLink === true;
 
-    if (current.verification_type === 'channel_join_request') {
+    if (effectiveVerificationType === 'channel_join_request') {
       const channelChanged = newChannelId !== null && newChannelId !== current.verification_channel_id;
-      const missingLink = ensureInviteLink && !current.action_url;
+      const effectiveActionUrl = updates.action_url !== undefined
+        ? (updates.action_url as string | null)
+        : current.action_url;
+      const missingLink = ensureInviteLink && !effectiveActionUrl;
       if (channelChanged || missingLink) {
         const linkChatId = newChannelId ?? current.verification_channel_id;
         if (!linkChatId) return response({ error: 'This task has no channel ID yet' }, 400);

@@ -350,9 +350,10 @@ export async function updateAdminTask(
     icon?: string;
     sortOrder?: number;
     isActive?: boolean;
-    verificationRequirement?: number;
+    verificationType?: string | null;
+    verificationRequirement?: number | null;
     verificationChannelId?: string;
-    verificationChannelUsername?: string;
+    verificationChannelUsername?: string | null;
     ensureInviteLink?: boolean;
     reward?: number;
   },
