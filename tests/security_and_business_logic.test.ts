@@ -9,6 +9,7 @@ import {
   isTelegramAuthDateValid,
   isUuid,
   isValidTelegramBotTokenFormat,
+  isValidTelegramWebhookSecret,
   parseAllowedOrigins,
   parsePublicCatalogRequest,
   PUBLIC_CATALOG_RESOURCES,
@@ -953,7 +954,7 @@ describe('SQL permissions & RLS hardening migration invariants', () => {
     expect(envExample).toContain('ALLOWED_ORIGIN=');
   });
 
-  test('20261202142900 ensures public.tasks read grants and seeds AUREVIX tasks without Mintrix handles', async () => {
+  test('20261204000000 ensures public.tasks read grants and seeds AUREVIX tasks without Mintrix handles', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
     const migrationsDir = path.join(process.cwd(), 'supabase/migrations');
@@ -962,7 +963,7 @@ describe('SQL permissions & RLS hardening migration invariants', () => {
     expect(new Set(versions).size).toBe(versions.length);
 
     const migration = fs.readFileSync(
-      path.join(migrationsDir, '20261202142900_aurevix_tasks_baseline_and_permissions.sql'),
+      path.join(migrationsDir, '20261204000000_aurevix_tasks_baseline_and_permissions.sql'),
       'utf8',
     );
 
@@ -1128,6 +1129,14 @@ describe('Public catalog Edge Function validation & column allowlists', () => {
     }
 
     expect(directTableQueries).toEqual([]);
+  });
+
+  test('isValidTelegramWebhookSecret enforces Telegram Bot API allowed secret_token characters', () => {
+    expect(isValidTelegramWebhookSecret('aurevix_webhook-secret_2026')).toBe(true);
+    expect(isValidTelegramWebhookSecret('abc+def/ghi=')).toBe(false);
+    expect(isValidTelegramWebhookSecret('secret with spaces')).toBe(false);
+    expect(isValidTelegramWebhookSecret('REPLACE_WITH_SECRET')).toBe(false);
+    expect(isValidTelegramWebhookSecret('')).toBe(false);
   });
 });
 

@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import {
   getAdminSecret, setAdminSecret, clearAdminSecret, configureTelegramBot, fetchTelegramStatus,
-  fetchAdminStats, fetchAdminUsers, fetchAdminUsersPage, fetchAdminUserDetail, fetchAdminDeposits, retryAdminPendingDeposits,
+  fetchAdminStats, fetchAdminUsers, fetchAdminUsersPage, fetchAdminUserDetailResult, fetchAdminDeposits, retryAdminPendingDeposits,
   confirmAdminDeposit, failAdminDeposit,
   fetchAdminWithdrawals, fetchAdminTransactions, fetchAdminTasks, fetchAdminTasksResult, createAdminTask, updateAdminTask,
   fetchAdminReferrals, fetchAdminPlans, fetchAdminUserPlans,
@@ -749,8 +749,23 @@ function AdminSettingsTab() {
         <div className="space-y-2 text-xs">
           <StatusRow label="Bot connection" value={status?.bot ? `Connected as @${status.bot.username ?? 'unknown'}` : 'Unavailable'} good={Boolean(status?.bot)} />
           <StatusRow label="Webhook" value={webhookReady ? 'Configured' : 'Needs attention'} good={webhookReady} />
+          <StatusRow
+            label="Webhook secret"
+            value={
+              status?.webhookSecretValid === false
+                ? 'Invalid characters — use only A-Z, a-z, 0-9, _, -'
+                : status?.webhookSecretValid === true
+                  ? 'Valid format'
+                  : 'Not verified'
+            }
+            good={status?.webhookSecretValid === true}
+          />
           <StatusRow label="Pending updates" value={String(status?.webhook?.pending_update_count ?? 0)} good />
-          <StatusRow label="Required token" value="Backend secret configured" good />
+          <StatusRow
+            label="Required token"
+            value={status?.bot ? 'Backend secret configured' : 'Check TELEGRAM_BOT_TOKEN'}
+            good={Boolean(status?.bot)}
+          />
         </div>
         <p className="mt-4 rounded-xl border border-yellow-400/20 bg-yellow-400/5 p-3 text-[11px] leading-relaxed text-yellow-200/80">
           To replace the bot, update the deployed backend Telegram token through the secure secret manager, then use Reconnect bot here. The token is intentionally never sent through or saved by the browser.
@@ -1179,25 +1194,43 @@ function UsersTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
 function AdminUserDetailModal({ profileId, onClose }: { profileId: string; onClose: () => void }) {
   const [detail, setDetail] = useState<AdminUserDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [referralProfileId, setReferralProfileId] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
+  const loadDetail = useCallback(() => {
     setLoading(true);
-    void fetchAdminUserDetail(profileId).then((data) => {
-      if (active) {
-        setDetail(data);
-        setLoading(false);
-      }
+    setError(null);
+    let cancelled = false;
+    void fetchAdminUserDetailResult(profileId).then((result) => {
+      if (cancelled) return;
+      setDetail(result.data);
+      setError(result.error);
+      setLoading(false);
     });
-    return () => { active = false; };
+    return () => { cancelled = true; };
   }, [profileId]);
+
+  useEffect(() => loadDetail(), [loadDetail]);
 
   if (loading) {
     return <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"><div className="glass-card rounded-2xl p-6 text-sm text-gray-400">Loading user details...</div></div>;
   }
   if (!detail) {
-    return <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}><div className="glass-card rounded-2xl p-6 text-sm text-red-400" onClick={(event) => event.stopPropagation()}>Could not load user details<button type="button" onClick={onClose} className="block mt-4 text-xs text-gray-400 hover:text-white">Close</button></div></div>;
+    return (
+      <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
+        <div className="glass-card rounded-2xl p-6 max-w-sm w-full text-sm text-red-400" onClick={(event) => event.stopPropagation()}>
+          <p>{error || 'Could not load user details'}</p>
+          <div className="mt-4 flex items-center gap-4">
+            <button type="button" onClick={() => { void loadDetail(); }} className="text-xs font-semibold text-aurevix-sky hover:text-white">
+              Retry
+            </button>
+            <button type="button" onClick={onClose} className="text-xs text-gray-400 hover:text-white">
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -1277,6 +1310,11 @@ function UserDetailModal({ user, detail, onClose, onBanStatusChange, onDetailCha
           <h3 className="text-base font-bold text-white">User Details</h3>
           <button onClick={onClose} className="text-gray-400 hover:text-white"><X size={20} /></button>
         </div>
+        {detail?.warnings && detail.warnings.length > 0 && (
+          <div className="mb-3 rounded-xl border border-yellow-400/25 bg-yellow-400/10 px-3 py-2 text-[11px] text-yellow-200">
+            Some activity sections could not be loaded: {detail.warnings.join(', ')}.
+          </div>
+        )}
         {banError && <p className="text-xs text-red-400 mb-3">{banError}</p>}
         <button
           onClick={() => setConfirmBanNext(!user.is_banned)}

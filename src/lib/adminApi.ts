@@ -67,6 +67,8 @@ export type TelegramChannelStatus = {
 export type TelegramStatus = {
   bot: { id: number; username: string | null; first_name: string | null } | null;
   webhook: { url?: string; pending_update_count?: number; last_error_message?: string } | null;
+  webhookSecretValid?: boolean;
+  appUrlConfigured?: boolean;
   channels: TelegramChannelStatus[];
 };
 
@@ -164,6 +166,7 @@ export type AdminUserDetail = {
   swaps: SwapTransaction[];
   specialSpinAccess?: SpecialSpinAccess;
   bonusSpinGrants?: BonusSpinGrantsForUser;
+  warnings?: string[];
 };
 
 type ResourceResponse<T> = Record<string, T>;
@@ -200,9 +203,19 @@ export async function fetchAdminUsersPage(params: {
   return { users: result.data.users ?? [], total: result.data.total ?? 0, error: null };
 }
 
-export async function fetchAdminUserDetail(profileId: string): Promise<AdminUserDetail | null> {
+export async function fetchAdminUserDetailResult(
+  profileId: string,
+): Promise<{ data: AdminUserDetail | null; error: string | null }> {
   const result = await adminRead<AdminUserDetail>('user-detail', { profileId });
-  return result.error || !result.data ? null : result.data;
+  if (result.error || !result.data) {
+    return { data: null, error: result.error ?? 'Could not load user details' };
+  }
+  return { data: result.data, error: null };
+}
+
+export async function fetchAdminUserDetail(profileId: string): Promise<AdminUserDetail | null> {
+  const result = await fetchAdminUserDetailResult(profileId);
+  return result.data;
 }
 
 export type AdminUserReferral = {

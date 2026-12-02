@@ -6,6 +6,7 @@ import {
   getAppUrl,
   getTelegramWebhookSecret,
   isAdminAuthorized,
+  isValidTelegramWebhookSecret,
 } from '../_shared/config.ts';
 
 Deno.serve(async (req: Request) => {
@@ -33,6 +34,7 @@ Deno.serve(async (req: Request) => {
   if (!supabaseUrl) return json({ error: 'SUPABASE_URL not set' }, 500);
   if (!webAppUrl) return json({ error: 'APP_URL not set' }, 500);
 
+  const webhookSecretValid = isValidTelegramWebhookSecret(webhookSecret);
   const webhookUrl = `${supabaseUrl}/functions/v1/telegram-webhook`;
   const telegramApi = `https://api.telegram.org/bot${botToken}`;
   const supabase = supabaseUrl && serviceKey ? createClient(supabaseUrl, serviceKey) : null;
@@ -77,8 +79,16 @@ Deno.serve(async (req: Request) => {
         ok: me.ok,
         bot: me.ok ? { id: botId, username: me.result?.result?.username ?? null, first_name: me.result?.result?.first_name ?? null } : null,
         webhook: webhookInfo.result?.result ?? null,
+        webhookSecretValid,
+        appUrlConfigured: Boolean(webAppUrl),
         channels,
       });
+    }
+
+    if (!webhookSecretValid) {
+      return json({
+        error: 'TELEGRAM_WEBHOOK_SECRET contains unsupported characters. Update it in Supabase Edge Function secrets using only letters (A-Z, a-z), numbers (0-9), underscores (_), or hyphens (-), then reconnect.',
+      }, 400);
     }
 
     const [setWebhook, setCommands, setDescription, setShortDescription, setMenuButton] = await Promise.all([

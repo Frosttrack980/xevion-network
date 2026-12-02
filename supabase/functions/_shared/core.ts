@@ -115,6 +115,7 @@ export function escapeHtml(value: unknown): string {
 export const TELEGRAM_INIT_DATA_MAX_AGE_SECONDS = 86400;
 export const TELEGRAM_INIT_DATA_CLOCK_SKEW_SECONDS = 300;
 export const TELEGRAM_BOT_TOKEN_FORMAT = /^\d+:[A-Za-z0-9_-]{20,}$/;
+export const TELEGRAM_WEBHOOK_SECRET_FORMAT = /^[A-Za-z0-9_-]{1,256}$/;
 
 export type TelegramVerifiedUser = {
   id: number;
@@ -142,6 +143,11 @@ export type TelegramInitDataVerificationResult =
 export function isValidTelegramBotTokenFormat(botToken: string | null | undefined): boolean {
   const normalized = typeof botToken === 'string' ? botToken.trim() : '';
   return Boolean(normalized) && !isPlaceholderValue(normalized) && TELEGRAM_BOT_TOKEN_FORMAT.test(normalized);
+}
+
+export function isValidTelegramWebhookSecret(secret: string | null | undefined): boolean {
+  const normalized = typeof secret === 'string' ? secret.trim() : '';
+  return Boolean(normalized) && !isPlaceholderValue(normalized) && TELEGRAM_WEBHOOK_SECRET_FORMAT.test(normalized);
 }
 
 export function isTelegramAuthDateValid(authDate: number, nowMs = Date.now()): boolean {
