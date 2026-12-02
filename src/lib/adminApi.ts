@@ -350,6 +350,7 @@ export async function updateAdminTask(
     icon?: string;
     sortOrder?: number;
     isActive?: boolean;
+    verificationRequirement?: number;
     verificationChannelId?: string;
     verificationChannelUsername?: string;
     ensureInviteLink?: boolean;

@@ -274,6 +274,7 @@ export const TASK_VERIFICATION_TYPE_ALLOWLIST = [
   'channel_join_request',
   'first_deposit',
   'first_withdrawal',
+  'referral_count',
   'referral_deposit_count',
   'swap_count',
 ] as const;
@@ -371,7 +372,11 @@ export function validateAdminTaskCreatePayload(
   }
 
   let verificationRequirement: number | null = null;
-  if (verificationType === 'referral_deposit_count' || verificationType === 'swap_count') {
+  if (
+    verificationType === 'referral_count'
+    || verificationType === 'referral_deposit_count'
+    || verificationType === 'swap_count'
+  ) {
     if (
       typeof body.verificationRequirement !== 'number'
       || !Number.isInteger(body.verificationRequirement)

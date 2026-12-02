@@ -2967,6 +2967,7 @@ function TasksTab() {
   const [editActionUrl, setEditActionUrl] = useState('');
   const [editIcon, setEditIcon] = useState('check-square');
   const [editSortOrder, setEditSortOrder] = useState('100');
+  const [editRequirement, setEditRequirement] = useState('1');
   const [editChannelId, setEditChannelId] = useState('');
   const [editChannelUsername, setEditChannelUsername] = useState('');
   const [taskSaving, setTaskSaving] = useState(false);
@@ -2979,6 +2980,7 @@ function TasksTab() {
       actionUrl?: string | null;
       icon?: string;
       sortOrder?: number;
+      verificationRequirement?: number;
       verificationChannelId?: string;
       verificationChannelUsername?: string;
       reward?: number;
@@ -3015,7 +3017,11 @@ function TasksTab() {
   }, [loadTasks]);
 
   const applyTaskUpdate = (updated: Task) => {
-    setTasks((current) => current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)));
+    setTasks((current) =>
+      current
+        .map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
+        .sort((a, b) => a.sort_order - b.sort_order),
+    );
   };
 
   const openCreateModal = () => {
@@ -3051,10 +3057,13 @@ function TasksTab() {
       setCreateError('Sort order must be a whole number between 0 and 10000.');
       return;
     }
-    const requiresCount = newVerificationType === 'referral_deposit_count' || newVerificationType === 'swap_count';
+    const requiresCount =
+      newVerificationType === 'referral_count'
+      || newVerificationType === 'referral_deposit_count'
+      || newVerificationType === 'swap_count';
     const requirementNum = requiresCount ? Number(newRequirement) : undefined;
-    if (requiresCount && (!Number.isInteger(requirementNum) || (requirementNum ?? 0) < 1)) {
-      setCreateError('Required count must be at least 1.');
+    if (requiresCount && (!Number.isInteger(requirementNum) || (requirementNum ?? 0) < 1 || (requirementNum ?? 0) > 10000)) {
+      setCreateError('Required count must be a whole number between 1 and 10000.');
       return;
     }
 
@@ -3120,6 +3129,7 @@ function TasksTab() {
     setEditActionUrl(task.action_url ?? '');
     setEditIcon(task.icon || 'check-square');
     setEditSortOrder(String(task.sort_order ?? 100));
+    setEditRequirement(String(task.verification_requirement ?? 1));
     setEditChannelId(task.verification_channel_id ?? '');
     setEditChannelUsername(task.verification_channel_username ?? '');
     setEditReward(String(task.reward));
@@ -3135,6 +3145,7 @@ function TasksTab() {
       actionUrl?: string | null;
       icon?: string;
       sortOrder?: number;
+      verificationRequirement?: number;
       verificationChannelId?: string;
       verificationChannelUsername?: string;
       reward?: number;
@@ -3161,6 +3172,7 @@ function TasksTab() {
       actionUrl?: string | null;
       icon?: string;
       sortOrder?: number;
+      verificationRequirement?: number;
       verificationChannelId?: string;
       verificationChannelUsername?: string;
       reward?: number;
@@ -3185,6 +3197,20 @@ function TasksTab() {
     }
     if (sortOrder !== (editingTask.sort_order ?? 100)) {
       updates.sortOrder = sortOrder;
+    }
+    const isCountTask =
+      editingTask.verification_type === 'referral_count'
+      || editingTask.verification_type === 'referral_deposit_count'
+      || editingTask.verification_type === 'swap_count';
+    if (isCountTask) {
+      const reqCount = Number(editRequirement);
+      if (!Number.isInteger(reqCount) || reqCount < 1 || reqCount > 10000) {
+        setEditError('Required count must be a whole number between 1 and 10000.');
+        return;
+      }
+      if (reqCount !== (editingTask.verification_requirement ?? 1)) {
+        updates.verificationRequirement = reqCount;
+      }
     }
     const reward = Number(editReward);
     if (!Number.isFinite(reward) || reward <= 0 || reward > 1000) {
@@ -3281,7 +3307,26 @@ function TasksTab() {
                   </span>
                   <span>Completions: {t.completion_count ?? 0}</span>
                   <span>Order: {t.sort_order}</span>
-                  {t.verification_type && <span className="capitalize">Verify: {t.verification_type}</span>}
+                  {t.verification_type && (
+                    <span>
+                      Verify:{' '}
+                      {t.verification_type === 'referral_count'
+                        ? `${t.verification_requirement ?? 1} Referrals (No Deposit)`
+                        : t.verification_type === 'referral_deposit_count'
+                        ? `${t.verification_requirement ?? 1} Referral Deposits`
+                        : t.verification_type === 'swap_count'
+                        ? `${t.verification_requirement ?? 1} Swaps`
+                        : t.verification_type === 'first_deposit'
+                        ? 'First Deposit'
+                        : t.verification_type === 'first_withdrawal'
+                        ? 'First Withdrawal'
+                        : t.verification_type === 'channel_join'
+                        ? 'Channel Join'
+                        : t.verification_type === 'channel_join_request'
+                        ? 'Channel Join Request'
+                        : t.verification_type}
+                    </span>
+                  )}
                   {t.action_url && (
                     <a href={t.action_url} target="_blank" rel="noopener noreferrer" className="text-aurevix-sky flex items-center gap-1">
                       Link <ExternalLink size={10} />
@@ -3393,22 +3438,34 @@ function TasksTab() {
                     <option value="first_deposit">First Deposit</option>
                     <option value="first_withdrawal">First Withdrawal</option>
                     <option value="swap_count">Swap Count</option>
+                    <option value="referral_count">Referrals (No Deposit)</option>
                     <option value="referral_deposit_count">Referral Deposits</option>
                   </select>
                 </div>
               </div>
-              {(newVerificationType === 'referral_deposit_count' || newVerificationType === 'swap_count') && (
+              {(newVerificationType === 'referral_count' || newVerificationType === 'referral_deposit_count' || newVerificationType === 'swap_count') && (
                 <>
                   <label className="text-xs text-gray-400 mb-1 block">
-                    {newVerificationType === 'swap_count' ? 'Required Swaps' : 'Required Qualified Referrals'}
+                    {newVerificationType === 'swap_count'
+                      ? 'Required Swaps'
+                      : newVerificationType === 'referral_count'
+                      ? 'Required Referrals (No Deposit Needed)'
+                      : 'Required Qualified Referrals (With Deposit)'}
                   </label>
                   <input
                     value={newRequirement}
-                    onChange={(event) => setNewRequirement(event.target.value)}
+                    onChange={(event) => { setNewRequirement(event.target.value); setCreateError(null); }}
                     inputMode="numeric"
-                    placeholder="5"
-                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+                    placeholder={newVerificationType === 'swap_count' ? '5' : '3'}
+                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-1 focus:border-aurevix-electric/60 focus:outline-none"
                   />
+                  <p className="text-[10px] text-gray-500 mb-3">
+                    {newVerificationType === 'referral_count'
+                      ? 'Referrers can claim the exact reward once they invite this many friends — no deposit required.'
+                      : newVerificationType === 'referral_deposit_count'
+                      ? 'Only counts referrals who complete a confirmed deposit.'
+                      : 'Users must complete this many swaps before claiming.'}
+                  </p>
                 </>
               )}
               {(newVerificationType === 'channel_join' || newVerificationType === 'channel_join_request') && (
@@ -3501,6 +3558,26 @@ function TasksTab() {
                 </div>
               </div>
               <p className="text-[10px] text-gray-500 mb-3">Applies to future completions only. Past rewards are not changed.</p>
+              {(editingTask.verification_type === 'referral_count'
+                || editingTask.verification_type === 'referral_deposit_count'
+                || editingTask.verification_type === 'swap_count') && (
+                <>
+                  <label className="text-xs text-gray-400 mb-1 block">
+                    {editingTask.verification_type === 'swap_count'
+                      ? 'Required Swaps'
+                      : editingTask.verification_type === 'referral_count'
+                      ? 'Required Referrals (No Deposit Needed)'
+                      : 'Required Qualified Referrals (With Deposit)'}
+                  </label>
+                  <input
+                    value={editRequirement}
+                    onChange={(event) => { setEditRequirement(event.target.value); setEditError(null); }}
+                    inputMode="numeric"
+                    placeholder="3"
+                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+                  />
+                </>
+              )}
               <label className="text-xs text-gray-400 mb-1 block">Icon</label>
               <select
                 value={editIcon}

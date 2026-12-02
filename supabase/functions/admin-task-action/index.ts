@@ -173,7 +173,12 @@ Deno.serve(async (req: Request) => {
     }
 
     const ensureInviteLink = body.ensureInviteLink === true;
-    if (Object.keys(updates).length === 0 && !ensureInviteLink && body.verificationChannelUsername === undefined) {
+    if (
+      Object.keys(updates).length === 0
+      && !ensureInviteLink
+      && body.verificationChannelUsername === undefined
+      && body.verificationRequirement === undefined
+    ) {
       return response({ error: 'Nothing to update' }, 400);
     }
 
@@ -187,6 +192,25 @@ Deno.serve(async (req: Request) => {
       return response({ error: 'Could not update task' }, 500);
     }
     if (!current) return response({ error: 'Task not found' }, 404);
+
+    if (body.verificationRequirement !== undefined) {
+      const isCountTask =
+        current.verification_type === 'referral_count'
+        || current.verification_type === 'referral_deposit_count'
+        || current.verification_type === 'swap_count';
+      if (!isCountTask) {
+        return response({ error: 'This task type does not support editing a required count' }, 400);
+      }
+      if (
+        typeof body.verificationRequirement !== 'number'
+        || !Number.isInteger(body.verificationRequirement)
+        || body.verificationRequirement < 1
+        || body.verificationRequirement > 10000
+      ) {
+        return response({ error: 'Required count must be a whole number between 1 and 10000' }, 400);
+      }
+      updates.verification_requirement = body.verificationRequirement;
+    }
 
     if (body.verificationChannelUsername !== undefined) {
       if (typeof body.verificationChannelUsername !== 'string' || !/^@?[A-Za-z0-9_]{3,64}$/.test(body.verificationChannelUsername.trim())) {

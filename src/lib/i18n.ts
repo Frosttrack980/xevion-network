@@ -209,7 +209,13 @@ export type Translations = {
   tasks_desc: string;
   loading_tasks: string;
   requires_deposit: string;
+  requires_withdrawal: string;
+  requires_swaps: string;
+  requires_normal_referrals: string;
   requires_referrals: string;
+  task_progress: string;
+  task_ready_to_claim: string;
+  task_visit_to_unlock: string;
   verifying: string;
   join_verify: string;
   verify: string;
@@ -554,7 +560,13 @@ const en: Translations = {
   tasks_desc: 'Complete tasks to earn AVX rewards',
   loading_tasks: 'Loading tasks...',
   requires_deposit: 'Requires a verified deposit',
+  requires_withdrawal: 'Requires a paid withdrawal',
+  requires_swaps: 'Requires {count} completed swaps',
+  requires_normal_referrals: 'Requires {count} referrals (no deposit needed)',
   requires_referrals: 'Requires {count} referrals with verified deposits',
+  task_progress: '{current}/{target} completed',
+  task_ready_to_claim: 'Requirement met — ready to claim',
+  task_visit_to_unlock: 'Complete the link step above, then tap Claim.',
   verifying: 'Verifying',
   join_verify: 'Join & Verify',
   verify: 'Verify',
@@ -888,7 +900,13 @@ const ru: Translations = {
   tasks_desc: 'Выполняйте задания для получения AVX',
   loading_tasks: 'Загрузка заданий...',
   requires_deposit: 'Требуется подтверждённый депозит',
+  requires_withdrawal: 'Требуется выплаченный вывод',
+  requires_swaps: 'Требуется {count} завершённых обменов',
+  requires_normal_referrals: 'Требуется {count} рефералов (без депозита)',
   requires_referrals: 'Требуется {count} рефералов с депозитами',
+  task_progress: 'Выполнено {current}/{target}',
+  task_ready_to_claim: 'Условие выполнено — можно получить',
+  task_visit_to_unlock: 'Откройте ссылку, выполните задание, затем нажмите «Получить».',
   verifying: 'Проверка',
   join_verify: 'Вступить и проверить',
   verify: 'Проверить',
@@ -1222,7 +1240,13 @@ const es: Translations = {
   tasks_desc: 'Completa tareas para ganar recompensas AVX',
   loading_tasks: 'Cargando tareas...',
   requires_deposit: 'Requiere un depósito verificado',
+  requires_withdrawal: 'Requiere un retiro pagado',
+  requires_swaps: 'Requiere {count} intercambios completados',
+  requires_normal_referrals: 'Requiere {count} referidos (sin depósito)',
   requires_referrals: 'Requiere {count} referidos con depósitos verificados',
+  task_progress: '{current}/{target} completado',
+  task_ready_to_claim: 'Requisito cumplido — listo para reclamar',
+  task_visit_to_unlock: 'Completa el enlace primero y luego pulsa Reclamar.',
   verifying: 'Verificando',
   join_verify: 'Unirse y Verificar',
   verify: 'Verificar',

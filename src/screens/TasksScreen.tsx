@@ -6,20 +6,43 @@ import {
   fetchTasksResult,
   fetchTaskCompletionsResult,
   fetchTaskCompletions,
+  fetchDepositVerificationsResult,
+  fetchWithdrawalRequests,
+  fetchSwapHistoryResult,
+  fetchReferralsResult,
   completeTask,
   verifyChannelAndCompleteTask,
 } from '@/lib/api';
 import {
   countAvailableTasks,
+  getChannelTaskUrl,
+  getTaskRequirementProgress,
   isChannelVerificationTask,
   isSafeTaskActionUrl,
   isTaskCompleted,
   isTelegramTaskActionUrl,
+  type TaskProgressSnapshot,
+  type TaskRequirementProgress,
 } from '@/lib/tasks';
 import { formatBalance } from '@/lib/format';
 import { haptic, isInsideTelegram, openExternalLink, openTelegramLink } from '@/lib/telegram';
 import type { Task, TaskCompletion } from '@/lib/supabase';
-import { Check, ExternalLink, Users, Send, Youtube, Twitter, Wallet, CheckSquare, Trophy, Loader2, AlertCircle, Repeat2, RefreshCw } from 'lucide-react';
+import {
+  Check,
+  ExternalLink,
+  Users,
+  Send,
+  Youtube,
+  Twitter,
+  Wallet,
+  CheckSquare,
+  Trophy,
+  Loader2,
+  AlertCircle,
+  Repeat2,
+  RefreshCw,
+  Lock,
+} from 'lucide-react';
 import { PageShell } from '@/components/PageShell';
 
 const iconMap: Record<string, typeof Check> = {
@@ -33,21 +56,90 @@ const iconMap: Record<string, typeof Check> = {
   'repeat-2': Repeat2,
 };
 
+type TaskProgressLoadedMap = Record<TaskRequirementProgress['kind'], boolean>;
+
+const EMPTY_PROGRESS_SNAPSHOT: TaskProgressSnapshot = {
+  hasConfirmedDeposit: false,
+  hasPaidWithdrawal: false,
+  completedSwaps: 0,
+  totalReferrals: 0,
+  depositedReferrals: 0,
+};
+
+const EMPTY_PROGRESS_LOADED: TaskProgressLoadedMap = {
+  first_deposit: false,
+  first_withdrawal: false,
+  swap_count: false,
+  referral_count: false,
+  referral_deposit_count: false,
+};
+
 export function TasksScreen() {
   const { profile, refresh } = useProfile();
   const { t } = useLanguage();
   const { play } = useSound();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [completions, setCompletions] = useState<TaskCompletion[]>([]);
+  const [progressSnapshot, setProgressSnapshot] = useState<TaskProgressSnapshot>(EMPTY_PROGRESS_SNAPSHOT);
+  const [progressLoaded, setProgressLoaded] = useState<TaskProgressLoadedMap>(EMPTY_PROGRESS_LOADED);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [completing, setCompleting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [channelReadyToVerify, setChannelReadyToVerify] = useState<string | null>(null);
+  const [visitedLinkTasks, setVisitedLinkTasks] = useState<Record<string, boolean>>({});
 
   const profileId = profile?.id;
   const profileTgId = profile?.tg_id;
+
+  const fetchProgressState = useCallback(async (id: string, tgId: number) => {
+    const [depositRes, withdrawalRes, swapRes, referralRes] = await Promise.allSettled([
+      fetchDepositVerificationsResult(id, tgId),
+      fetchWithdrawalRequests(id, tgId),
+      fetchSwapHistoryResult(id, tgId),
+      fetchReferralsResult(id, tgId),
+    ]);
+
+    const nextSnapshot: TaskProgressSnapshot = { ...EMPTY_PROGRESS_SNAPSHOT };
+    const nextLoaded: TaskProgressLoadedMap = { ...EMPTY_PROGRESS_LOADED };
+
+    if (depositRes.status === 'fulfilled' && !depositRes.value.error) {
+      nextSnapshot.hasConfirmedDeposit = depositRes.value.data.some(
+        (item) => item.status === 'confirmed' && item.credited && Number(item.amount) > 0,
+      );
+      nextLoaded.first_deposit = true;
+    }
+
+    if (withdrawalRes.status === 'fulfilled' && withdrawalRes.value !== null) {
+      nextSnapshot.hasPaidWithdrawal = withdrawalRes.value.some((item) => item.status === 'paid');
+      nextLoaded.first_withdrawal = true;
+    }
+
+    if (swapRes.status === 'fulfilled' && !swapRes.value.error) {
+      nextSnapshot.completedSwaps = swapRes.value.data.filter((item) => item.status === 'completed').length;
+      nextLoaded.swap_count = true;
+    }
+
+    if (referralRes.status === 'fulfilled' && !referralRes.value.error) {
+      const distinctReferrals = new Set(
+        referralRes.value.data.map((item) => item.referred_id).filter(Boolean),
+      );
+      const qualifiedReferrals = new Set(
+        referralRes.value.data
+          .filter((item) => item.referred_has_confirmed_deposit)
+          .map((item) => item.referred_id)
+          .filter(Boolean),
+      );
+      nextSnapshot.totalReferrals = distinctReferrals.size;
+      nextSnapshot.depositedReferrals = qualifiedReferrals.size;
+      nextLoaded.referral_count = true;
+      nextLoaded.referral_deposit_count = true;
+    }
+
+    setProgressSnapshot(nextSnapshot);
+    setProgressLoaded(nextLoaded);
+  }, []);
 
   const loadTasksData = useCallback(async () => {
     if (!profileId || !profileTgId) return;
@@ -57,6 +149,7 @@ export function TasksScreen() {
       const [tasksRes, completionsRes] = await Promise.all([
         fetchTasksResult(),
         fetchTaskCompletionsResult(profileId, profileTgId),
+        fetchProgressState(profileId, profileTgId),
       ]);
       if (tasksRes.error) {
         setTasks([]);
@@ -74,12 +167,27 @@ export function TasksScreen() {
     } finally {
       setLoading(false);
     }
-  }, [profileId, profileTgId, t.tasks_load_error]);
+  }, [fetchProgressState, profileId, profileTgId, t.tasks_load_error]);
 
   useEffect(() => {
     if (!profileId || !profileTgId) return;
     void loadTasksData();
   }, [profileId, profileTgId, loadTasksData]);
+
+  const getRequirementLabel = useCallback((req: TaskRequirementProgress): string => {
+    switch (req.kind) {
+      case 'first_deposit':
+        return t.requires_deposit;
+      case 'first_withdrawal':
+        return t.requires_withdrawal;
+      case 'swap_count':
+        return t.requires_swaps.replace('{count}', String(req.target));
+      case 'referral_count':
+        return t.requires_normal_referrals.replace('{count}', String(req.target));
+      case 'referral_deposit_count':
+        return t.requires_referrals.replace('{count}', String(req.target));
+    }
+  }, [t]);
 
   const handleComplete = async (task: Task) => {
     if (!profile) return;
@@ -88,6 +196,14 @@ export function TasksScreen() {
 
     setError(null);
     setSuccess(null);
+
+    const reqProgress = getTaskRequirementProgress(task, progressSnapshot);
+    if (reqProgress && progressLoaded[reqProgress.kind] && !reqProgress.met) {
+      haptic('error');
+      setError(getRequirementLabel(reqProgress));
+      setTimeout(() => setError(null), 4000);
+      return;
+    }
 
     // For channel verification tasks, open the channel first, then verify
     if (isChannelVerificationTask(task)) {
@@ -98,8 +214,13 @@ export function TasksScreen() {
 
       if (channelReadyToVerify !== task.id) {
         haptic('light');
-        if (task.action_url && isSafeTaskActionUrl(task.action_url)) {
-          openTelegramLink(task.action_url);
+        const channelUrl = getChannelTaskUrl(task);
+        if (channelUrl && isSafeTaskActionUrl(channelUrl)) {
+          if (isTelegramTaskActionUrl(channelUrl)) {
+            openTelegramLink(channelUrl);
+          } else {
+            openExternalLink(channelUrl);
+          }
         }
         setChannelReadyToVerify(task.id);
         setSuccess(t.return_to_app_verify);
@@ -118,12 +239,15 @@ export function TasksScreen() {
       if (result.success) {
         haptic('success');
         play('coin');
-        setCompletions(await fetchTaskCompletions(profile.id, profile.tg_id));
+        const [nextCompletions] = await Promise.all([
+          fetchTaskCompletions(profile.id, profile.tg_id),
+          refresh(),
+        ]);
+        setCompletions(nextCompletions);
         setSuccess(result.alreadyCompleted
           ? t.completed
           : t.earned_mnx.replace('{amount}', formatBalance(result.reward || task.reward)));
         setChannelReadyToVerify(null);
-        await refresh();
         setTimeout(() => setSuccess(null), 5000);
       } else {
         haptic('error');
@@ -136,14 +260,19 @@ export function TasksScreen() {
       return;
     }
 
-    // Non-verification tasks: open link if present, then complete
-    if (task.action_url && isSafeTaskActionUrl(task.action_url)) {
+    // Standard link tasks require visiting the link first, then tapping Claim upon returning
+    const hasSafeLink = !reqProgress && Boolean(task.action_url && isSafeTaskActionUrl(task.action_url));
+    if (hasSafeLink && task.action_url && !visitedLinkTasks[task.id]) {
       haptic('light');
       if (isTelegramTaskActionUrl(task.action_url)) {
         openTelegramLink(task.action_url);
       } else {
         openExternalLink(task.action_url);
       }
+      setVisitedLinkTasks((prev) => ({ ...prev, [task.id]: true }));
+      setSuccess(t.task_visit_to_unlock);
+      setTimeout(() => setSuccess(null), 4000);
+      return;
     }
 
     setCompleting(task.id);
@@ -152,13 +281,18 @@ export function TasksScreen() {
       haptic('success');
       setSuccess(t.earned_mnx.replace('{amount}', formatBalance(result.reward || task.reward)));
       play('coin');
-      await refresh();
-      setCompletions(await fetchTaskCompletions(profile.id, profile.tg_id));
+      const [, nextCompletions] = await Promise.all([
+        refresh(),
+        fetchTaskCompletions(profile.id, profile.tg_id),
+        fetchProgressState(profile.id, profile.tg_id),
+      ]);
+      setCompletions(nextCompletions);
       setTimeout(() => setSuccess(null), 3000);
     } else {
       haptic('error');
       play('error');
       setError(result?.error || t.failed_complete);
+      await fetchProgressState(profile.id, profile.tg_id);
       setTimeout(() => setError(null), 4000);
     }
     setCompleting(null);
@@ -234,7 +368,19 @@ export function TasksScreen() {
           const isDone = isTaskCompleted(task, completions);
           const Icon = iconMap[task.icon] || CheckSquare;
           const isChannelTask = isChannelVerificationTask(task);
+          const reqProgress = getTaskRequirementProgress(task, progressSnapshot);
+          const isMetricLoaded = reqProgress ? progressLoaded[reqProgress.kind] : false;
+          const isLocked = !isDone && Boolean(reqProgress && isMetricLoaded && !reqProgress.met);
+          const isRequirementMet = Boolean(reqProgress && isMetricLoaded && reqProgress.met);
+          const hasLinkStep = !reqProgress && !isChannelTask && Boolean(task.action_url && isSafeTaskActionUrl(task.action_url));
+          const isLinkVisited = Boolean(visitedLinkTasks[task.id]);
           const isCompleting = completing === task.id;
+          const completionReward = completions.find(
+            (completion) =>
+              completion.task_id === task.id &&
+              (task.verification_type !== 'channel_join_request' || completion.channel_id === task.verification_channel_id),
+          )?.reward;
+
           return (
             <div
               key={task.id}
@@ -250,25 +396,36 @@ export function TasksScreen() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-white">{task.title}</p>
-                  <p className="text-[11px] text-gray-500">{task.description}</p>
-                  {task.verification_type === 'first_deposit' && (
-                    <p className="text-[11px] text-amber-400/90 mt-1">{t.requires_deposit}</p>
+                  {task.description && (
+                    <p className="text-[11px] text-gray-500">{task.description}</p>
                   )}
-                  {task.verification_type === 'referral_deposit_count' && (
-                    <p className="text-[11px] text-amber-400/90 mt-1">{t.requires_referrals.replace('{count}', String(task.verification_requirement))}</p>
+                  {reqProgress && (
+                    <p className={`text-[11px] mt-1 ${isRequirementMet && !isDone ? 'text-emerald-400' : 'text-amber-400/90'}`}>
+                      {getRequirementLabel(reqProgress)}
+                    </p>
+                  )}
+                  {!isDone && reqProgress && isMetricLoaded && (
+                    <p className={`text-[11px] mt-0.5 tabular-nums ${reqProgress.met ? 'text-emerald-400 font-medium' : 'text-gray-400'}`}>
+                      {reqProgress.met
+                        ? t.task_ready_to_claim
+                        : t.task_progress
+                            .replace('{current}', String(reqProgress.current))
+                            .replace('{target}', String(reqProgress.target))}
+                    </p>
                   )}
                   <div className="flex items-center gap-1 mt-1">
                     <Trophy size={12} className="text-amber-400" />
-                    <span className="text-xs font-bold text-emerald-400 tabular-nums">+{formatBalance(completions.find((completion) => completion.task_id === task.id && (task.verification_type !== 'channel_join_request' || completion.channel_id === task.verification_channel_id))?.reward ?? task.reward)} AVX</span>
+                    <span className="text-xs font-bold text-emerald-400 tabular-nums">+{formatBalance(completionReward ?? task.reward)} AVX</span>
                   </div>
                 </div>
               </div>
               <button
-                onClick={() => handleComplete(task)}
-                disabled={isDone || isCompleting}
+                type="button"
+                onClick={() => void handleComplete(task)}
+                disabled={isDone || isCompleting || isLocked}
                 className={`px-4 py-2 rounded-xl text-xs font-bold btn-press flex items-center gap-1 shrink-0 ${
-                  isDone
-                    ? 'bg-navy-100/80 text-gray-500 border border-aurevix-silver/15'
+                  isDone || isLocked
+                    ? 'bg-navy-100/80 text-gray-500 border border-aurevix-silver/15 cursor-not-allowed'
                     : 'btn-aurevix-primary'
                 }`}
               >
@@ -276,12 +433,16 @@ export function TasksScreen() {
                   <span className="flex items-center gap-1"><Check size={14} /> {t.completed}</span>
                 ) : isCompleting ? (
                   <span className="flex items-center gap-1"><Loader2 size={14} className="animate-spin" /> {t.verifying}</span>
+                ) : isLocked && reqProgress ? (
+                  <span className="flex items-center gap-1 tabular-nums">
+                    <Lock size={14} /> {reqProgress.current}/{reqProgress.target}
+                  </span>
                 ) : isChannelTask ? (
                   <span className="flex items-center gap-1">
                     {channelReadyToVerify === task.id ? <Check size={14} /> : <ExternalLink size={14} />}
                     {channelReadyToVerify === task.id ? t.verify : t.join_verify}
                   </span>
-                ) : task.action_url ? (
+                ) : hasLinkStep && !isLinkVisited ? (
                   <span className="flex items-center gap-1"><ExternalLink size={14} /> {t.go}</span>
                 ) : (
                   <span className="flex items-center gap-1"><Check size={14} /> {t.claim}</span>

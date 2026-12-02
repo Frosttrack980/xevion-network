@@ -46,17 +46,17 @@ Deno.serve(async (req: Request) => {
 
       const supabase = createClient(supabaseUrl, serviceKey);
       const chatIdText = String(joinChatId);
-      const { data: joinTask, error: joinTaskError } = await supabase
+      const { data: joinTasks, error: joinTaskError } = await supabase
         .from('tasks')
         .select('id')
+        .eq('is_active', true)
         .eq('verification_type', 'channel_join_request')
-        .eq('verification_channel_id', chatIdText)
-        .maybeSingle();
+        .eq('verification_channel_id', chatIdText);
       if (joinTaskError) {
         console.error('Join request task lookup failed:', joinTaskError);
         return response({ error: 'Join request could not be recorded' }, 500);
       }
-      if (joinTask) {
+      if (joinTasks && joinTasks.length > 0) {
         const { error: insertError } = await supabase
           .from('channel_join_requests')
           .upsert(
@@ -78,21 +78,23 @@ Deno.serve(async (req: Request) => {
           .eq('tg_id', joinTgId)
           .maybeSingle();
         if (joinProfile) {
-          const { data: joinToken, error: joinTokenError } = await supabase.rpc('create_task_verification_token', {
-            p_profile_id: joinProfile.id,
-            p_task_id: joinTask.id,
-            p_tg_id: joinTgId,
-          });
-          if (joinTokenError) console.error('Join reward token failed:', joinTokenError);
-          if (joinToken) {
-            const { data: joinResult, error: joinRewardError } = await supabase.rpc('complete_task', {
+          for (const joinTask of joinTasks) {
+            const { data: joinToken, error: joinTokenError } = await supabase.rpc('create_task_verification_token', {
               p_profile_id: joinProfile.id,
               p_task_id: joinTask.id,
               p_tg_id: joinTgId,
-              p_verification_token: joinToken,
             });
-            if (joinRewardError || joinResult?.error) {
-              console.error('Join reward not granted:', joinRewardError ?? joinResult?.error);
+            if (joinTokenError) console.error('Join reward token failed:', joinTokenError);
+            if (joinToken) {
+              const { data: joinResult, error: joinRewardError } = await supabase.rpc('complete_task', {
+                p_profile_id: joinProfile.id,
+                p_task_id: joinTask.id,
+                p_tg_id: joinTgId,
+                p_verification_token: joinToken,
+              });
+              if (joinRewardError || joinResult?.error) {
+                console.error('Join reward not granted:', joinRewardError ?? joinResult?.error);
+              }
             }
           }
         }

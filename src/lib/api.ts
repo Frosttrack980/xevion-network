@@ -389,8 +389,11 @@ export async function fetchTaskCompletions(profileId: string, tgId: number): Pro
   return result.data;
 }
 
-export async function fetchReferrals(referrerId: string, tgId: number): Promise<Referral[]> {
-  if (isDemoMode() || referrerId === DEMO_PROFILE_ID) return [];
+export async function fetchReferralsResult(
+  referrerId: string,
+  tgId: number,
+): Promise<{ data: Referral[]; error: string | null }> {
+  if (isDemoMode() || referrerId === DEMO_PROFILE_ID) return { data: [], error: null };
   const { data, error } = await verifiedRpc<Array<Referral & {
     out_id?: string;
     out_referrer_id?: string;
@@ -408,21 +411,29 @@ export async function fetchReferrals(referrerId: string, tgId: number): Promise<
     p_profile_id: referrerId,
     p_tg_id: tgId,
   });
-  if (error) return [];
-  return (data ?? []).map((row) => ({
-    id: row.id ?? row.out_id ?? '',
-    referrer_id: row.referrer_id ?? row.out_referrer_id ?? referrerId,
-    referred_id: row.referred_id ?? row.out_referred_id ?? '',
-    bonus_paid: row.bonus_paid ?? row.out_bonus_paid ?? false,
-    created_at: row.created_at ?? row.out_created_at ?? '',
-    referred_username: row.referred_username ?? row.out_referred_username ?? null,
-    referred_first_name: row.referred_first_name ?? row.out_referred_first_name ?? null,
-    referred_last_name: row.referred_last_name ?? row.out_referred_last_name ?? null,
-    referred_verified_deposit: row.referred_verified_deposit ?? row.out_referred_verified_deposit ?? false,
-    referred_wallet_address: row.referred_wallet_address ?? row.out_referred_wallet_address ?? null,
-    referred_total_deposited: row.referred_total_deposited ?? row.out_referred_total_deposited ?? 0,
-    referred_has_confirmed_deposit: row.referred_has_confirmed_deposit ?? row.out_referred_has_confirmed_deposit ?? false,
-  }));
+  if (error) return { data: [], error: 'Could not load referrals.' };
+  return {
+    data: (data ?? []).map((row) => ({
+      id: row.id ?? row.out_id ?? '',
+      referrer_id: row.referrer_id ?? row.out_referrer_id ?? referrerId,
+      referred_id: row.referred_id ?? row.out_referred_id ?? '',
+      bonus_paid: row.bonus_paid ?? row.out_bonus_paid ?? false,
+      created_at: row.created_at ?? row.out_created_at ?? '',
+      referred_username: row.referred_username ?? row.out_referred_username ?? null,
+      referred_first_name: row.referred_first_name ?? row.out_referred_first_name ?? null,
+      referred_last_name: row.referred_last_name ?? row.out_referred_last_name ?? null,
+      referred_verified_deposit: row.referred_verified_deposit ?? row.out_referred_verified_deposit ?? false,
+      referred_wallet_address: row.referred_wallet_address ?? row.out_referred_wallet_address ?? null,
+      referred_total_deposited: row.referred_total_deposited ?? row.out_referred_total_deposited ?? 0,
+      referred_has_confirmed_deposit: row.referred_has_confirmed_deposit ?? row.out_referred_has_confirmed_deposit ?? false,
+    })),
+    error: null,
+  };
+}
+
+export async function fetchReferrals(referrerId: string, tgId: number): Promise<Referral[]> {
+  const result = await fetchReferralsResult(referrerId, tgId);
+  return result.data;
 }
 
 export type ReferralStats = {
@@ -1019,44 +1030,55 @@ export async function fetchSwapSettings(): Promise<SwapSettings> {
   return result.data;
 }
 
-export async function fetchSwapHistory(profileId: string, tgId: number): Promise<SwapTransaction[]> {
+export async function fetchSwapHistoryResult(
+  profileId: string,
+  tgId: number,
+): Promise<{ data: SwapTransaction[]; error: string | null }> {
   if (isDemoMode() || profileId === DEMO_PROFILE_ID) {
     try {
       const stored = JSON.parse(sessionStorage.getItem(DEMO_SWAP_HISTORY_KEY) ?? '[]') as SwapTransaction[];
-      return stored.filter((item) => item.profile_id === profileId);
+      return { data: stored.filter((item) => item.profile_id === profileId), error: null };
     } catch {
-      return [];
+      return { data: [], error: null };
     }
   }
   const { data, error } = await verifiedRpc<SwapTransaction[]>('get_my_swap_transactions', {
     p_profile_id: profileId,
     p_tg_id: tgId,
   });
-  if (error) return [];
-  return (data ?? []).map((row) => {
-    const value = row as SwapTransaction & {
-      out_id?: string;
-      out_profile_id?: string;
-      out_direction?: SwapTransaction['direction'];
-      out_amount_in?: number;
-      out_amount_out?: number;
-      out_fee?: number;
-      out_rate?: number;
-      out_status?: SwapTransaction['status'];
-      out_created_at?: string;
-    };
-    return {
-      id: value.id ?? value.out_id ?? '',
-      profile_id: value.profile_id ?? value.out_profile_id ?? profileId,
-      direction: value.direction ?? value.out_direction ?? 'mnx_to_ton',
-      amount_in: Number(value.amount_in ?? value.out_amount_in ?? 0),
-      amount_out: Number(value.amount_out ?? value.out_amount_out ?? 0),
-      fee: Number(value.fee ?? value.out_fee ?? 0),
-      rate: Number(value.rate ?? value.out_rate ?? 0),
-      status: value.status ?? value.out_status ?? 'failed',
-      created_at: value.created_at ?? value.out_created_at ?? '',
-    };
-  }).filter((row) => row.id && Number.isFinite(row.amount_in) && Number.isFinite(row.amount_out) && row.created_at);
+  if (error) return { data: [], error: 'Could not load swap history.' };
+  return {
+    data: (data ?? []).map((row) => {
+      const value = row as SwapTransaction & {
+        out_id?: string;
+        out_profile_id?: string;
+        out_direction?: SwapTransaction['direction'];
+        out_amount_in?: number;
+        out_amount_out?: number;
+        out_fee?: number;
+        out_rate?: number;
+        out_status?: SwapTransaction['status'];
+        out_created_at?: string;
+      };
+      return {
+        id: value.id ?? value.out_id ?? '',
+        profile_id: value.profile_id ?? value.out_profile_id ?? profileId,
+        direction: value.direction ?? value.out_direction ?? 'mnx_to_ton',
+        amount_in: Number(value.amount_in ?? value.out_amount_in ?? 0),
+        amount_out: Number(value.amount_out ?? value.out_amount_out ?? 0),
+        fee: Number(value.fee ?? value.out_fee ?? 0),
+        rate: Number(value.rate ?? value.out_rate ?? 0),
+        status: value.status ?? value.out_status ?? 'failed',
+        created_at: value.created_at ?? value.out_created_at ?? '',
+      };
+    }).filter((row) => row.id && Number.isFinite(row.amount_in) && Number.isFinite(row.amount_out) && row.created_at),
+    error: null,
+  };
+}
+
+export async function fetchSwapHistory(profileId: string, tgId: number): Promise<SwapTransaction[]> {
+  const result = await fetchSwapHistoryResult(profileId, tgId);
+  return result.data;
 }
 
 export async function executeSwap(

@@ -34,6 +34,8 @@ import {
 } from '../src/lib/telegram.ts';
 import {
   countAvailableTasks,
+  getChannelTaskUrl,
+  getTaskRequirementProgress,
   isSafeTaskActionUrl,
   isTaskCompleted,
   isTelegramTaskActionUrl,
@@ -976,6 +978,33 @@ describe('SQL permissions & RLS hardening migration invariants', () => {
     expect(migration).not.toContain('-1003940059021');
     expect(migration).not.toContain('-1004404231326');
   });
+
+  test('20261205000000 adds referral_count verification, hardens count requirements, and preserves complete_task RPC lockdown', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const migrationsDir = path.join(process.cwd(), 'supabase/migrations');
+    const migrationFiles = fs.readdirSync(migrationsDir).filter((name) => name.endsWith('.sql'));
+    const versions = migrationFiles.map((name) => name.split('_')[0]);
+    expect(new Set(versions).size).toBe(versions.length);
+
+    const migration = fs.readFileSync(
+      path.join(migrationsDir, '20261205000000_add_normal_referral_tasks_and_harden_task_claims.sql'),
+      'utf8',
+    );
+
+    expect(migration).toContain("ELSIF v_task.verification_type = 'referral_count' THEN");
+    expect(migration).toContain('r.referrer_id = p_profile_id');
+    expect(migration).toContain('r.referred_id <> p_profile_id');
+    expect(migration).toContain('GREATEST(COALESCE(v_task.verification_requirement, 1), 1)');
+    expect(migration).toContain("ELSIF v_task.verification_type = 'first_deposit' THEN");
+    expect(migration).toContain("ELSIF v_task.verification_type = 'first_withdrawal' THEN");
+    expect(migration).toContain("ELSIF v_task.verification_type = 'referral_deposit_count' THEN");
+    expect(migration).toContain("ELSIF v_task.verification_type = 'swap_count' THEN");
+    expect(migration).toContain("RETURN jsonb_build_object('error', 'Unsupported task verification type');");
+    expect(migration).toContain('WHERE id = p_task_id AND is_active = true');
+    expect(migration).toContain('REVOKE ALL ON FUNCTION public.complete_task(uuid, uuid, bigint, uuid) FROM PUBLIC, anon, authenticated;');
+    expect(migration).toContain('GRANT EXECUTE ON FUNCTION public.complete_task(uuid, uuid, bigint, uuid) TO service_role;');
+  });
 });
 
 describe('Tasks section helpers & admin task validation', () => {
@@ -1055,6 +1084,136 @@ describe('Tasks section helpers & admin task validation', () => {
         actionUrl: 'javascript:alert(1)',
       }).ok,
     ).toBe(false);
+
+    expect(
+      validateAdminTaskCreatePayload({
+        title: 'Invite 3 Friends',
+        reward: 2.5,
+        icon: 'users',
+        verificationType: 'referral_count',
+        verificationRequirement: 3,
+      }),
+    ).toEqual({
+      ok: true,
+      record: {
+        title: 'Invite 3 Friends',
+        description: null,
+        reward: 2.5,
+        icon: 'users',
+        is_active: true,
+        sort_order: 100,
+        verification_type: 'referral_count',
+        verification_requirement: 3,
+        verification_channel_id: null,
+        verification_channel_username: null,
+        action_url: null,
+      },
+    });
+
+    expect(
+      validateAdminTaskCreatePayload({
+        title: 'Bad Normal Referral Task',
+        reward: 2.5,
+        verificationType: 'referral_count',
+        verificationRequirement: 0,
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateAdminTaskCreatePayload({
+        title: 'Fractional Normal Referral Task',
+        reward: 2.5,
+        verificationType: 'referral_count',
+        verificationRequirement: 1.5,
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateAdminTaskCreatePayload({
+        title: 'Too High Normal Referral Task',
+        reward: 2.5,
+        verificationType: 'referral_count',
+        verificationRequirement: 10001,
+      }).ok,
+    ).toBe(false);
+  });
+
+  test('getTaskRequirementProgress enforces accomplishment rules per verification type', () => {
+    const baseSnapshot = {
+      hasConfirmedDeposit: false,
+      hasPaidWithdrawal: false,
+      completedSwaps: 2,
+      totalReferrals: 3,
+      depositedReferrals: 0,
+    };
+
+    // Normal referrals (referral_count): satisfied even with 0 deposited referrals
+    expect(
+      getTaskRequirementProgress(
+        { verification_type: 'referral_count', verification_requirement: 3 },
+        baseSnapshot,
+      ),
+    ).toEqual({ kind: 'referral_count', current: 3, target: 3, met: true });
+
+    expect(
+      getTaskRequirementProgress(
+        { verification_type: 'referral_count', verification_requirement: 5 },
+        baseSnapshot,
+      ),
+    ).toEqual({ kind: 'referral_count', current: 3, target: 5, met: false });
+
+    // Referral deposits (referral_deposit_count): strictly requires deposited referrals
+    expect(
+      getTaskRequirementProgress(
+        { verification_type: 'referral_deposit_count', verification_requirement: 3 },
+        baseSnapshot,
+      ),
+    ).toEqual({ kind: 'referral_deposit_count', current: 0, target: 3, met: false });
+
+    // First deposit & first withdrawal
+    expect(
+      getTaskRequirementProgress(
+        { verification_type: 'first_deposit', verification_requirement: 1 },
+        baseSnapshot,
+      ),
+    ).toEqual({ kind: 'first_deposit', current: 0, target: 1, met: false });
+
+    expect(
+      getTaskRequirementProgress(
+        { verification_type: 'first_withdrawal', verification_requirement: 1 },
+        { ...baseSnapshot, hasPaidWithdrawal: true },
+      ),
+    ).toEqual({ kind: 'first_withdrawal', current: 1, target: 1, met: true });
+
+    // Swap count
+    expect(
+      getTaskRequirementProgress(
+        { verification_type: 'swap_count', verification_requirement: 5 },
+        baseSnapshot,
+      ),
+    ).toEqual({ kind: 'swap_count', current: 2, target: 5, met: false });
+
+    // Link / standard and channel tasks have no count progress object
+    expect(getTaskRequirementProgress({ verification_type: null, verification_requirement: null }, baseSnapshot)).toBeNull();
+    expect(getTaskRequirementProgress({ verification_type: 'channel_join', verification_requirement: null }, baseSnapshot)).toBeNull();
+  });
+
+  test('getChannelTaskUrl falls back to t.me username link for channel_join tasks', () => {
+    expect(
+      getChannelTaskUrl({
+        action_url: null,
+        verification_type: 'channel_join',
+        verification_channel_username: '@AurevixOfficial',
+      }),
+    ).toBe('https://t.me/AurevixOfficial');
+
+    expect(
+      getChannelTaskUrl({
+        action_url: 'https://t.me/+invitehash',
+        verification_type: 'channel_join_request',
+        verification_channel_username: null,
+      }),
+    ).toBe('https://t.me/+invitehash');
   });
 });
 
