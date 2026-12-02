@@ -190,8 +190,8 @@ export function MiningScreen() {
         <div className="absolute inset-0 rounded-full bg-aurevix-electric/15 blur-2xl animate-pulse-slow" />
         <div className="absolute inset-2 rounded-full border-2 border-dashed border-aurevix-electric/35 animate-spin-slow" />
         <div className="absolute inset-6 rounded-full border border-aurevix-silver/25 animate-spin-slow" style={{ animationDirection: 'reverse' }} />
-        <div className="absolute inset-8 rounded-full bg-gradient-to-br from-navy-100 to-navy-400 border-2 border-aurevix-electric/50 flex items-center justify-center shadow-aurevix">
-          <Pickaxe size={44} className="text-aurevix-sky" />
+        <div className="absolute inset-8 rounded-full mining-core-orb flex items-center justify-center shadow-aurevix">
+          <Pickaxe size={44} className="mining-core-icon" />
         </div>
       </div>
 
@@ -270,7 +270,7 @@ export function MiningScreen() {
                   isCurrent
                     ? 'glass-card-cyan border-aurevix-electric/50 shadow-aurevix'
                     : isLowerOrEqualTier
-                    ? 'glass-card border-gray-600/35 opacity-65'
+                    ? 'glass-card border-gray-600/35 opacity-85'
                     : `glass-card ${colors.border}`
                 }`}
               >

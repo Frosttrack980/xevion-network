@@ -343,13 +343,13 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
           <div className="w-0 h-0 border-l-[15px] border-r-[15px] border-t-[26px] border-l-transparent border-r-transparent border-t-aurevix-sky" />
         </div>
 
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 w-24 h-24 rounded-full bg-navy-300 border-4 border-aurevix-electric shadow-aurevix flex items-center justify-center">
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 w-24 h-24 rounded-full spin-wheel-hub shadow-aurevix flex items-center justify-center">
           <span className="font-display text-sm font-extrabold tracking-wider text-on-accent">{t.spin_label}</span>
         </div>
       </div>
 
       {result !== null && (
-        <div className="w-full rounded-2xl p-4 sm:p-5 mb-5 text-center border border-aurevix-electric/50 bg-navy-100/85 shadow-aurevix animate-bounce-in">
+        <div className="w-full glass-card-cyan rounded-2xl p-4 sm:p-5 mb-5 text-center border border-aurevix-electric/50 shadow-aurevix animate-bounce-in">
           <div className="flex items-center justify-center gap-3">
             <Gift size={36} className="text-emerald-400 flex-shrink-0" />
             <div>
@@ -381,7 +381,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
             <div
               key={prize.id}
               className="possible-prize-card min-w-0 rounded-lg px-1 py-2 sm:rounded-xl sm:px-2 sm:py-3 text-center border border-white/20 shadow-lg"
-              style={{ background: `linear-gradient(145deg, ${WHEEL_COLORS[index]} 0%, #101B30 150%)` }}
+              style={{ background: `linear-gradient(145deg, ${WHEEL_COLORS[index]} 0%, #101B30 125%)` }}
             >
               <p className="numeric-display text-[8px] sm:text-xs font-extrabold whitespace-nowrap" style={{ color: '#FFFFFF', textShadow: '0 1px 2px rgba(16, 27, 48, 0.85)' }}>{formatPrizeLabel(prize.prize_value)}</p>
             </div>

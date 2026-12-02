@@ -51,6 +51,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       root.classList.remove('dark');
     }
     root.style.colorScheme = isDark ? 'dark' : 'light';
+
+    const themeBg = isDark ? '#101B30' : '#F3F6FB';
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', themeBg);
+
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      try { tg.setHeaderColor?.(themeBg); } catch { /* ignore */ }
+      try { tg.setBackgroundColor?.(themeBg); } catch { /* ignore */ }
+    }
   }, [isDark]);
 
   return (

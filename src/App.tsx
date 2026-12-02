@@ -211,7 +211,7 @@ function AppContent() {
           <button
             type="button"
             onClick={() => void refresh()}
-            className="rounded-xl bg-aurevix-electric px-5 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 active:scale-[0.98]"
+            className="btn-aurevix-primary rounded-xl px-5 py-2.5 text-sm font-semibold"
           >
             Try Again
           </button>
@@ -219,7 +219,7 @@ function AppContent() {
           <button
             type="button"
             onClick={() => openTelegramLink(botUrl)}
-            className="rounded-xl bg-aurevix-electric px-5 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 active:scale-[0.98]"
+            className="btn-aurevix-primary rounded-xl px-5 py-2.5 text-sm font-semibold"
           >
             Open {getBotHandle()}
           </button>

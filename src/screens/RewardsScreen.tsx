@@ -124,17 +124,17 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
                   ? 'glass-card border-emerald-400/35'
                   : isToday
                   ? 'glass-card-cyan border-aurevix-electric/55 shadow-aurevix'
-                  : 'bg-navy-100/70 border-aurevix-silver/10 opacity-55'
+                  : 'bg-navy-100/70 border-aurevix-silver/15 opacity-90'
               }`}
             >
               <p className="text-[9px] text-gray-500 mb-1">D{day}</p>
               {isClaimed ? (
                 <Check size={16} className="text-emerald-400 mx-auto" />
               ) : (
-                <Gift size={16} className={isToday ? 'text-aurevix-sky mx-auto' : 'text-gray-600 mx-auto'} />
+                <Gift size={16} className={isToday ? 'text-aurevix-sky mx-auto' : 'text-gray-400 mx-auto'} />
               )}
               <p className={`text-[10px] font-bold mt-1 ${
-                isClaimed ? 'text-emerald-400' : isToday ? 'text-aurevix-sky' : 'text-gray-600'
+                isClaimed ? 'text-emerald-400' : isToday ? 'text-aurevix-sky' : 'text-gray-400'
               }`}>
                 <span className="numeric-display block whitespace-nowrap text-[clamp(7px,2.5vw,10px)] leading-tight tracking-tight">{reward.toFixed(2)}</span>
               </p>

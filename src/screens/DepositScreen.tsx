@@ -455,8 +455,8 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
                 disabled={isCurrent || isLowerOrEqualTier}
                 className={`w-full rounded-2xl p-3.5 flex items-center justify-between btn-press border text-left transition-all ${
                   isSelected ? 'glass-card-cyan border-aurevix-electric/60 shadow-aurevix'
-                  : isCurrent ? 'glass-card border-emerald-500/25 opacity-65'
-                  : isLowerOrEqualTier ? 'glass-card border-gray-700/30 opacity-50'
+                  : isCurrent ? 'glass-card border-emerald-500/25 opacity-85'
+                  : isLowerOrEqualTier ? 'glass-card border-gray-700/30 opacity-80'
                   : `glass-card ${colors.border}`
                 }`}
               >

@@ -431,7 +431,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
               </button>
             </div>
 
-            <div className="glass-card rounded-2xl p-4 bg-white/[0.02]">
+            <div className="glass-card rounded-2xl p-4">
               <h3 className="text-sm font-bold text-white mb-3">
                 {detailIsSupport
                   ? '💬 New Support Reply'

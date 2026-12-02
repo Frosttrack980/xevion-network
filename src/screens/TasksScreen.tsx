@@ -239,7 +239,7 @@ export function TasksScreen() {
             <div
               key={task.id}
               className={`glass-card rounded-2xl p-4 flex items-center justify-between gap-3 ${
-                isDone ? 'opacity-55' : ''
+                isDone ? 'opacity-85 border-emerald-500/20' : ''
               }`}
             >
               <div className="flex items-center gap-3 flex-1 min-w-0">

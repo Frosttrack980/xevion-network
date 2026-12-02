@@ -199,7 +199,7 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
   ];
 
   return (
-    <div className="h-[100dvh] overflow-y-auto overscroll-contain no-scrollbar bg-navy-300">
+    <div className="h-[100dvh] overflow-y-auto overscroll-contain no-scrollbar bg-navy-300 bg-gradient-animated">
       {/* Top Bar */}
       <div className="sticky top-0 z-40 bg-navy-200/95 backdrop-blur-xl border-b border-aurevix-electric/20">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
@@ -1087,7 +1087,6 @@ function UsersTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
             value={sortValue}
             onChange={(e) => setSortValue(e.target.value as (typeof userSortOptions)[number]['value'])}
             aria-label="Sort users"
-            style={{ colorScheme: 'dark' }}
             className="w-full sm:w-64 bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
           >
           {userSortOptions.map((option) => (
@@ -3266,7 +3265,7 @@ function TasksTab() {
                     {(() => {
                       const Icon = adminTaskIconMap[t.icon] || CheckSquare;
                       return (
-                        <span className="w-8 h-8 rounded-lg bg-navy-50 flex-shrink-0 flex items-center justify-center">
+                        <span className="w-8 h-8 rounded-lg bg-navy-50 border border-aurevix-silver/15 flex-shrink-0 flex items-center justify-center">
                           <Icon size={16} className="text-aurevix-sky" />
                         </span>
                       );
@@ -3893,10 +3892,10 @@ function SpinsManagementTab() {
           return (
             <div key={prize.id} className="glass-card rounded-lg p-3 flex items-center gap-3">
               <div
-                className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0"
-                style={{ backgroundColor: `${prize.color}20`, border: `1px solid ${prize.color}40` }}
+                className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 border border-white/20"
+                style={{ background: `linear-gradient(145deg, ${prize.color} 0%, #101B30 130%)` }}
               >
-                <Coins size={16} style={{ color: prize.color }} />
+                <Coins size={16} className="text-on-accent" />
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-white">{formatBalance(prize.prize_value)} AVX</p>

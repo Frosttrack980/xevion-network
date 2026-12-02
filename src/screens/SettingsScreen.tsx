@@ -144,7 +144,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
     <div
       key={label}
       className={`w-full p-4 flex items-center justify-between transition-colors ${
-        !isLast ? 'border-b border-gray-800' : ''
+        !isLast ? 'border-b border-aurevix-silver/15' : ''
       }`}
     >
       <div className="flex items-center gap-3">
@@ -226,7 +226,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
           {profile.photo_url ? (
             <img src={profile.photo_url} alt="avatar" className="w-full h-full object-cover" />
           ) : (
-            <span className="font-display text-2xl font-bold text-aurevix-sky">
+            <span className="font-display text-2xl font-bold text-on-accent">
               {(profile.first_name || 'A')[0].toUpperCase()}
             </span>
           )}
@@ -291,7 +291,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
               );
               const rowClassName = `w-full p-4 flex items-center justify-between ${
                 item.action ? 'btn-press hover:bg-navy-50/50 transition-colors' : ''
-              } ${i !== group.items.length - 1 ? 'border-b border-gray-800' : ''}`;
+              } ${i !== group.items.length - 1 ? 'border-b border-aurevix-silver/15' : ''}`;
 
               return item.action ? (
                 <button key={item.label} onClick={item.action} className={rowClassName}>
