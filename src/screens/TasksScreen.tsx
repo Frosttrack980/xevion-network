@@ -1,12 +1,25 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useProfile } from '@/hooks/useProfile';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
-import { fetchTasks, fetchTaskCompletions, completeTask, verifyChannelAndCompleteTask } from '@/lib/api';
+import {
+  fetchTasksResult,
+  fetchTaskCompletionsResult,
+  fetchTaskCompletions,
+  completeTask,
+  verifyChannelAndCompleteTask,
+} from '@/lib/api';
+import {
+  countAvailableTasks,
+  isChannelVerificationTask,
+  isSafeTaskActionUrl,
+  isTaskCompleted,
+  isTelegramTaskActionUrl,
+} from '@/lib/tasks';
 import { formatBalance } from '@/lib/format';
 import { haptic, isInsideTelegram, openExternalLink, openTelegramLink } from '@/lib/telegram';
 import type { Task, TaskCompletion } from '@/lib/supabase';
-import { Check, ExternalLink, Users, Send, Youtube, Twitter, Wallet, CheckSquare, Trophy, Loader2, AlertCircle, Repeat2 } from 'lucide-react';
+import { Check, ExternalLink, Users, Send, Youtube, Twitter, Wallet, CheckSquare, Trophy, Loader2, AlertCircle, Repeat2, RefreshCw } from 'lucide-react';
 import { PageShell } from '@/components/PageShell';
 
 const iconMap: Record<string, typeof Check> = {
@@ -20,15 +33,6 @@ const iconMap: Record<string, typeof Check> = {
   'repeat-2': Repeat2,
 };
 
-function isChannelVerificationTask(task: Task) {
-  return task.verification_type === 'channel_join' || task.verification_type === 'channel_join_request';
-}
-
-function isTaskCompleted(task: Task, completions: TaskCompletion[]) {
-  return completions.some((c) => c.task_id === task.id
-    && (task.verification_type !== 'channel_join_request' || c.channel_id === task.verification_channel_id));
-}
-
 export function TasksScreen() {
   const { profile, refresh } = useProfile();
   const { t } = useLanguage();
@@ -36,19 +40,46 @@ export function TasksScreen() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [completions, setCompletions] = useState<TaskCompletion[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [completing, setCompleting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [channelReadyToVerify, setChannelReadyToVerify] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!profile) return;
-    Promise.all([fetchTasks(), fetchTaskCompletions(profile.id, profile.tg_id)]).then(([t, c]) => {
-      setTasks(t);
-      setCompletions(c);
+  const profileId = profile?.id;
+  const profileTgId = profile?.tg_id;
+
+  const loadTasksData = useCallback(async () => {
+    if (!profileId || !profileTgId) return;
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [tasksRes, completionsRes] = await Promise.all([
+        fetchTasksResult(),
+        fetchTaskCompletionsResult(profileId, profileTgId),
+      ]);
+      if (tasksRes.error) {
+        setTasks([]);
+        setLoadError(t.tasks_load_error);
+      } else {
+        setTasks(tasksRes.data);
+        setCompletions(completionsRes.data);
+        if (completionsRes.error) {
+          setError(completionsRes.error);
+        }
+      }
+    } catch {
+      setTasks([]);
+      setLoadError(t.tasks_load_error);
+    } finally {
       setLoading(false);
-    }).catch(() => setLoading(false));
-  }, [profile?.id, profile?.tg_id]);
+    }
+  }, [profileId, profileTgId, t.tasks_load_error]);
+
+  useEffect(() => {
+    if (!profileId || !profileTgId) return;
+    void loadTasksData();
+  }, [profileId, profileTgId, loadTasksData]);
 
   const handleComplete = async (task: Task) => {
     if (!profile) return;
@@ -67,7 +98,9 @@ export function TasksScreen() {
 
       if (channelReadyToVerify !== task.id) {
         haptic('light');
-        if (task.action_url) openTelegramLink(task.action_url);
+        if (task.action_url && isSafeTaskActionUrl(task.action_url)) {
+          openTelegramLink(task.action_url);
+        }
         setChannelReadyToVerify(task.id);
         setSuccess(t.return_to_app_verify);
         return;
@@ -104,16 +137,9 @@ export function TasksScreen() {
     }
 
     // Non-verification tasks: open link if present, then complete
-    if (task.action_url) {
+    if (task.action_url && isSafeTaskActionUrl(task.action_url)) {
       haptic('light');
-      let isTelegramUrl = false;
-      try {
-        const parsedUrl = new URL(task.action_url);
-        isTelegramUrl = parsedUrl.protocol === 'https:' && (parsedUrl.hostname === 't.me' || parsedUrl.hostname.endsWith('.t.me'));
-      } catch {
-        isTelegramUrl = false;
-      }
-      if (isTelegramUrl) {
+      if (isTelegramTaskActionUrl(task.action_url)) {
         openTelegramLink(task.action_url);
       } else {
         openExternalLink(task.action_url);
@@ -140,9 +166,7 @@ export function TasksScreen() {
 
   if (!profile) return null;
 
-  const availableTaskCount = tasks.filter(
-    (task) => !completions.some((completion) => completion.task_id === task.id),
-  ).length;
+  const availableTaskCount = countAvailableTasks(tasks, completions);
 
   return (
     <PageShell>
@@ -178,6 +202,30 @@ export function TasksScreen() {
       {loading && (
         <div className="glass-card rounded-xl p-6 text-center">
           <p className="text-sm text-gray-500">{t.loading_tasks}</p>
+        </div>
+      )}
+
+      {!loading && loadError && (
+        <div className="glass-card rounded-2xl p-6 text-center border border-red-500/20">
+          <AlertCircle size={28} className="text-red-400 mx-auto mb-2" />
+          <p className="text-sm text-red-300 mb-4">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => void loadTasksData()}
+            className="btn-aurevix-primary px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 btn-press"
+          >
+            <RefreshCw size={14} /> {t.retry}
+          </button>
+        </div>
+      )}
+
+      {!loading && !loadError && tasks.length === 0 && (
+        <div className="glass-card rounded-2xl p-6 text-center">
+          <div className="w-12 h-12 rounded-xl bg-aurevix-electric/10 border border-aurevix-electric/20 flex items-center justify-center mx-auto mb-3">
+            <CheckSquare size={22} className="text-aurevix-sky" />
+          </div>
+          <p className="text-sm font-semibold text-white mb-1">{t.no_tasks_title}</p>
+          <p className="text-xs text-gray-400">{t.no_tasks_desc}</p>
         </div>
       )}
 

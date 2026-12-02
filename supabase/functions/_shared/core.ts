@@ -251,3 +251,182 @@ export function isAdminSecretMatch(provided: string | null, expected: string | n
   if (!expected || !provided) return false;
   return constantTimeEqual(provided, expected);
 }
+
+export const TASK_ICON_ALLOWLIST = [
+  'check-square',
+  'send',
+  'youtube',
+  'twitter',
+  'users',
+  'wallet',
+  'trophy',
+  'repeat-2',
+] as const;
+
+export const TASK_VERIFICATION_TYPE_ALLOWLIST = [
+  'channel_join',
+  'channel_join_request',
+  'first_deposit',
+  'first_withdrawal',
+  'referral_deposit_count',
+  'swap_count',
+] as const;
+
+export type TaskIconName = (typeof TASK_ICON_ALLOWLIST)[number];
+export type TaskVerificationType = (typeof TASK_VERIFICATION_TYPE_ALLOWLIST)[number];
+
+export function validateSafeTaskActionUrl(
+  value: unknown,
+): { ok: true; url: string | null } | { ok: false; error: string } {
+  if (value === undefined || value === null) return { ok: true, url: null };
+  if (typeof value !== 'string') return { ok: false, error: 'Action URL must be a valid web link' };
+  const trimmed = value.trim();
+  if (!trimmed) return { ok: true, url: null };
+  if (trimmed.length > 500) return { ok: false, error: 'Action URL is too long' };
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return { ok: false, error: 'Action URL must use https:// or http://' };
+    }
+    return { ok: true, url: trimmed };
+  } catch {
+    return { ok: false, error: 'Action URL must be a valid https:// or http:// link' };
+  }
+}
+
+export type AdminTaskCreateValidated = {
+  title: string;
+  description: string | null;
+  reward: number;
+  icon: TaskIconName;
+  is_active: boolean;
+  sort_order: number;
+  verification_type: TaskVerificationType | null;
+  verification_requirement: number | null;
+  verification_channel_id: string | null;
+  verification_channel_username: string | null;
+  action_url: string | null;
+};
+
+export function validateAdminTaskCreatePayload(
+  body: Record<string, unknown>,
+): { ok: true; record: AdminTaskCreateValidated } | { ok: false; error: string } {
+  if (typeof body.title !== 'string' || !body.title.trim() || body.title.trim().length > 120) {
+    return { ok: false, error: 'Title must be between 1 and 120 characters' };
+  }
+  const title = body.title.trim();
+
+  let description: string | null = null;
+  if (body.description !== undefined && body.description !== null) {
+    if (typeof body.description !== 'string' || body.description.trim().length > 300) {
+      return { ok: false, error: 'Description must be 300 characters or fewer' };
+    }
+    description = body.description.trim() || null;
+  }
+
+  if (typeof body.reward !== 'number' || !Number.isFinite(body.reward) || body.reward <= 0 || body.reward > 1000) {
+    return { ok: false, error: 'Reward must be greater than 0 and up to 1000 AVX' };
+  }
+  const reward = body.reward;
+
+  let icon: TaskIconName = 'check-square';
+  if (body.icon !== undefined && body.icon !== null && body.icon !== '') {
+    if (typeof body.icon !== 'string' || !(TASK_ICON_ALLOWLIST as readonly string[]).includes(body.icon)) {
+      return { ok: false, error: 'Invalid task icon' };
+    }
+    icon = body.icon as TaskIconName;
+  }
+
+  let isActive = true;
+  if (body.isActive !== undefined) {
+    if (typeof body.isActive !== 'boolean') {
+      return { ok: false, error: 'isActive must be true or false' };
+    }
+    isActive = body.isActive;
+  }
+
+  let sortOrder = 100;
+  if (body.sortOrder !== undefined && body.sortOrder !== null && body.sortOrder !== '') {
+    if (typeof body.sortOrder !== 'number' || !Number.isInteger(body.sortOrder) || body.sortOrder < 0 || body.sortOrder > 10000) {
+      return { ok: false, error: 'Sort order must be a whole number between 0 and 10000' };
+    }
+    sortOrder = body.sortOrder;
+  }
+
+  let verificationType: TaskVerificationType | null = null;
+  if (body.verificationType !== undefined && body.verificationType !== null && body.verificationType !== '') {
+    if (
+      typeof body.verificationType !== 'string'
+      || !(TASK_VERIFICATION_TYPE_ALLOWLIST as readonly string[]).includes(body.verificationType)
+    ) {
+      return { ok: false, error: 'Invalid verification type' };
+    }
+    verificationType = body.verificationType as TaskVerificationType;
+  }
+
+  let verificationRequirement: number | null = null;
+  if (verificationType === 'referral_deposit_count' || verificationType === 'swap_count') {
+    if (
+      typeof body.verificationRequirement !== 'number'
+      || !Number.isInteger(body.verificationRequirement)
+      || body.verificationRequirement < 1
+      || body.verificationRequirement > 10000
+    ) {
+      return { ok: false, error: 'Verification requirement must be a whole number between 1 and 10000' };
+    }
+    verificationRequirement = body.verificationRequirement;
+  } else if (verificationType === 'first_deposit' || verificationType === 'first_withdrawal') {
+    verificationRequirement = 1;
+  }
+
+  let verificationChannelId: string | null = null;
+  let verificationChannelUsername: string | null = null;
+  if (verificationType === 'channel_join' || verificationType === 'channel_join_request') {
+    if (
+      typeof body.verificationChannelId !== 'string'
+      || !/^-?\d{5,20}$/.test(body.verificationChannelId.trim())
+    ) {
+      return { ok: false, error: 'Channel ID must be a numeric Telegram chat ID such as -1001234567890' };
+    }
+    verificationChannelId = body.verificationChannelId.trim();
+
+    if (
+      verificationType === 'channel_join'
+      && body.verificationChannelUsername !== undefined
+      && body.verificationChannelUsername !== null
+      && body.verificationChannelUsername !== ''
+    ) {
+      if (
+        typeof body.verificationChannelUsername !== 'string'
+        || !/^@?[A-Za-z0-9_]{3,64}$/.test(body.verificationChannelUsername.trim())
+      ) {
+        return { ok: false, error: 'Channel username must be a valid Telegram username' };
+      }
+      verificationChannelUsername = body.verificationChannelUsername.trim().replace(/^@/, '');
+    }
+  }
+
+  const urlCheck = validateSafeTaskActionUrl(body.actionUrl);
+  if (!urlCheck.ok) return urlCheck;
+  let actionUrl = urlCheck.url;
+  if (verificationType === 'channel_join' && !actionUrl && verificationChannelUsername) {
+    actionUrl = `https://t.me/${verificationChannelUsername}`;
+  }
+
+  return {
+    ok: true,
+    record: {
+      title,
+      description,
+      reward,
+      icon,
+      is_active: isActive,
+      sort_order: sortOrder,
+      verification_type: verificationType,
+      verification_requirement: verificationRequirement,
+      verification_channel_id: verificationChannelId,
+      verification_channel_username: verificationChannelUsername,
+      action_url: actionUrl,
+    },
+  };
+}

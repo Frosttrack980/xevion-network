@@ -11,6 +11,9 @@ import {
   parseAllowedOrigins,
   resolveCorsOrigin,
   sanitizePostgrestSearch,
+  TASK_ICON_ALLOWLIST,
+  validateAdminTaskCreatePayload,
+  validateSafeTaskActionUrl,
   verifyTelegramInitDataHmac,
   verifyTelegramInitDataHmacDetailed,
 } from './core.ts';
@@ -23,6 +26,9 @@ export {
   isUuid,
   isValidTelegramBotTokenFormat,
   sanitizePostgrestSearch,
+  TASK_ICON_ALLOWLIST,
+  validateAdminTaskCreatePayload,
+  validateSafeTaskActionUrl,
   verifyTelegramInitDataHmac,
   verifyTelegramInitDataHmacDetailed,
 };

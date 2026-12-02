@@ -282,14 +282,66 @@ export async function fetchAdminTransactions(limit = 100): Promise<(Transaction 
   return result.data?.transactions ?? [];
 }
 
-export async function fetchAdminTasks(): Promise<(Task & { completion_count?: number })[]> {
+export async function fetchAdminTasksResult(): Promise<{ tasks: (Task & { completion_count?: number })[]; error: string | null }> {
   const result = await adminRead<ResourceResponse<(Task & { completion_count?: number })[]>>('tasks');
-  return result.data?.tasks ?? [];
+  if (result.error) {
+    return { tasks: [], error: result.error };
+  }
+  return { tasks: result.data?.tasks ?? [], error: null };
+}
+
+export async function fetchAdminTasks(): Promise<(Task & { completion_count?: number })[]> {
+  const result = await fetchAdminTasksResult();
+  return result.tasks;
+}
+
+export type AdminCreateTaskPayload = {
+  title: string;
+  description?: string | null;
+  reward: number;
+  icon?: string;
+  isActive?: boolean;
+  sortOrder?: number;
+  verificationType?: string | null;
+  verificationRequirement?: number | null;
+  verificationChannelId?: string;
+  verificationChannelUsername?: string;
+  actionUrl?: string | null;
+  ensureInviteLink?: boolean;
+};
+
+export async function createAdminTask(
+  payload: AdminCreateTaskPayload,
+): Promise<{ error: string | null; task?: Task }> {
+  const adminSecret = getAdminSecret();
+  if (!adminSecret) return { error: 'Not authenticated' };
+  try {
+    const { data, error } = await supabase.functions.invoke('admin-task-action', {
+      body: { action: 'create', ...payload },
+      headers: { 'x-admin-secret': adminSecret },
+    });
+    if (error || data?.error) return { error: await getFunctionError(error, data, 'Could not create task. Please try again.') };
+    return { error: null, task: data?.task as Task | undefined };
+  } catch (error) {
+    console.error('task create failed', error);
+    return { error: 'Could not create task. Please try again.' };
+  }
 }
 
 export async function updateAdminTask(
   taskId: string,
-  updates: { title?: string; isActive?: boolean; verificationChannelId?: string; verificationChannelUsername?: string; ensureInviteLink?: boolean; reward?: number },
+  updates: {
+    title?: string;
+    description?: string | null;
+    actionUrl?: string | null;
+    icon?: string;
+    sortOrder?: number;
+    isActive?: boolean;
+    verificationChannelId?: string;
+    verificationChannelUsername?: string;
+    ensureInviteLink?: boolean;
+    reward?: number;
+  },
 ): Promise<{ error: string | null; task?: Task }> {
   const adminSecret = getAdminSecret();
   if (!adminSecret) return { error: 'Not authenticated' };

@@ -12,6 +12,8 @@ import {
   parseAllowedOrigins,
   resolveCorsOrigin,
   sanitizePostgrestSearch,
+  validateAdminTaskCreatePayload,
+  validateSafeTaskActionUrl,
   verifyTelegramInitDataHmac,
   verifyTelegramInitDataHmacDetailed,
 } from '../supabase/functions/_shared/core.ts';
@@ -26,6 +28,12 @@ import {
   parseTelegramInitDataFromHash,
   parseTelegramUserFromInitData,
 } from '../src/lib/telegram.ts';
+import {
+  countAvailableTasks,
+  isSafeTaskActionUrl,
+  isTaskCompleted,
+  isTelegramTaskActionUrl,
+} from '../src/lib/tasks.ts';
 
 async function signTelegramInitData(params: Record<string, string>, botToken: string): Promise<string> {
   const search = new URLSearchParams(params);
@@ -940,6 +948,104 @@ describe('SQL permissions & RLS hardening migration invariants', () => {
     expect(envExample).toContain('VITE_SUPABASE_ANON_KEY=');
     expect(envExample).toContain('DEPOSIT_MONITOR_SECRET=');
     expect(envExample).toContain('ALLOWED_ORIGIN=');
+  });
+
+  test('20261204000000 ensures public.tasks read grants and seeds AUREVIX tasks without Mintrix handles', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const migration = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/migrations/20261204000000_aurevix_tasks_baseline_and_permissions.sql'),
+      'utf8',
+    );
+
+    expect(migration).toContain('GRANT SELECT ON TABLE public.tasks TO anon, authenticated;');
+    expect(migration).toContain('CREATE POLICY "anon_select_tasks" ON public.tasks');
+    expect(migration).toContain('Complete first deposit');
+    expect(migration).toContain('Complete 5 Swaps');
+    expect(migration).toContain('Invite 3 friends');
+    expect(migration).not.toContain('MintrixOfficial');
+    expect(migration).not.toContain('-1003940059021');
+    expect(migration).not.toContain('-1004404231326');
+  });
+});
+
+describe('Tasks section helpers & admin task validation', () => {
+  test('countAvailableTasks treats changed channel_join_request channel_id as available again', () => {
+    const tasks = [
+      { id: 't-1', verification_type: null, verification_channel_id: null },
+      { id: 't-2', verification_type: 'channel_join_request', verification_channel_id: '-1002222222222' },
+    ];
+    const completions = [
+      { task_id: 't-1', channel_id: null },
+      { task_id: 't-2', channel_id: '-1001111111111' },
+    ];
+
+    expect(isTaskCompleted(tasks[0], completions)).toBe(true);
+    expect(isTaskCompleted(tasks[1], completions)).toBe(false);
+    expect(countAvailableTasks(tasks, completions)).toBe(1);
+  });
+
+  test('URL validators block unsafe schemes and distinguish Telegram links', () => {
+    expect(isSafeTaskActionUrl('https://t.me/AurevixOfficial')).toBe(true);
+    expect(isTelegramTaskActionUrl('https://t.me/AurevixOfficial')).toBe(true);
+    expect(isTelegramTaskActionUrl('https://x.com/aurevix')).toBe(false);
+    expect(isSafeTaskActionUrl('javascript:alert(1)')).toBe(false);
+    expect(isSafeTaskActionUrl('data:text/html,<script>alert(1)</script>')).toBe(false);
+    expect(validateSafeTaskActionUrl('javascript:alert(1)').ok).toBe(false);
+    expect(validateSafeTaskActionUrl('https://x.com/aurevix')).toEqual({ ok: true, url: 'https://x.com/aurevix' });
+  });
+
+  test('validateAdminTaskCreatePayload enforces schema, limits, and verification requirements', () => {
+    expect(
+      validateAdminTaskCreatePayload({
+        title: 'Join AUREVIX Channel',
+        reward: 0.5,
+        icon: 'send',
+        verificationType: 'channel_join',
+        verificationChannelId: '-1001234567890',
+        verificationChannelUsername: '@AurevixOfficial',
+      }),
+    ).toEqual({
+      ok: true,
+      record: {
+        title: 'Join AUREVIX Channel',
+        description: null,
+        reward: 0.5,
+        icon: 'send',
+        is_active: true,
+        sort_order: 100,
+        verification_type: 'channel_join',
+        verification_requirement: null,
+        verification_channel_id: '-1001234567890',
+        verification_channel_username: 'AurevixOfficial',
+        action_url: 'https://t.me/AurevixOfficial',
+      },
+    });
+
+    expect(
+      validateAdminTaskCreatePayload({
+        title: 'Bad Channel Task',
+        reward: 1,
+        verificationType: 'channel_join',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateAdminTaskCreatePayload({
+        title: 'Swap Milestone',
+        reward: 1,
+        verificationType: 'swap_count',
+        verificationRequirement: 0,
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateAdminTaskCreatePayload({
+        title: 'XSS Link',
+        reward: 1,
+        actionUrl: 'javascript:alert(1)',
+      }).ok,
+    ).toBe(false);
   });
 });
 

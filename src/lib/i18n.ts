@@ -214,6 +214,10 @@ export type Translations = {
   telegram_required: string;
   failed_complete: string;
   earned_mnx: string;
+  no_tasks_title: string;
+  no_tasks_desc: string;
+  tasks_load_error: string;
+  retry: string;
   // Spin
   spin_title: string;
   spins_remaining: string;
@@ -549,6 +553,10 @@ const en: Translations = {
   telegram_required: 'Open this app inside Telegram to verify channel membership.',
   failed_complete: 'Failed to complete task',
   earned_mnx: '+{amount} AVX earned!',
+  no_tasks_title: 'No tasks available right now',
+  no_tasks_desc: 'New AVX reward tasks will appear here soon.',
+  tasks_load_error: 'Could not load tasks. Please try again.',
+  retry: 'Retry',
   spin_title: 'Lucky Spin',
   spins_remaining: 'Spins remaining',
   spin_now: 'Spin Now',
@@ -873,6 +881,10 @@ const ru: Translations = {
   telegram_required: 'Откройте приложение в Telegram, чтобы подтвердить подписку на канал.',
   failed_complete: 'Не удалось выполнить задание',
   earned_mnx: '+{amount} AVX получено!',
+  no_tasks_title: 'Сейчас нет доступных заданий',
+  no_tasks_desc: 'Новые задания с наградами в AVX появятся здесь позже.',
+  tasks_load_error: 'Не удалось загрузить задания. Попробуйте снова.',
+  retry: 'Повторить',
   spin_title: 'Удача',
   spins_remaining: 'Осталось вращений',
   spin_now: 'Крутить',
@@ -1197,6 +1209,10 @@ const es: Translations = {
   telegram_required: 'Abre esta aplicación dentro de Telegram para verificar la membresía del canal.',
   failed_complete: 'Error al completar la tarea',
   earned_mnx: '¡+{amount} AVX ganados!',
+  no_tasks_title: 'No hay tareas disponibles en este momento',
+  no_tasks_desc: 'Pronto aparecerán nuevas tareas con recompensas en AVX.',
+  tasks_load_error: 'No se pudieron cargar las tareas. Inténtalo de nuevo.',
+  retry: 'Reintentar',
   spin_title: 'Giro de la Suerte',
   spins_remaining: 'Giros restantes',
   spin_now: 'Girar Ahora',

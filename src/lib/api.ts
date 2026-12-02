@@ -271,19 +271,29 @@ export async function fetchTransactions(
   });
 }
 
-export async function fetchTasks(): Promise<Task[]> {
+export async function fetchTasksResult(): Promise<{ data: Task[]; error: string | null }> {
   const { data, error } = await supabase
     .from('tasks')
     .select('*')
     .eq('is_active', true)
     .order('sort_order', { ascending: true })
     .order('created_at', { ascending: true });
-  if (error) return [];
-  return data as Task[];
+  if (error) {
+    return { data: [], error: 'Could not load tasks. Please try again.' };
+  }
+  return { data: (data ?? []) as Task[], error: null };
 }
 
-export async function fetchTaskCompletions(profileId: string, tgId: number): Promise<TaskCompletion[]> {
-  if (isDemoMode() || profileId === DEMO_PROFILE_ID) return [];
+export async function fetchTasks(): Promise<Task[]> {
+  const result = await fetchTasksResult();
+  return result.data;
+}
+
+export async function fetchTaskCompletionsResult(
+  profileId: string,
+  tgId: number,
+): Promise<{ data: TaskCompletion[]; error: string | null }> {
+  if (isDemoMode() || profileId === DEMO_PROFILE_ID) return { data: [], error: null };
   const { data, error } = await verifiedRpc<Array<TaskCompletion & {
     out_id?: string;
     out_profile_id?: string;
@@ -296,15 +306,25 @@ export async function fetchTaskCompletions(profileId: string, tgId: number): Pro
     p_profile_id: profileId,
     p_tg_id: tgId,
   });
-  if (error) return [];
-  return (data ?? []).map((row) => ({
-    id: row.id ?? row.out_id ?? '',
-    profile_id: row.profile_id ?? row.out_profile_id ?? profileId,
-    task_id: row.task_id ?? row.out_task_id ?? '',
-    completed_at: row.completed_at ?? row.out_completed_at ?? '',
-    channel_id: row.channel_id ?? row.out_channel_id ?? null,
-    reward: row.reward ?? row.out_reward ?? null,
-  }));
+  if (error) {
+    return { data: [], error: 'Could not load task progress. Please try again.' };
+  }
+  return {
+    data: (data ?? []).map((row) => ({
+      id: row.id ?? row.out_id ?? '',
+      profile_id: row.profile_id ?? row.out_profile_id ?? profileId,
+      task_id: row.task_id ?? row.out_task_id ?? '',
+      completed_at: row.completed_at ?? row.out_completed_at ?? '',
+      channel_id: row.channel_id ?? row.out_channel_id ?? null,
+      reward: row.reward ?? row.out_reward ?? null,
+    })),
+    error: null,
+  };
+}
+
+export async function fetchTaskCompletions(profileId: string, tgId: number): Promise<TaskCompletion[]> {
+  const result = await fetchTaskCompletionsResult(profileId, tgId);
+  return result.data;
 }
 
 export async function fetchReferrals(referrerId: string, tgId: number): Promise<Referral[]> {
