@@ -41,6 +41,10 @@
       "hasChanged": false,
       "hash": "36bc4feb941ae4e9c72239d0eeb75b9ba14cad3366668de30a138ad46535315e"
     },
+    "public-catalog": {
+      "hasChanged": true,
+      "hash": "pending-deploy"
+    },
     "reply-support": {
       "hasChanged": false,
       "hash": "d80d2c1caa2543c67b9e4b00e7223dd1c6965ce301fe01f82d0c3167d6eaa231"

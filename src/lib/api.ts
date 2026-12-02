@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 import type { Profile, Notification, Transaction, Task, TaskCompletion, Referral, InvestmentPlan, UserPlan, DepositVerification, WithdrawalRequest, SpinPrize, SpinHistory, SwapTransaction, SwapSettings } from './supabase';
-import { APP_CONFIG } from './config';
+import { APP_CONFIG, getOfficialChannelUrl } from './config';
 import { getTGUser, getStartParam, getInitData, initTelegram, clearCachedInitData, isInsideTelegram, isDemoMode } from './telegram';
 import { isValidTonAddress } from './format';
 
@@ -37,6 +37,68 @@ async function verifiedRpc<T = any>(rpc: string, params: Record<string, unknown>
     };
   }
   return { data: (data?.data ?? null) as T | null, error: null };
+}
+
+type PublicCatalogResource =
+  | 'investment_plans'
+  | 'tasks'
+  | 'spin_prizes'
+  | 'deposit_settings'
+  | 'swap_settings';
+
+export type DepositSettings = {
+  id: number;
+  ton_receiving_address: string | null;
+  updated_at?: string | null;
+};
+
+const DEFAULT_SWAP_SETTINGS: SwapSettings = {
+  mnx_to_ton_rate: 1,
+  swap_fee_mnx: 0.1,
+  swap_fee_ton: 0.1,
+};
+
+function getDemoPlans(): InvestmentPlan[] {
+  const now = new Date().toISOString();
+  return [
+    { id: 'plan-free', name: 'Free Plan', description: 'Starter cloud mining', mining_rate: 0.05 / 24, price: 0, daily_roi: 5, duration_days: 0, is_active: true, sort_order: 0, created_at: now },
+    { id: 'plan-starter', name: 'Starter', description: 'Entry boost plan', mining_rate: 0.0125, price: 5, daily_roi: 6, duration_days: 0, is_active: true, sort_order: 1, created_at: now },
+    { id: 'plan-bronze', name: 'Bronze', description: 'Bronze mining tier', mining_rate: 0.040625, price: 15, daily_roi: 6.5, duration_days: 0, is_active: true, sort_order: 2, created_at: now },
+    { id: 'plan-silver', name: 'Silver', description: 'Silver mining tier', mining_rate: 0.0875, price: 30, daily_roi: 7, duration_days: 0, is_active: true, sort_order: 3, created_at: now },
+    { id: 'plan-gold', name: 'Gold', description: 'Gold mining tier', mining_rate: 0.15625, price: 50, daily_roi: 7.5, duration_days: 0, is_active: true, sort_order: 4, created_at: now },
+  ];
+}
+
+function getDemoTasks(): Task[] {
+  return [
+    { id: 'task-1', title: 'Join AUREVIX Announcements', description: 'Stay updated with official AUREVIX news', reward: 0.5, action_url: getOfficialChannelUrl() || null, icon: 'send', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 1 },
+    { id: 'task-2', title: 'Follow AUREVIX on X', description: 'Follow our official X account', reward: 0.3, action_url: 'https://x.com', icon: 'twitter', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 2 },
+  ];
+}
+
+async function invokePublicCatalog<T extends Record<string, unknown>>(
+  resource: PublicCatalogResource,
+  extra?: { planId?: string },
+  fallbackError = 'Could not load catalog data. Please try again.',
+): Promise<{ data: T | null; error: string | null }> {
+  const initData = getInitData();
+  if (!initData) {
+    return { data: null, error: 'Open AUREVIX in Telegram to continue.' };
+  }
+  const { data, error } = await supabase.functions.invoke('public-catalog', {
+    body: { initData, resource, ...(extra ?? {}) },
+  });
+  if (error) {
+    const message = await readInvokeErrorMessage(error, fallbackError);
+    return { data: null, error: message };
+  }
+  if (!data || typeof data !== 'object' || (data as { error?: unknown }).error) {
+    const msg = typeof (data as { error?: unknown } | null)?.error === 'string'
+      ? (data as { error: string }).error
+      : fallbackError;
+    return { data: null, error: msg };
+  }
+  return { data: data as T, error: null };
 }
 const DEMO_BALANCES_KEY = 'aurevix_demo_balances_v2';
 const DEMO_SWAP_HISTORY_KEY = 'aurevix_demo_swap_history';
@@ -272,16 +334,16 @@ export async function fetchTransactions(
 }
 
 export async function fetchTasksResult(): Promise<{ data: Task[]; error: string | null }> {
-  const { data, error } = await supabase
-    .from('tasks')
-    .select('*')
-    .eq('is_active', true)
-    .order('sort_order', { ascending: true })
-    .order('created_at', { ascending: true });
+  if (isDemoMode()) return { data: getDemoTasks(), error: null };
+  const { data, error } = await invokePublicCatalog<{ items?: Task[] }>(
+    'tasks',
+    undefined,
+    'Could not load tasks. Please try again.',
+  );
   if (error) {
-    return { data: [], error: 'Could not load tasks. Please try again.' };
+    return { data: [], error };
   }
-  return { data: (data ?? []) as Task[], error: null };
+  return { data: Array.isArray(data?.items) ? data.items : [], error: null };
 }
 
 export async function fetchTasks(): Promise<Task[]> {
@@ -610,14 +672,49 @@ export async function submitDeposit(
   }
 }
 
+export async function fetchInvestmentPlansResult(): Promise<{ data: InvestmentPlan[]; error: string | null }> {
+  if (isDemoMode()) return { data: getDemoPlans(), error: null };
+  const { data, error } = await invokePublicCatalog<{ items?: InvestmentPlan[] }>(
+    'investment_plans',
+    undefined,
+    'Could not load mining plans. Please try again.',
+  );
+  if (error) return { data: [], error };
+  return { data: Array.isArray(data?.items) ? data.items : [], error: null };
+}
+
 export async function fetchInvestmentPlans(): Promise<InvestmentPlan[]> {
-  const { data, error } = await supabase
-    .from('investment_plans')
-    .select('*')
-    .eq('is_active', true)
-    .order('sort_order', { ascending: true });
-  if (error) return [];
-  return data as InvestmentPlan[];
+  const result = await fetchInvestmentPlansResult();
+  return result.data;
+}
+
+export async function fetchInvestmentPlanById(
+  planId: string,
+): Promise<{ data: InvestmentPlan | null; error: string | null }> {
+  if (!planId) return { data: null, error: null };
+  if (isDemoMode()) {
+    return { data: getDemoPlans().find((plan) => plan.id === planId) ?? null, error: null };
+  }
+  const { data, error } = await invokePublicCatalog<{ plan?: InvestmentPlan | null }>(
+    'investment_plans',
+    { planId },
+    'Could not load mining plan details.',
+  );
+  if (error) return { data: null, error };
+  return { data: data?.plan ?? null, error: null };
+}
+
+export async function fetchDepositSettingsResult(): Promise<{ data: DepositSettings | null; error: string | null }> {
+  if (isDemoMode()) {
+    return { data: { id: 1, ton_receiving_address: 'REPLACE_WITH_AUREVIX_TON_ADDRESS' }, error: null };
+  }
+  const { data, error } = await invokePublicCatalog<{ item?: DepositSettings | null }>(
+    'deposit_settings',
+    undefined,
+    'Could not load deposit settings. Please try again.',
+  );
+  if (error) return { data: null, error };
+  return { data: data?.item ?? null, error: null };
 }
 
 export async function fetchUserPlans(profileId: string, tgId: number): Promise<UserPlan[]> {
@@ -725,8 +822,11 @@ export async function setNotificationPreference(
   return { error: null };
 }
 
-export async function fetchDepositVerifications(profileId: string, tgId: number): Promise<DepositVerification[]> {
-  if (isDemoMode() || profileId === DEMO_PROFILE_ID) return [];
+export async function fetchDepositVerificationsResult(
+  profileId: string,
+  tgId: number,
+): Promise<{ data: DepositVerification[]; error: string | null }> {
+  if (isDemoMode() || profileId === DEMO_PROFILE_ID) return { data: [], error: null };
   const { data, error } = await verifiedRpc<Array<DepositVerification & {
     out_id?: string;
     out_profile_id?: string;
@@ -746,23 +846,31 @@ export async function fetchDepositVerifications(profileId: string, tgId: number)
     p_profile_id: profileId,
     p_tg_id: tgId,
   });
-  if (error) return [];
-  return (data ?? []).map((row) => ({
-    id: row.id ?? row.out_id ?? '',
-    profile_id: row.profile_id ?? row.out_profile_id ?? profileId,
-    tx_hash: row.tx_hash ?? row.out_tx_hash ?? '',
-    token: row.token ?? row.out_token ?? 'TON',
-    amount: Number(row.amount ?? row.out_amount ?? 0),
-    status: row.status ?? row.out_status ?? 'failed',
-    receiving_address: row.receiving_address ?? row.out_receiving_address ?? '',
-    verified_at: row.verified_at ?? row.out_verified_at ?? null,
-    credited: row.credited ?? row.out_credited ?? false,
-    created_at: row.created_at ?? row.out_created_at ?? '',
-    plan_id: row.plan_id ?? row.out_plan_id ?? null,
-    on_chain_tx_hash: row.on_chain_tx_hash ?? row.out_on_chain_tx_hash ?? null,
-    sender_address: row.sender_address ?? row.out_sender_address ?? null,
-    failure_reason: row.failure_reason ?? row.out_failure_reason ?? null,
-  }));
+  if (error) return { data: [], error: 'Could not load deposit history. Please try again.' };
+  return {
+    data: (data ?? []).map((row) => ({
+      id: row.id ?? row.out_id ?? '',
+      profile_id: row.profile_id ?? row.out_profile_id ?? profileId,
+      tx_hash: row.tx_hash ?? row.out_tx_hash ?? '',
+      token: row.token ?? row.out_token ?? 'TON',
+      amount: Number(row.amount ?? row.out_amount ?? 0),
+      status: row.status ?? row.out_status ?? 'failed',
+      receiving_address: row.receiving_address ?? row.out_receiving_address ?? '',
+      verified_at: row.verified_at ?? row.out_verified_at ?? null,
+      credited: row.credited ?? row.out_credited ?? false,
+      created_at: row.created_at ?? row.out_created_at ?? '',
+      plan_id: row.plan_id ?? row.out_plan_id ?? null,
+      on_chain_tx_hash: row.on_chain_tx_hash ?? row.out_on_chain_tx_hash ?? null,
+      sender_address: row.sender_address ?? row.out_sender_address ?? null,
+      failure_reason: row.failure_reason ?? row.out_failure_reason ?? null,
+    })),
+    error: null,
+  };
+}
+
+export async function fetchDepositVerifications(profileId: string, tgId: number): Promise<DepositVerification[]> {
+  const result = await fetchDepositVerificationsResult(profileId, tgId);
+  return result.data;
 }
 
 export async function retryPendingDeposits(profileId: string, tgId: number): Promise<boolean> {
@@ -833,14 +941,20 @@ export async function fetchWithdrawalRequests(profileId: string, tgId: number): 
   });
 }
 
+export async function fetchSpinPrizesResult(): Promise<{ data: SpinPrize[]; error: string | null }> {
+  if (isDemoMode()) return { data: [], error: null };
+  const { data, error } = await invokePublicCatalog<{ items?: SpinPrize[] }>(
+    'spin_prizes',
+    undefined,
+    'Could not load spin prizes.',
+  );
+  if (error) return { data: [], error };
+  return { data: Array.isArray(data?.items) ? data.items : [], error: null };
+}
+
 export async function fetchSpinPrizes(): Promise<SpinPrize[]> {
-  const { data, error } = await supabase
-    .from('spin_prizes')
-    .select('id, prize_value, label, prize_order, color, is_active')
-    .eq('is_active', true)
-    .order('prize_order', { ascending: true });
-  if (error) return [];
-  return data as SpinPrize[];
+  const result = await fetchSpinPrizesResult();
+  return result.data;
 }
 
 export async function verifyChannelAndCompleteTask(
@@ -889,14 +1003,20 @@ export async function fetchSpinHistory(
   return { data: (data ?? []) as SpinHistory[], error: null };
 }
 
+export async function fetchSwapSettingsResult(): Promise<{ data: SwapSettings; error: string | null }> {
+  if (isDemoMode()) return { data: DEFAULT_SWAP_SETTINGS, error: null };
+  const { data, error } = await invokePublicCatalog<{ item?: SwapSettings | null }>(
+    'swap_settings',
+    undefined,
+    'Could not load swap settings.',
+  );
+  if (error || !data?.item) return { data: DEFAULT_SWAP_SETTINGS, error };
+  return { data: data.item, error: null };
+}
+
 export async function fetchSwapSettings(): Promise<SwapSettings> {
-  const { data, error } = await supabase
-    .from('swap_settings')
-    .select('mnx_to_ton_rate, swap_fee_mnx, swap_fee_ton')
-    .eq('id', 1)
-    .maybeSingle();
-  if (error || !data) return { mnx_to_ton_rate: 1, swap_fee_mnx: 0.1, swap_fee_ton: 0.1 };
-  return data as SwapSettings;
+  const result = await fetchSwapSettingsResult();
+  return result.data;
 }
 
 export async function fetchSwapHistory(profileId: string, tgId: number): Promise<SwapTransaction[]> {

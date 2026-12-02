@@ -1,22 +1,27 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useProfile } from '@/hooks/useProfile';
 import { useWallet } from '@/hooks/useWallet';
 import { useLanguage } from '@/hooks/useLanguage';
 import { getPlanName } from '@/lib/planNames';
 import { useSound } from '@/hooks/useSound';
-import { fetchInvestmentPlans, fetchDepositVerifications, submitDeposit, retryPendingDeposits } from '@/lib/api';
+import {
+  fetchInvestmentPlansResult,
+  fetchDepositSettingsResult,
+  fetchDepositVerificationsResult,
+  submitDeposit,
+  retryPendingDeposits,
+} from '@/lib/api';
 import { haptic } from '@/lib/telegram';
 import { formatBalance, formatDateTime, formatMiningRate } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
 import { isPlaceholderTonAddress } from '@/lib/config';
 import type { InvestmentPlan, DepositVerification } from '@/lib/supabase';
-import { supabase } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
 import {
   ArrowLeft, Wallet, Check, Copy, Crown, Gem,
   Diamond, Award, Star, Sparkles, Rocket, Pickaxe, Loader2, AlertCircle,
-  Clock, XCircle, Unlink,
+  Clock, XCircle, Unlink, RefreshCw,
 } from 'lucide-react';
 
 const MIN_CUSTOM_DEPOSIT = 5;
@@ -61,6 +66,8 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
   const { play } = useSound();
 
   const [plans, setPlans] = useState<InvestmentPlan[]>([]);
+  const [plansLoading, setPlansLoading] = useState(true);
+  const [plansError, setPlansError] = useState<string | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<InvestmentPlan | null>(null);
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState<'plans' | 'custom'>('plans');
@@ -68,33 +75,73 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [depositStatus, setDepositStatus] = useState<'idle' | 'pending' | 'confirmed' | 'failed'>('idle');
   const [history, setHistory] = useState<DepositVerification[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [walletCopied, setWalletCopied] = useState(false);
 
-  useEffect(() => {
-    fetchInvestmentPlans().then((p) => setPlans(p.filter((pl) => pl.price > 0)));
-    if (profile) {
-      const loadHistory = async (retryPending = false) => {
-        const confirmed = retryPending ? await retryPendingDeposits(profile.id, profile.tg_id) : false;
-        const deposits = await fetchDepositVerifications(profile.id, profile.tg_id);
-        setHistory(uniqueDeposits(deposits));
-        if (confirmed) await refresh();
-      };
-      void loadHistory(true);
-      const retryInterval = window.setInterval(() => {
-        if (document.visibilityState === 'visible') void loadHistory(true);
-      }, 15000);
-      const refreshOnResume = () => {
-        if (document.visibilityState === 'visible') void loadHistory();
-      };
-      document.addEventListener('visibilitychange', refreshOnResume);
-      window.addEventListener('focus', refreshOnResume);
-      return () => {
-        window.clearInterval(retryInterval);
-        document.removeEventListener('visibilitychange', refreshOnResume);
-        window.removeEventListener('focus', refreshOnResume);
-      };
+  const profileId = profile?.id;
+  const profileTgId = profile?.tg_id;
+
+  const loadPlans = useCallback(async () => {
+    setPlansLoading(true);
+    setPlansError(null);
+    try {
+      const result = await fetchInvestmentPlansResult();
+      if (result.error) {
+        setPlans([]);
+        setPlansError(t.plans_load_error);
+      } else {
+        setPlans(result.data.filter((pl) => pl.price > 0));
+      }
+    } catch {
+      setPlans([]);
+      setPlansError(t.plans_load_error);
+    } finally {
+      setPlansLoading(false);
     }
-  }, [profile?.id]);
+  }, [t.plans_load_error]);
+
+  const loadHistory = useCallback(async (retryPending = false, showSpinner = false) => {
+    if (!profileId || profileTgId === undefined) return;
+    if (showSpinner) setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const confirmed = retryPending ? await retryPendingDeposits(profileId, profileTgId) : false;
+      const result = await fetchDepositVerificationsResult(profileId, profileTgId);
+      if (result.error) {
+        setHistoryError(t.deposit_history_load_error);
+      } else {
+        setHistory(uniqueDeposits(result.data));
+      }
+      if (confirmed) await refresh();
+    } catch {
+      setHistoryError(t.deposit_history_load_error);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [profileId, profileTgId, refresh, t.deposit_history_load_error]);
+
+  useEffect(() => {
+    void loadPlans();
+  }, [loadPlans]);
+
+  useEffect(() => {
+    if (!profileId || profileTgId === undefined) return;
+    void loadHistory(true, true);
+    const retryInterval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void loadHistory(true);
+    }, 15000);
+    const refreshOnResume = () => {
+      if (document.visibilityState === 'visible') void loadHistory(false);
+    };
+    document.addEventListener('visibilitychange', refreshOnResume);
+    window.addEventListener('focus', refreshOnResume);
+    return () => {
+      window.clearInterval(retryInterval);
+      document.removeEventListener('visibilitychange', refreshOnResume);
+      window.removeEventListener('focus', refreshOnResume);
+    };
+  }, [profileId, profileTgId, loadHistory]);
 
   // Mining claim is handled globally in App.tsx — no duplicate polling here.
 
@@ -146,14 +193,17 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
     setError(null);
 
     try {
-      const { data: latestSettings, error: settingsError } = await supabase
-        .from('deposit_settings')
-        .select('ton_receiving_address')
-        .eq('id', 1)
-        .maybeSingle();
+      const settingsRes = await fetchDepositSettingsResult();
+      if (settingsRes.error) {
+        setError(t.deposit_settings_unavailable);
+        setDepositStatus('failed');
+        play('error');
+        setSubmitting(false);
+        return;
+      }
 
-      const currentReceivingAddress = latestSettings?.ton_receiving_address;
-      if (settingsError || !currentReceivingAddress || isPlaceholderTonAddress(currentReceivingAddress)) {
+      const currentReceivingAddress = settingsRes.data?.ton_receiving_address;
+      if (!currentReceivingAddress || isPlaceholderTonAddress(currentReceivingAddress)) {
         setError('Deposit address is not configured yet. Please try again later.');
         setDepositStatus('failed');
         play('error');
@@ -204,8 +254,7 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
         await refresh();
       }
 
-      const deposits = await fetchDepositVerifications(profile.id, profile.tg_id);
-      setHistory(uniqueDeposits(deposits));
+      await loadHistory(false);
 
     } catch {
       setError(t.tx_failed);
@@ -353,6 +402,44 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
       {/* Mining Plans */}
       {mode === 'plans' && (
         <div className="space-y-2.5 mb-4">
+          {plansLoading && (
+            <div className="glass-card rounded-2xl p-6 text-center">
+              <Loader2 size={22} className="text-aurevix-sky animate-spin mx-auto mb-2" />
+              <p className="text-sm text-gray-400">{t.loading_plans}</p>
+            </div>
+          )}
+
+          {!plansLoading && plansError && (
+            <div className="glass-card rounded-2xl p-6 text-center border border-red-500/20">
+              <AlertCircle size={26} className="text-red-400 mx-auto mb-2" />
+              <p className="text-sm text-red-300 mb-4">{plansError}</p>
+              <button
+                type="button"
+                onClick={() => void loadPlans()}
+                className="btn-aurevix-primary px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 btn-press"
+              >
+                <RefreshCw size={14} /> {t.retry}
+              </button>
+            </div>
+          )}
+
+          {!plansLoading && !plansError && plans.length === 0 && (
+            <div className="glass-card rounded-2xl p-6 text-center">
+              <div className="w-12 h-12 rounded-xl bg-aurevix-electric/10 border border-aurevix-electric/20 flex items-center justify-center mx-auto mb-3">
+                <Pickaxe size={22} className="text-aurevix-sky" />
+              </div>
+              <p className="text-sm font-semibold text-white mb-1">{t.no_plans_title}</p>
+              <p className="text-xs text-gray-400 mb-4">{t.no_plans_desc}</p>
+              <button
+                type="button"
+                onClick={() => void loadPlans()}
+                className="px-4 py-2 rounded-xl border border-aurevix-silver/20 text-xs font-semibold text-aurevix-sky hover:border-aurevix-electric/40 inline-flex items-center gap-1.5 btn-press"
+              >
+                <RefreshCw size={14} /> {t.retry}
+              </button>
+            </div>
+          )}
+
           {plans.map((plan) => {
             const Icon = planIcons[plan.name] || Pickaxe;
             const colors = planColors[plan.name] || planColors['Free Plan'];
@@ -464,7 +551,24 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
       {/* Deposit History */}
       <div className="mb-4">
         <p className="text-sm font-semibold text-gray-300 mb-2">{t.deposit_history}</p>
-        {history.length === 0 ? (
+        {historyLoading && history.length === 0 ? (
+          <div className="glass-card rounded-xl p-4 text-center">
+            <Loader2 size={18} className="text-aurevix-sky animate-spin mx-auto mb-1.5" />
+            <p className="text-xs text-gray-500">{t.loading}</p>
+          </div>
+        ) : historyError && history.length === 0 ? (
+          <div className="glass-card rounded-xl p-4 text-center border border-red-500/20">
+            <AlertCircle size={20} className="text-red-400 mx-auto mb-1.5" />
+            <p className="text-xs text-red-300 mb-3">{historyError}</p>
+            <button
+              type="button"
+              onClick={() => void loadHistory(false, true)}
+              className="btn-aurevix-primary px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 btn-press"
+            >
+              <RefreshCw size={12} /> {t.retry}
+            </button>
+          </div>
+        ) : history.length === 0 ? (
           <div className="glass-card rounded-xl p-4 text-center">
             <p className="text-xs text-gray-500">{t.no_transactions}</p>
           </div>

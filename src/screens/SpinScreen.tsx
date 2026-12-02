@@ -3,7 +3,7 @@ import { useProfile } from '@/hooks/useProfile';
 import { useInterval } from '@/hooks/useInterval';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
-import { processSpin, fetchSpinHistory, fetchTotalSpinCount, fetchSpinPrizes, fetchClaimableBonusGrants, claimBonusSpinGrant, expireBonusSpins, type BonusSpinClaimState } from '@/lib/api';
+import { processSpin, fetchSpinHistory, fetchTotalSpinCount, fetchSpinPrizesResult, fetchClaimableBonusGrants, claimBonusSpinGrant, expireBonusSpins, type BonusSpinClaimState } from '@/lib/api';
 import { haptic } from '@/lib/telegram';
 import { getAppDateKey } from '@/lib/format';
 import { AlertCircle, CheckCircle2, Clock3, Gift, LoaderCircle, ArrowLeft, Sparkles, Timer } from 'lucide-react';
@@ -89,9 +89,9 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
   useInterval(() => setNow(Date.now()), bonusClaim ? 1000 : null);
 
   useEffect(() => {
-    fetchSpinPrizes().then((data) => {
+    void fetchSpinPrizesResult().then(({ data }) => {
       if (data.length > 0) setPrizes(data);
-    }).catch(() => { /* keep fallback */ });
+    });
   }, []);
 
   useEffect(() => {

@@ -1,11 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useProfile } from '@/hooks/useProfile';
 import { useWallet } from '@/hooks/useWallet';
 import { formatBalance, formatMiningRate } from '@/lib/format';
 import { haptic } from '@/lib/telegram';
-import { fetchInvestmentPlans, purchasePlan } from '@/lib/api';
+import { fetchInvestmentPlansResult, purchasePlan } from '@/lib/api';
 import type { InvestmentPlan } from '@/lib/supabase';
-import { Pickaxe, Zap, Rocket, Crown, Gem, Diamond, Award, Star, Sparkles, Lock, Check, Loader2, Wallet, ArrowUp, AlertCircle } from 'lucide-react';
+import { Pickaxe, Zap, Rocket, Crown, Gem, Diamond, Award, Star, Sparkles, Lock, Check, Loader2, Wallet, ArrowUp, AlertCircle, RefreshCw } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { getPlanName } from '@/lib/planNames';
 import { useSound } from '@/hooks/useSound';
@@ -45,16 +45,39 @@ export function MiningScreen() {
   const { t, lang } = useLanguage();
   const { play } = useSound();
   const [plans, setPlans] = useState<InvestmentPlan[]>([]);
+  const [plansLoading, setPlansLoading] = useState(true);
+  const [plansError, setPlansError] = useState<string | null>(null);
   const [purchasing, setPurchasing] = useState<string | null>(null);
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
   const [purchaseSuccess, setPurchaseSuccess] = useState<string | null>(null);
 
   const displayMined = useLiveCounter(profile?.total_mined ?? 0, miningRate, Boolean(profile && connected), profile?.last_mine_at);
+  const profileId = profile?.id;
+
+  const loadPlans = useCallback(async () => {
+    if (!profileId) return;
+    setPlansLoading(true);
+    setPlansError(null);
+    try {
+      const result = await fetchInvestmentPlansResult();
+      if (result.error) {
+        setPlans([]);
+        setPlansError(t.plans_load_error);
+      } else {
+        setPlans(result.data);
+      }
+    } catch {
+      setPlans([]);
+      setPlansError(t.plans_load_error);
+    } finally {
+      setPlansLoading(false);
+    }
+  }, [profileId, t.plans_load_error]);
 
   useEffect(() => {
-    if (!profile) return;
-    fetchInvestmentPlans().then(setPlans);
-  }, [profile?.id]);
+    if (!profileId) return;
+    void loadPlans();
+  }, [profileId, loadPlans]);
 
   // Mining accrual is now handled globally in AppContent so it continues on every screen
 
@@ -149,7 +172,15 @@ export function MiningScreen() {
         </div>
         <div className="glass-card rounded-2xl p-3.5 text-center">
           <Crown size={18} className="text-amber-400 mx-auto mb-1" />
-          <p className="text-xs font-bold text-white truncate">{currentPlan ? getPlanName(currentPlan.name, lang) : t.free}</p>
+          <p className="text-xs font-bold text-white truncate">
+            {currentPlan
+              ? getPlanName(currentPlan.name, lang)
+              : profile.plan_id && plansLoading
+                ? '...'
+                : profile.plan_id && plansError
+                  ? '—'
+                  : t.free}
+          </p>
           <p className="text-[10px] text-gray-500 mt-0.5">{t.plan}</p>
         </div>
       </div>
@@ -184,6 +215,44 @@ export function MiningScreen() {
           <h2 className="text-sm font-semibold text-gray-300">{t.mining_plans}</h2>
           <span className="text-[10px] text-gray-500">{t.upgrade_faster}</span>
         </div>
+
+        {plansLoading && (
+          <div className="glass-card rounded-2xl p-6 text-center">
+            <Loader2 size={22} className="text-aurevix-sky animate-spin mx-auto mb-2" />
+            <p className="text-sm text-gray-400">{t.loading_plans}</p>
+          </div>
+        )}
+
+        {!plansLoading && plansError && (
+          <div className="glass-card rounded-2xl p-6 text-center border border-red-500/20">
+            <AlertCircle size={26} className="text-red-400 mx-auto mb-2" />
+            <p className="text-sm text-red-300 mb-4">{plansError}</p>
+            <button
+              type="button"
+              onClick={() => void loadPlans()}
+              className="btn-aurevix-primary px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 btn-press"
+            >
+              <RefreshCw size={14} /> {t.retry}
+            </button>
+          </div>
+        )}
+
+        {!plansLoading && !plansError && plans.length === 0 && (
+          <div className="glass-card rounded-2xl p-6 text-center">
+            <div className="w-12 h-12 rounded-xl bg-aurevix-electric/10 border border-aurevix-electric/20 flex items-center justify-center mx-auto mb-3">
+              <Pickaxe size={22} className="text-aurevix-sky" />
+            </div>
+            <p className="text-sm font-semibold text-white mb-1">{t.no_plans_title}</p>
+            <p className="text-xs text-gray-400 mb-4">{t.no_plans_desc}</p>
+            <button
+              type="button"
+              onClick={() => void loadPlans()}
+              className="px-4 py-2 rounded-xl border border-aurevix-silver/20 text-xs font-semibold text-aurevix-sky hover:border-aurevix-electric/40 inline-flex items-center gap-1.5 btn-press"
+            >
+              <RefreshCw size={14} /> {t.retry}
+            </button>
+          </div>
+        )}
 
         <div className="space-y-2.5">
           {plans.map((plan) => {

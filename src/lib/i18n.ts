@@ -60,6 +60,10 @@ export type Translations = {
   connect_ton_wallet: string;
   activated_plan: string;
   failed_activate: string;
+  loading_plans: string;
+  plans_load_error: string;
+  no_plans_title: string;
+  no_plans_desc: string;
   // Settings
   settings: string;
   account: string;
@@ -122,6 +126,8 @@ export type Translations = {
   tx_failed: string;
   enter_amount: string;
   min_custom_deposit: string;
+  deposit_history_load_error: string;
+  deposit_settings_unavailable: string;
   // Withdraw
   withdraw_title: string;
   withdrawable_balance: string;
@@ -405,6 +411,10 @@ const en: Translations = {
   connect_ton_wallet: 'Connect TON Wallet',
   activated_plan: 'Activated {plan}!',
   failed_activate: 'Failed to activate plan',
+  loading_plans: 'Loading mining plans...',
+  plans_load_error: 'Could not load mining plans. Please try again.',
+  no_plans_title: 'No mining plans available',
+  no_plans_desc: 'Check back soon for updated mining tiers.',
   settings: 'Settings',
   account: 'Account',
   username: 'Username',
@@ -465,6 +475,8 @@ const en: Translations = {
   tx_failed: 'Transaction failed. Please try again.',
   enter_amount: 'Enter an amount',
   min_custom_deposit: 'Minimum custom deposit is {amount} TON',
+  deposit_history_load_error: 'Could not load deposit history. Please try again.',
+  deposit_settings_unavailable: 'Deposit settings are temporarily unavailable. Please try again.',
   withdraw_title: 'Withdraw',
   withdrawable_balance: 'Withdrawable Balance',
   withdrawable_earnings: 'Withdrawable Earnings',
@@ -733,6 +745,10 @@ const ru: Translations = {
   connect_ton_wallet: 'Подключить TON кошелёк',
   activated_plan: 'Активирован {plan}!',
   failed_activate: 'Не удалось активировать тариф',
+  loading_plans: 'Загрузка тарифов майнинга...',
+  plans_load_error: 'Не удалось загрузить тарифы майнинга. Попробуйте снова.',
+  no_plans_title: 'Нет доступных тарифов',
+  no_plans_desc: 'Загляните позже, чтобы увидеть обновлённые тарифы.',
   settings: 'Настройки',
   account: 'Аккаунт',
   username: 'Имя пользователя',
@@ -793,6 +809,8 @@ const ru: Translations = {
   tx_failed: 'Транзакция не удалась. Попробуйте снова.',
   enter_amount: 'Введите сумму',
   min_custom_deposit: 'Минимальный депозит: {amount} TON',
+  deposit_history_load_error: 'Не удалось загрузить историю пополнений. Попробуйте снова.',
+  deposit_settings_unavailable: 'Настройки пополнения временно недоступны. Попробуйте снова.',
   withdraw_title: 'Вывод',
   withdrawable_balance: 'Доступно к выводу',
   withdrawable_earnings: 'Доступно к выводу',
@@ -1061,6 +1079,10 @@ const es: Translations = {
   connect_ton_wallet: 'Conectar Billetera TON',
   activated_plan: '¡{plan} activado!',
   failed_activate: 'Error al activar el plan',
+  loading_plans: 'Cargando planes de minería...',
+  plans_load_error: 'No se pudieron cargar los planes de minería. Inténtalo de nuevo.',
+  no_plans_title: 'No hay planes disponibles',
+  no_plans_desc: 'Vuelve pronto para ver los planes actualizados.',
   settings: 'Ajustes',
   account: 'Cuenta',
   username: 'Nombre de usuario',
@@ -1121,6 +1143,8 @@ const es: Translations = {
   tx_failed: 'Transacción fallida. Inténtalo de nuevo.',
   enter_amount: 'Ingresa un monto',
   min_custom_deposit: 'El depósito mínimo personalizado es {amount} TON',
+  deposit_history_load_error: 'No se pudo cargar el historial de depósitos. Inténtalo de nuevo.',
+  deposit_settings_unavailable: 'La configuración de depósito no está disponible temporalmente. Inténtalo de nuevo.',
   withdraw_title: 'Retirar',
   withdrawable_balance: 'Saldo retirable',
   withdrawable_earnings: 'Ganancias Retirables',

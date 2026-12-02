@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, createContext, useContext } from 'react';
-import { supabase, type Profile } from '@/lib/supabase';
-import { getOrCreateProfile, claimMining, miningClaimProfilePatch } from '@/lib/api';
+import type { Profile } from '@/lib/supabase';
+import { getOrCreateProfile, claimMining, miningClaimProfilePatch, fetchInvestmentPlanById } from '@/lib/api';
 import { initTelegram, getTGUser } from '@/lib/telegram';
 
 type ProfileContextValue = {
@@ -25,11 +25,7 @@ async function creditBackgroundMining(profile: Profile): Promise<Profile> {
 
 async function fetchMiningRate(planId: string | null | undefined): Promise<number> {
   if (!planId) return FREE_MINING_RATE;
-  const { data } = await supabase
-    .from('investment_plans')
-    .select('mining_rate')
-    .eq('id', planId)
-    .maybeSingle();
+  const { data } = await fetchInvestmentPlanById(planId);
   return typeof data?.mining_rate === 'number' ? data.mining_rate : FREE_MINING_RATE;
 }
 

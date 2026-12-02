@@ -430,3 +430,53 @@ export function validateAdminTaskCreatePayload(
     },
   };
 }
+
+export const PUBLIC_CATALOG_RESOURCES = [
+  'investment_plans',
+  'tasks',
+  'spin_prizes',
+  'deposit_settings',
+  'swap_settings',
+] as const;
+
+export type PublicCatalogResource = (typeof PUBLIC_CATALOG_RESOURCES)[number];
+
+export const PUBLIC_CATALOG_SELECT_FIELDS: Record<PublicCatalogResource, string> = {
+  investment_plans: 'id, name, description, mining_rate, price, daily_roi, duration_days, is_active, sort_order, created_at',
+  tasks: 'id, title, description, reward, action_url, icon, is_active, verification_type, verification_channel_id, verification_channel_username, verification_requirement, sort_order',
+  spin_prizes: 'id, prize_value, label, prize_order, color, is_active',
+  deposit_settings: 'id, ton_receiving_address, updated_at',
+  swap_settings: 'mnx_to_ton_rate, swap_fee_mnx, swap_fee_ton',
+};
+
+export function parsePublicCatalogRequest(
+  body: unknown,
+): { ok: true; initData: string; resource: PublicCatalogResource; planId: string | null } | { ok: false; error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { ok: false, error: 'Invalid request' };
+  }
+  const payload = body as Record<string, unknown>;
+  if (typeof payload.initData !== 'string' || !payload.initData.trim()) {
+    return { ok: false, error: 'Missing Telegram session data' };
+  }
+  if (
+    typeof payload.resource !== 'string'
+    || !(PUBLIC_CATALOG_RESOURCES as readonly string[]).includes(payload.resource)
+  ) {
+    return { ok: false, error: 'Unsupported catalog resource' };
+  }
+  let planId: string | null = null;
+  if (payload.planId !== undefined && payload.planId !== null && payload.planId !== '') {
+    if (payload.resource !== 'investment_plans' || !isUuid(payload.planId)) {
+      return { ok: false, error: 'Invalid plan identifier' };
+    }
+    planId = (payload.planId as string).trim();
+  }
+  return {
+    ok: true,
+    initData: payload.initData.trim(),
+    resource: payload.resource as PublicCatalogResource,
+    planId,
+  };
+}
+

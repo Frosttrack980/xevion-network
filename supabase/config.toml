@@ -54,3 +54,7 @@ verify_jwt = false
 
 [functions.rpc]
 verify_jwt = false
+
+[functions.public-catalog]
+verify_jwt = false
+

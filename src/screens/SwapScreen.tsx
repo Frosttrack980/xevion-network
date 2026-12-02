@@ -3,7 +3,7 @@ import { useProfile } from '@/hooks/useProfile';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
 import { useWallet } from '@/hooks/useWallet';
-import { executeSwap, fetchSwapHistory, fetchSwapSettings } from '@/lib/api';
+import { executeSwap, fetchSwapHistory, fetchSwapSettingsResult } from '@/lib/api';
 import { formatBalance, formatDateTime } from '@/lib/format';
 import { haptic } from '@/lib/telegram';
 import { supabase } from '@/lib/supabase';
@@ -51,7 +51,11 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
   const insufficient = hasValidAmount && total > available;
   const canSwap = hasValidAmount && rate !== null && !insufficient && total > 0;
 
-  useEffect(() => { void fetchSwapSettings().then(setSettings); }, []);
+  useEffect(() => {
+    void fetchSwapSettingsResult().then(({ data }) => {
+      setSettings(data);
+    });
+  }, []);
 
   useEffect(() => {
     if (!profile) return;

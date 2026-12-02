@@ -10,6 +10,9 @@ import {
   isUuid,
   isValidTelegramBotTokenFormat,
   parseAllowedOrigins,
+  parsePublicCatalogRequest,
+  PUBLIC_CATALOG_RESOURCES,
+  PUBLIC_CATALOG_SELECT_FIELDS,
   resolveCorsOrigin,
   sanitizePostgrestSearch,
   validateAdminTaskCreatePayload,
@@ -1048,5 +1051,80 @@ describe('Tasks section helpers & admin task validation', () => {
     ).toBe(false);
   });
 });
+
+describe('Public catalog Edge Function validation & column allowlists', () => {
+  test('accepts allowlisted resources with initData and rejects arbitrary tables or invalid planIds', () => {
+    for (const resource of PUBLIC_CATALOG_RESOURCES) {
+      expect(parsePublicCatalogRequest({ initData: 'user=%7B%22id%22%3A1%7D', resource })).toEqual({
+        ok: true,
+        initData: 'user=%7B%22id%22%3A1%7D',
+        resource,
+        planId: null,
+      });
+    }
+
+    expect(
+      parsePublicCatalogRequest({
+        initData: 'user=%7B%22id%22%3A1%7D',
+        resource: 'investment_plans',
+        planId: '550e8400-e29b-41d4-a716-446655440000',
+      }),
+    ).toEqual({
+      ok: true,
+      initData: 'user=%7B%22id%22%3A1%7D',
+      resource: 'investment_plans',
+      planId: '550e8400-e29b-41d4-a716-446655440000',
+    });
+
+    expect(parsePublicCatalogRequest({ initData: '', resource: 'tasks' }).ok).toBe(false);
+    expect(parsePublicCatalogRequest({ initData: 'abc', resource: 'profiles' }).ok).toBe(false);
+    expect(parsePublicCatalogRequest({ initData: 'abc', resource: 'withdrawal_requests' }).ok).toBe(false);
+    expect(parsePublicCatalogRequest({ initData: 'abc', resource: 'investment_plans', planId: 'not-a-uuid' }).ok).toBe(false);
+    expect(
+      parsePublicCatalogRequest({
+        initData: 'abc',
+        resource: 'tasks',
+        planId: '550e8400-e29b-41d4-a716-446655440000',
+      }).ok,
+    ).toBe(false);
+  });
+
+  test('field projections never expose spin_prizes.probability or deposit_settings.monitor_key_hash', () => {
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.spin_prizes).not.toContain('probability');
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.deposit_settings).not.toContain('monitor_key_hash');
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.deposit_settings).not.toContain('updated_by');
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.investment_plans).toContain('mining_rate');
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.tasks).toContain('verification_type');
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.swap_settings).toContain('swap_fee_ton');
+  });
+
+  test('frontend source no longer queries public catalog tables directly with supabase.from', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const srcRoot = path.join(process.cwd(), 'src');
+
+    const walk = (dir: string): string[] => {
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      return entries.flatMap((entry) => {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) return walk(full);
+        return /\.(ts|tsx)$/.test(entry.name) ? [full] : [];
+      });
+    };
+
+    const files = walk(srcRoot);
+    const directTableQueries: string[] = [];
+    for (const file of files) {
+      const rel = path.relative(process.cwd(), file);
+      const content = fs.readFileSync(file, 'utf8');
+      if (/supabase[\s\S]{0,60}\.from\(/.test(content)) {
+        directTableQueries.push(rel);
+      }
+    }
+
+    expect(directTableQueries).toEqual([]);
+  });
+});
+
 
 

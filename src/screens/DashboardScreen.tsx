@@ -5,7 +5,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { getPlanName } from '@/lib/planNames';
 import { formatBalance, formatMiningRate } from '@/lib/format';
 import { haptic } from '@/lib/telegram';
-import { fetchNotifications, fetchTransactions } from '@/lib/api';
+import { fetchNotifications, fetchTransactions, fetchInvestmentPlanById } from '@/lib/api';
 import { useSound } from '@/hooks/useSound';
 import { AurevixLogo } from '@/components/Logo';
 import {
@@ -75,14 +75,9 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: Screen) => voi
       setUnreadNotifications(data?.filter((notification) => !notification.read_at).length ?? 0);
     });
     if (profile.plan_id) {
-      supabase
-        .from('investment_plans')
-        .select('name')
-        .eq('id', profile.plan_id)
-        .maybeSingle()
-        .then(({ data }) => {
-          if (data) setPlanName(data.name);
-        });
+      void fetchInvestmentPlanById(profile.plan_id).then(({ data }) => {
+        if (data?.name) setPlanName(data.name);
+      });
     }
   }, [profile?.id, profile?.plan_id]);
 
