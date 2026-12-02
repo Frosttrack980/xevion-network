@@ -5,6 +5,7 @@ import { useProfile } from '@/hooks/useProfile';
 import { connectWallet, disconnectWallet } from '@/lib/api';
 import { toUserFriendlyAddress } from '@/lib/format';
 import { APP_CONFIG } from '@/lib/config';
+import { isDemoMode } from '@/lib/telegram';
 
 type WalletContextValue = {
   connected: boolean;
@@ -22,6 +23,32 @@ type WalletContextValue = {
 const WalletContext = createContext<WalletContextValue | null>(null);
 
 const MANIFEST_URL = APP_CONFIG.tonConnectManifestUrl || `${window.location.origin}/ton-connect-manifest.json`;
+const WALLETS_LIST_URL = 'https://config.ton.org/wallets-v2.json';
+const LOCAL_WALLETS_LIST_URL = `${window.location.origin}/wallets-v2.json`;
+
+let fetchPatched = false;
+function ensureTonConnectWalletsFallback() {
+  if (fetchPatched || typeof window === 'undefined' || typeof window.fetch !== 'function') return;
+  fetchPatched = true;
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+    if (url === WALLETS_LIST_URL) {
+      if (isDemoMode() || window.location.hostname.endsWith('.run.app')) {
+        return originalFetch(LOCAL_WALLETS_LIST_URL);
+      }
+      try {
+        const response = await originalFetch(input, init);
+        if (response.ok) return response;
+      } catch {
+        // Fall back to the bundled same-origin wallets list when config.ton.org is unreachable.
+      }
+      return originalFetch(LOCAL_WALLETS_LIST_URL);
+    }
+    return originalFetch(input, init);
+  };
+}
+ensureTonConnectWalletsFallback();
 
 function WalletProviderInner({ children }: { children: React.ReactNode }) {
   const [tonConnectUI] = useTonConnectUI();
@@ -216,7 +243,7 @@ function WalletProviderInner({ children }: { children: React.ReactNode }) {
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   return (
-    <TonConnectUIProvider manifestUrl={MANIFEST_URL}>
+    <TonConnectUIProvider manifestUrl={MANIFEST_URL} analytics={{ mode: 'off' }}>
       <WalletProviderInner>{children}</WalletProviderInner>
     </TonConnectUIProvider>
   );
