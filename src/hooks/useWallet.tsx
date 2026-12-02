@@ -31,7 +31,7 @@ function ensureTonConnectWalletsFallback() {
   if (fetchPatched || typeof window === 'undefined' || typeof window.fetch !== 'function') return;
   fetchPatched = true;
   const originalFetch = window.fetch.bind(window);
-  window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  const wrappedFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
     if (url === WALLETS_LIST_URL) {
       if (isDemoMode() || window.location.hostname.endsWith('.run.app')) {
@@ -47,6 +47,22 @@ function ensureTonConnectWalletsFallback() {
     }
     return originalFetch(input, init);
   };
+
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(window, 'fetch');
+    if (!descriptor || ('writable' in descriptor && descriptor.writable)) {
+      window.fetch = wrappedFetch;
+    } else if (descriptor.configurable) {
+      Object.defineProperty(window, 'fetch', {
+        configurable: true,
+        enumerable: descriptor.enumerable ?? true,
+        writable: true,
+        value: wrappedFetch,
+      });
+    }
+  } catch {
+    // Ignore environments where window.fetch cannot be overridden.
+  }
 }
 ensureTonConnectWalletsFallback();
 
