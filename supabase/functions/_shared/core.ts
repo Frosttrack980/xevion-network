@@ -126,10 +126,11 @@ export async function verifyTelegramInitDataHmac(
   botToken: string,
   nowMs = Date.now(),
 ): Promise<{ id: number; username?: string; first_name?: string; last_name?: string; photo_url?: string } | null> {
-  if (!initData || !botToken) return null;
+  const normalizedBotToken = typeof botToken === 'string' ? botToken.trim() : '';
+  if (!initData || !normalizedBotToken || isPlaceholderValue(normalizedBotToken)) return null;
 
   const params = new URLSearchParams(initData);
-  const hash = params.get('hash');
+  const hash = params.get('hash')?.trim().toLowerCase() ?? '';
   const authDate = Number(params.get('auth_date'));
   const userJson = params.get('user');
   if (!hash || !userJson || !isTelegramAuthDateValid(authDate, nowMs)) return null;
@@ -148,7 +149,7 @@ export async function verifyTelegramInitDataHmac(
     false,
     ['sign'],
   );
-  const secret = await crypto.subtle.sign('HMAC', secretKey, encoder.encode(botToken));
+  const secret = await crypto.subtle.sign('HMAC', secretKey, encoder.encode(normalizedBotToken));
   const validationKey = await crypto.subtle.importKey(
     'raw',
     secret,

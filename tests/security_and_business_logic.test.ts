@@ -341,6 +341,12 @@ describe('Telegram initData & webhook authentication helpers', () => {
 
     // Expired (>= 86400 seconds old)
     expect(await verifyTelegramInitDataHmac(initData, botToken, (nowSec + 86400) * 1000)).toBeNull();
+
+    // Rejects placeholder token and handles padded secret / uppercase hash
+    expect(await verifyTelegramInitDataHmac(initData, 'REPLACE_WITH_TELEGRAM_BOT_TOKEN', nowSec * 1000)).toBeNull();
+    expect((await verifyTelegramInitDataHmac(initData, `  ${botToken}\n`, nowSec * 1000))?.id).toBe(987654321);
+    const upperHashInitData = initData.replace(/hash=([0-9a-f]+)/, (_, h: string) => `hash=${h.toUpperCase()}`);
+    expect((await verifyTelegramInitDataHmac(upperHashInitData, botToken, nowSec * 1000))?.id).toBe(987654321);
   });
 
   test('verifyTelegramInitDataHmac tolerates minor server/client clock skew within 300s and rejects excessive future skew', async () => {

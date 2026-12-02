@@ -8,6 +8,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   corsPreflightResponse,
   createJsonResponder,
+  getEnv,
   isTelegramAuthDateValid,
   verifyTelegramInitDataHmac,
 } from "../_shared/config.ts";
@@ -29,7 +30,7 @@ Deno.serve(async (req: Request) => {
       return response({ valid: false, error: "Missing initData" }, 400);
     }
 
-    const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
+    const botToken = getEnv("TELEGRAM_BOT_TOKEN");
     if (!botToken) {
       return response({ valid: false, error: "Bot token not configured" }, 500);
     }
@@ -66,6 +67,10 @@ Deno.serve(async (req: Request) => {
     if (!authDateValid) {
       errorMessage = "Telegram session expired or device clock is out of sync. Please reopen AUREVIX.";
     } else if (!isValid) {
+      console.warn("verify-auth verification failed", {
+        hasUserParam: Boolean(params.get("user")),
+        authDateValid,
+      });
       errorMessage = "Telegram session verification failed. Please reopen AUREVIX.";
     } else if (!profile) {
       errorMessage = "Could not initialize your AUREVIX profile. Please try again.";
