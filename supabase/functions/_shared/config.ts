@@ -7,10 +7,12 @@ import {
   isPlaceholderValue,
   isTelegramAuthDateValid,
   isUuid,
+  isValidTelegramBotTokenFormat,
   parseAllowedOrigins,
   resolveCorsOrigin,
   sanitizePostgrestSearch,
   verifyTelegramInitDataHmac,
+  verifyTelegramInitDataHmacDetailed,
 } from './core.ts';
 
 export {
@@ -19,8 +21,10 @@ export {
   isPlaceholderValue,
   isTelegramAuthDateValid,
   isUuid,
+  isValidTelegramBotTokenFormat,
   sanitizePostgrestSearch,
   verifyTelegramInitDataHmac,
+  verifyTelegramInitDataHmacDetailed,
 };
 
 export function getEnv(name: string): string | null {

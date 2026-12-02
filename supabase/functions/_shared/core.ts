@@ -114,6 +114,35 @@ export function escapeHtml(value: unknown): string {
 
 export const TELEGRAM_INIT_DATA_MAX_AGE_SECONDS = 86400;
 export const TELEGRAM_INIT_DATA_CLOCK_SKEW_SECONDS = 300;
+export const TELEGRAM_BOT_TOKEN_FORMAT = /^\d+:[A-Za-z0-9_-]{20,}$/;
+
+export type TelegramVerifiedUser = {
+  id: number;
+  username?: string;
+  first_name?: string;
+  last_name?: string;
+  photo_url?: string;
+};
+
+export type TelegramInitDataFailureReason =
+  | 'missing_init_data'
+  | 'missing_bot_token'
+  | 'invalid_bot_token_format'
+  | 'missing_hash'
+  | 'missing_auth_date'
+  | 'expired_or_skewed_auth_date'
+  | 'missing_user'
+  | 'invalid_user_payload'
+  | 'hmac_mismatch';
+
+export type TelegramInitDataVerificationResult =
+  | { ok: true; user: TelegramVerifiedUser }
+  | { ok: false; reason: TelegramInitDataFailureReason };
+
+export function isValidTelegramBotTokenFormat(botToken: string | null | undefined): boolean {
+  const normalized = typeof botToken === 'string' ? botToken.trim() : '';
+  return Boolean(normalized) && !isPlaceholderValue(normalized) && TELEGRAM_BOT_TOKEN_FORMAT.test(normalized);
+}
 
 export function isTelegramAuthDateValid(authDate: number, nowMs = Date.now()): boolean {
   if (!Number.isFinite(authDate) || authDate <= 0) return false;
@@ -121,19 +150,36 @@ export function isTelegramAuthDateValid(authDate: number, nowMs = Date.now()): b
   return ageSeconds >= -TELEGRAM_INIT_DATA_CLOCK_SKEW_SECONDS && ageSeconds < TELEGRAM_INIT_DATA_MAX_AGE_SECONDS;
 }
 
-export async function verifyTelegramInitDataHmac(
+export async function verifyTelegramInitDataHmacDetailed(
   initData: string,
   botToken: string,
   nowMs = Date.now(),
-): Promise<{ id: number; username?: string; first_name?: string; last_name?: string; photo_url?: string } | null> {
+): Promise<TelegramInitDataVerificationResult> {
+  if (typeof initData !== 'string' || !initData.trim()) {
+    return { ok: false, reason: 'missing_init_data' };
+  }
+
   const normalizedBotToken = typeof botToken === 'string' ? botToken.trim() : '';
-  if (!initData || !normalizedBotToken || isPlaceholderValue(normalizedBotToken)) return null;
+  if (!normalizedBotToken || isPlaceholderValue(normalizedBotToken)) {
+    return { ok: false, reason: 'missing_bot_token' };
+  }
+  if (!TELEGRAM_BOT_TOKEN_FORMAT.test(normalizedBotToken)) {
+    return { ok: false, reason: 'invalid_bot_token_format' };
+  }
 
   const params = new URLSearchParams(initData);
   const hash = params.get('hash')?.trim().toLowerCase() ?? '';
-  const authDate = Number(params.get('auth_date'));
+  if (!hash) return { ok: false, reason: 'missing_hash' };
+
+  const authDateRaw = params.get('auth_date');
+  if (!authDateRaw) return { ok: false, reason: 'missing_auth_date' };
+  const authDate = Number(authDateRaw);
+  if (!isTelegramAuthDateValid(authDate, nowMs)) {
+    return { ok: false, reason: 'expired_or_skewed_auth_date' };
+  }
+
   const userJson = params.get('user');
-  if (!hash || !userJson || !isTelegramAuthDateValid(authDate, nowMs)) return null;
+  if (!userJson) return { ok: false, reason: 'missing_user' };
 
   params.delete('hash');
   const dataCheckString = Array.from(params.entries())
@@ -162,7 +208,9 @@ export async function verifyTelegramInitDataHmac(
     .map((byte) => byte.toString(16).padStart(2, '0'))
     .join('');
 
-  if (!constantTimeEqual(computedHash, hash)) return null;
+  if (!constantTimeEqual(computedHash, hash)) {
+    return { ok: false, reason: 'hmac_mismatch' };
+  }
 
   try {
     const user = JSON.parse(userJson) as {
@@ -172,17 +220,31 @@ export async function verifyTelegramInitDataHmac(
       last_name?: string;
       photo_url?: string;
     };
-    if (!Number.isSafeInteger(user.id) || (user.id as number) <= 0) return null;
+    if (!Number.isSafeInteger(user.id) || (user.id as number) <= 0) {
+      return { ok: false, reason: 'invalid_user_payload' };
+    }
     return {
-      id: user.id as number,
-      username: typeof user.username === 'string' ? user.username : undefined,
-      first_name: typeof user.first_name === 'string' ? user.first_name : undefined,
-      last_name: typeof user.last_name === 'string' ? user.last_name : undefined,
-      photo_url: typeof user.photo_url === 'string' ? user.photo_url : undefined,
+      ok: true,
+      user: {
+        id: user.id as number,
+        username: typeof user.username === 'string' ? user.username : undefined,
+        first_name: typeof user.first_name === 'string' ? user.first_name : undefined,
+        last_name: typeof user.last_name === 'string' ? user.last_name : undefined,
+        photo_url: typeof user.photo_url === 'string' ? user.photo_url : undefined,
+      },
     };
   } catch {
-    return null;
+    return { ok: false, reason: 'invalid_user_payload' };
   }
+}
+
+export async function verifyTelegramInitDataHmac(
+  initData: string,
+  botToken: string,
+  nowMs = Date.now(),
+): Promise<TelegramVerifiedUser | null> {
+  const result = await verifyTelegramInitDataHmacDetailed(initData, botToken, nowMs);
+  return result.ok ? result.user : null;
 }
 
 export function isAdminSecretMatch(provided: string | null, expected: string | null): boolean {

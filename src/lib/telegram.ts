@@ -109,6 +109,15 @@ function cacheInitData(initData: string): void {
   }
 }
 
+export function clearCachedInitData(): void {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.removeItem(TG_INIT_DATA_CACHE_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
 export function parseTelegramUserFromInitData(initData: string): TGUser | null {
   if (!initData) return null;
   try {

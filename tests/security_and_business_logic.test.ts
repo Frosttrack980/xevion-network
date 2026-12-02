@@ -8,12 +8,15 @@ import {
   isPlaceholderValue,
   isTelegramAuthDateValid,
   isUuid,
+  isValidTelegramBotTokenFormat,
   parseAllowedOrigins,
   resolveCorsOrigin,
   sanitizePostgrestSearch,
   verifyTelegramInitDataHmac,
+  verifyTelegramInitDataHmacDetailed,
 } from '../supabase/functions/_shared/core.ts';
 import {
+  clearCachedInitData,
   getInitData,
   getStartParam,
   getTGUser,
@@ -349,6 +352,80 @@ describe('Telegram initData & webhook authentication helpers', () => {
     expect((await verifyTelegramInitDataHmac(upperHashInitData, botToken, nowSec * 1000))?.id).toBe(987654321);
   });
 
+  test('verifyTelegramInitDataHmacDetailed returns actionable diagnostic reasons without leaking secrets', async () => {
+    const nowSec = 1_760_000_000;
+    const validBotToken = '123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ_12345';
+    const validInitData = await signTelegramInitData(
+      {
+        auth_date: String(nowSec - 30),
+        user: JSON.stringify({ id: 987654321, username: 'aurevix_user' }),
+      },
+      validBotToken,
+    );
+
+    expect(isValidTelegramBotTokenFormat(validBotToken)).toBe(true);
+    expect(isValidTelegramBotTokenFormat(`"${validBotToken}"`)).toBe(false);
+    expect(isValidTelegramBotTokenFormat('REPLACE_WITH_BOT_TOKEN')).toBe(false);
+
+    expect(await verifyTelegramInitDataHmacDetailed('', validBotToken, nowSec * 1000)).toEqual({
+      ok: false,
+      reason: 'missing_init_data',
+    });
+    expect(await verifyTelegramInitDataHmacDetailed(validInitData, 'REPLACE_WITH_TOKEN', nowSec * 1000)).toEqual({
+      ok: false,
+      reason: 'missing_bot_token',
+    });
+    expect(await verifyTelegramInitDataHmacDetailed(validInitData, `"${validBotToken}"`, nowSec * 1000)).toEqual({
+      ok: false,
+      reason: 'invalid_bot_token_format',
+    });
+    expect(await verifyTelegramInitDataHmacDetailed('auth_date=1760000000&user=%7B%22id%22%3A1%7D', validBotToken, nowSec * 1000)).toEqual({
+      ok: false,
+      reason: 'missing_hash',
+    });
+    expect(await verifyTelegramInitDataHmacDetailed('hash=abc&user=%7B%22id%22%3A1%7D', validBotToken, nowSec * 1000)).toEqual({
+      ok: false,
+      reason: 'missing_auth_date',
+    });
+    expect(await verifyTelegramInitDataHmacDetailed(validInitData, validBotToken, (nowSec + 86400) * 1000)).toEqual({
+      ok: false,
+      reason: 'expired_or_skewed_auth_date',
+    });
+
+    const missingUserInitData = await signTelegramInitData({ auth_date: String(nowSec - 10) }, validBotToken);
+    expect(await verifyTelegramInitDataHmacDetailed(missingUserInitData, validBotToken, nowSec * 1000)).toEqual({
+      ok: false,
+      reason: 'missing_user',
+    });
+
+    const invalidUserInitData = await signTelegramInitData(
+      { auth_date: String(nowSec - 10), user: '{"id":-1}' },
+      validBotToken,
+    );
+    expect(await verifyTelegramInitDataHmacDetailed(invalidUserInitData, validBotToken, nowSec * 1000)).toEqual({
+      ok: false,
+      reason: 'invalid_user_payload',
+    });
+
+    const wrongBotToken = '987654321:ZYXWVUTSRQPONMLKJIHGFEDCBA_98765';
+    expect(await verifyTelegramInitDataHmacDetailed(validInitData, wrongBotToken, nowSec * 1000)).toEqual({
+      ok: false,
+      reason: 'hmac_mismatch',
+    });
+
+    const okResult = await verifyTelegramInitDataHmacDetailed(validInitData, validBotToken, nowSec * 1000);
+    expect(okResult).toEqual({
+      ok: true,
+      user: {
+        id: 987654321,
+        username: 'aurevix_user',
+        first_name: undefined,
+        last_name: undefined,
+        photo_url: undefined,
+      },
+    });
+  });
+
   test('verifyTelegramInitDataHmac tolerates minor server/client clock skew within 300s and rejects excessive future skew', async () => {
     const nowSec = 1_760_000_000;
     const slightAhead = await signTelegramInitData(
@@ -442,10 +519,13 @@ describe('Telegram initData & webhook authentication helpers', () => {
       expect(getTGUser()?.id).toBe(555000111);
       expect(getStartParam()).toBe('ref_alice42');
 
-      // Hash clearing later in session preserves cached initData
+      // Hash clearing later in session preserves cached initData until cleared
       ((globalThis as Record<string, unknown>).window as { location: { hash: string } }).location.hash = '';
       expect(getInitData()).toBe(signedInitData);
       expect(parseTelegramUserFromInitData(signedInitData)?.username).toBe('alice_tg');
+
+      clearCachedInitData();
+      expect(getInitData()).toBe('');
 
       // 3. Inside Telegram WebView with missing initData stays inside Telegram and never uses demo user
       storageMap.clear();

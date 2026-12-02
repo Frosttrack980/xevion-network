@@ -9,9 +9,45 @@ import {
   corsPreflightResponse,
   createJsonResponder,
   getEnv,
-  isTelegramAuthDateValid,
-  verifyTelegramInitDataHmac,
+  isValidTelegramBotTokenFormat,
+  verifyTelegramInitDataHmacDetailed,
 } from "../_shared/config.ts";
+
+function cleanBotUsername(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim().replace(/^@+/, "");
+  return /^[A-Za-z0-9_]{3,64}$/.test(trimmed) ? trimmed : null;
+}
+
+async function inspectConfiguredBot(
+  botToken: string,
+): Promise<{ status: "ok"; username: string | null } | { status: "invalid_token" } | { status: "unreachable" }> {
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2500);
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${botToken}/getMe`, {
+        method: "GET",
+        signal: controller.signal,
+      });
+      const payload = await res.json().catch(() => null) as { ok?: boolean; result?: { username?: unknown } } | null;
+      if (res.status === 401 || res.status === 404 || payload?.ok === false) {
+        return { status: "invalid_token" };
+      }
+      if (!res.ok || !payload?.ok) {
+        return { status: "unreachable" };
+      }
+      return {
+        status: "ok",
+        username: cleanBotUsername(payload.result?.username),
+      };
+    } finally {
+      clearTimeout(timeout);
+    }
+  } catch {
+    return { status: "unreachable" };
+  }
+}
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
@@ -23,89 +59,158 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const body = await req.json().catch(() => null) as { initData?: unknown; referralCode?: unknown } | null;
+    const body = await req.json().catch(() => null) as {
+      initData?: unknown;
+      referralCode?: unknown;
+      expectedBotUsername?: unknown;
+    } | null;
     const initData = body?.initData;
 
     if (typeof initData !== "string" || !initData) {
-      return response({ valid: false, error: "Missing initData" }, 400);
+      return response({ valid: false, reason: "missing_init_data", error: "Missing initData" }, 400);
     }
 
     const botToken = getEnv("TELEGRAM_BOT_TOKEN");
     if (!botToken) {
-      return response({ valid: false, error: "Bot token not configured" }, 500);
+      console.error("verify-auth configuration error: TELEGRAM_BOT_TOKEN missing or placeholder");
+      return response({
+        valid: false,
+        reason: "missing_bot_token",
+        error: "Server TELEGRAM_BOT_TOKEN secret is missing or not configured.",
+      }, 500);
     }
 
-    const params = new URLSearchParams(initData);
-    const hash = params.get("hash");
-    if (!hash) {
-      return response({ valid: false, error: "Missing hash in initData" }, 400);
+    if (!isValidTelegramBotTokenFormat(botToken)) {
+      console.error("verify-auth configuration error: TELEGRAM_BOT_TOKEN invalid format");
+      return response({
+        valid: false,
+        reason: "invalid_bot_token_format",
+        error: "Server TELEGRAM_BOT_TOKEN secret has an invalid format (check for extra quotes or wrong value).",
+      }, 500);
     }
 
-    const authDateRaw = params.get("auth_date");
-    const authDate = authDateRaw ? Number.parseInt(authDateRaw, 10) : Number.NaN;
-    const authDateValid = isTelegramAuthDateValid(authDate);
+    const supabaseUrl = getEnv("SUPABASE_URL");
+    const serviceRoleKey = getEnv("SUPABASE_SERVICE_ROLE_KEY");
+    if (!supabaseUrl || !serviceRoleKey) {
+      console.error("verify-auth configuration error: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY missing");
+      return response({
+        valid: false,
+        reason: "missing_supabase_config",
+        error: "Server database configuration is incomplete.",
+      }, 500);
+    }
 
-    const user = await verifyTelegramInitDataHmac(initData, botToken);
-    const isValid = Boolean(user) && authDateValid;
+    const verification = await verifyTelegramInitDataHmacDetailed(initData, botToken);
+    const authDateValid = verification.ok || (
+      verification.reason !== "missing_auth_date" &&
+      verification.reason !== "expired_or_skewed_auth_date"
+    );
 
+    if (!verification.ok) {
+      const params = new URLSearchParams(initData);
+      const paramKeys = Array.from(params.keys()).sort();
+      const expectedBot = cleanBotUsername(body?.expectedBotUsername) ?? cleanBotUsername(getEnv("TELEGRAM_BOT_USERNAME"));
+
+      let diagnosticReason: string = verification.reason;
+      let errorMessage = "Telegram session verification failed. Please reopen AUREVIX.";
+
+      if (verification.reason === "missing_hash") {
+        errorMessage = "Missing hash in initData";
+      } else if (verification.reason === "missing_auth_date" || verification.reason === "expired_or_skewed_auth_date") {
+        errorMessage = "Telegram session expired or device clock is out of sync. Please reopen AUREVIX.";
+      } else if (verification.reason === "missing_user" || verification.reason === "invalid_user_payload") {
+        errorMessage = "Telegram launch data did not include valid user information. Please reopen AUREVIX.";
+      } else if (verification.reason === "hmac_mismatch") {
+        const botCheck = await inspectConfiguredBot(botToken);
+        if (botCheck.status === "invalid_token") {
+          diagnosticReason = "invalid_bot_token";
+          errorMessage = "Telegram verification failed: server TELEGRAM_BOT_TOKEN is invalid or revoked.";
+        } else if (botCheck.status === "ok" && botCheck.username && expectedBot && botCheck.username.toLowerCase() !== expectedBot.toLowerCase()) {
+          diagnosticReason = "bot_token_mismatch";
+          errorMessage = `Telegram verification failed: server TELEGRAM_BOT_TOKEN belongs to @${botCheck.username}, not @${expectedBot}.`;
+        } else if (botCheck.status === "ok" && botCheck.username) {
+          errorMessage = `Telegram session signature mismatch for @${botCheck.username}. Please reopen AUREVIX.`;
+        }
+      }
+
+      console.warn("verify-auth rejected session", {
+        reason: diagnosticReason,
+        authDateValid,
+        paramKeys,
+        expectedBotConfigured: Boolean(expectedBot),
+      });
+
+      const status = verification.reason === "missing_hash" ? 400 : 200;
+      return response({
+        valid: false,
+        user: null,
+        auth_date_valid: authDateValid,
+        profile: null,
+        reason: diagnosticReason,
+        error: errorMessage,
+      }, status);
+    }
+
+    const user = verification.user;
     const referralCode = typeof body?.referralCode === "string" && body.referralCode.trim()
       ? body.referralCode.trim()
       : null;
 
     let profile: unknown | null = null;
-    if (isValid && user && Number.isSafeInteger(user.id)) {
-      profile = await fetchProfile(user.id);
+    if (Number.isSafeInteger(user.id)) {
+      profile = await fetchProfile(supabaseUrl, serviceRoleKey, user.id);
       if (!profile) {
-        profile = await createProfile(user, referralCode);
+        profile = await createProfile(supabaseUrl, serviceRoleKey, user, referralCode);
       } else if (referralCode && !(profile as { referred_by?: string | null }).referred_by) {
-        await applyReferral((profile as { id: string }).id, referralCode, user.id);
-        profile = await fetchProfile(user.id);
+        await applyReferral(supabaseUrl, serviceRoleKey, (profile as { id: string }).id, referralCode, user.id);
+        profile = await fetchProfile(supabaseUrl, serviceRoleKey, user.id);
       }
     }
 
-    let errorMessage: string | undefined;
-    if (!authDateValid) {
-      errorMessage = "Telegram session expired or device clock is out of sync. Please reopen AUREVIX.";
-    } else if (!isValid) {
-      console.warn("verify-auth verification failed", {
-        hasUserParam: Boolean(params.get("user")),
-        authDateValid,
+    if (!profile) {
+      console.error("verify-auth profile initialization returned null", {
+        tgId: user.id,
       });
-      errorMessage = "Telegram session verification failed. Please reopen AUREVIX.";
-    } else if (!profile) {
-      errorMessage = "Could not initialize your AUREVIX profile. Please try again.";
+      return response({
+        valid: true,
+        user,
+        auth_date_valid: true,
+        profile: null,
+        reason: "profile_init_failed",
+        error: "Could not initialize your AUREVIX profile. Please try again.",
+      }, 200);
     }
 
     return response({
-      valid: isValid,
-      user: isValid ? user : null,
-      auth_date_valid: authDateValid,
+      valid: true,
+      user,
+      auth_date_valid: true,
       profile,
-      ...(errorMessage ? { error: errorMessage } : {}),
     }, 200);
   } catch (err) {
-    console.error("verify-auth error:", err);
-    return response({ valid: false, error: "Verification failed" }, 500);
+    console.error("verify-auth error:", err instanceof Error ? err.message : "unknown error");
+    return response({ valid: false, reason: "internal_error", error: "Verification failed" }, 500);
   }
 });
 
 // Look up the profile for a verified tg_id using the service role. Profiles
 // SELECT is no longer granted to anon/authenticated, so the frontend cannot
 // do this itself; verify-auth returns the row after identity verification.
-async function fetchProfile(tgId: number): Promise<unknown | null> {
+async function fetchProfile(supabaseUrl: string, serviceRoleKey: string, tgId: number): Promise<unknown | null> {
   try {
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
+    const supabase = createClient(supabaseUrl, serviceRoleKey);
     const { data, error } = await supabase
       .from("profiles")
       .select("*")
       .eq("tg_id", tgId)
       .maybeSingle();
-    if (error) return null;
+    if (error) {
+      console.error("verify-auth fetchProfile error:", error.code ?? error.message);
+      return null;
+    }
     return data;
-  } catch {
+  } catch (err) {
+    console.error("verify-auth fetchProfile exception:", err instanceof Error ? err.message : "unknown error");
     return null;
   }
 }
@@ -113,12 +218,14 @@ async function fetchProfile(tgId: number): Promise<unknown | null> {
 // Create the profile server-side using the service role. Profiles INSERT is
 // no longer granted to anon/authenticated, so the frontend cannot do this
 // itself; verify-auth creates the row after identity verification and returns it.
-async function createProfile(user: { id: number; username?: string | null; first_name?: string | null; last_name?: string | null; photo_url?: string | null }, referralCode: string | null): Promise<unknown | null> {
+async function createProfile(
+  supabaseUrl: string,
+  serviceRoleKey: string,
+  user: { id: number; username?: string | null; first_name?: string | null; last_name?: string | null; photo_url?: string | null },
+  referralCode: string | null,
+): Promise<unknown | null> {
   try {
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
+    const supabase = createClient(supabaseUrl, serviceRoleKey);
     const { data, error } = await supabase
       .from("profiles")
       .insert({
@@ -133,43 +240,46 @@ async function createProfile(user: { id: number; username?: string | null; first
       .maybeSingle();
     if (error) {
       if (error.code === "23505") {
-        const existing = await fetchProfile(user.id);
+        const existing = await fetchProfile(supabaseUrl, serviceRoleKey, user.id);
         if (existing) {
           if (referralCode && !(existing as { referred_by?: string | null }).referred_by) {
-            await applyReferral((existing as { id: string }).id, referralCode, user.id);
-            return (await fetchProfile(user.id)) ?? existing;
+            await applyReferral(supabaseUrl, serviceRoleKey, (existing as { id: string }).id, referralCode, user.id);
+            return (await fetchProfile(supabaseUrl, serviceRoleKey, user.id)) ?? existing;
           }
           return existing;
         }
       }
-      console.error("verify-auth createProfile error:", error);
+      console.error("verify-auth createProfile error:", error.code ?? error.message);
       return null;
     }
     if (referralCode && data) {
-      await applyReferral((data as { id: string }).id, referralCode, user.id);
+      await applyReferral(supabaseUrl, serviceRoleKey, (data as { id: string }).id, referralCode, user.id);
       const { data: updated } = await supabase.from("profiles").select("*").eq("id", (data as { id: string }).id).maybeSingle();
       if (updated) return updated;
     }
     return data;
   } catch (err) {
-    console.error("verify-auth createProfile exception:", err);
+    console.error("verify-auth createProfile exception:", err instanceof Error ? err.message : "unknown error");
     return null;
   }
 }
 
-async function applyReferral(profileId: string, referralCode: string, tgId: number): Promise<void> {
+async function applyReferral(
+  supabaseUrl: string,
+  serviceRoleKey: string,
+  profileId: string,
+  referralCode: string,
+  tgId: number,
+): Promise<void> {
   try {
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
+    const supabase = createClient(supabaseUrl, serviceRoleKey);
     const { error } = await supabase.rpc("apply_referral", {
       p_new_profile_id: profileId,
       p_referral_code: referralCode,
       p_tg_id: tgId,
     });
-    if (error) console.error("verify-auth applyReferral error:", error);
+    if (error) console.error("verify-auth applyReferral error:", error.code ?? error.message);
   } catch (err) {
-    console.error("verify-auth applyReferral exception:", err);
+    console.error("verify-auth applyReferral exception:", err instanceof Error ? err.message : "unknown error");
   }
 }

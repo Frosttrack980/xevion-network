@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import type { Profile, Notification, Transaction, Task, TaskCompletion, Referral, InvestmentPlan, UserPlan, DepositVerification, WithdrawalRequest, SpinPrize, SpinHistory, SwapTransaction, SwapSettings } from './supabase';
-import { getTGUser, getStartParam, getInitData, initTelegram, isInsideTelegram, isDemoMode } from './telegram';
+import { APP_CONFIG } from './config';
+import { getTGUser, getStartParam, getInitData, initTelegram, clearCachedInitData, isInsideTelegram, isDemoMode } from './telegram';
 import { isValidTonAddress } from './format';
 
 const DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
@@ -119,13 +120,22 @@ export async function getOrCreateProfile(): Promise<Profile | null> {
   let verifiedTgId: number | null = null;
   try {
     const { data: verifyResult, error: verifyError } = await supabase.functions.invoke('verify-auth', {
-      body: { initData, referralCode: getReferralCode() },
+      body: {
+        initData,
+        referralCode: getReferralCode(),
+        expectedBotUsername: APP_CONFIG.telegramBotUsername || undefined,
+      },
     });
     if (verifyError) {
+      clearCachedInitData();
       throw new Error(await readInvokeErrorMessage(verifyError, 'Telegram verification service is unavailable'));
     }
-    if (!verifyResult?.valid) throw new Error(verifyResult?.error ?? 'Telegram session is invalid or expired');
+    if (!verifyResult?.valid) {
+      clearCachedInitData();
+      throw new Error(verifyResult?.error ?? 'Telegram session is invalid or expired');
+    }
     if (typeof verifyResult.user?.id !== 'number' || (tgUser && verifyResult.user.id !== tgUser.id)) {
+      clearCachedInitData();
       throw new Error('Telegram account could not be verified');
     }
     verifiedTgId = verifyResult.user.id;
