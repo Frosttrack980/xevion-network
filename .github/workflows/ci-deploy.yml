@@ -146,7 +146,7 @@ jobs:
         run: |
           set -euo pipefail
           project_name="$CLOUDFLARE_PAGES_PROJECT"
-          projects_json="$(npx --yes --quiet wrangler@3 pages project list --json)"
+          projects_json="$(npx --yes --quiet wrangler@4 pages project list --json)"
           set +e
           PROJECT_LIST_JSON="$projects_json" PROJECT_NAME="$project_name" node -e '
             const raw = process.env.PROJECT_LIST_JSON || "";
@@ -196,7 +196,7 @@ jobs:
           elif [ "$lookup_status" -eq 10 ]; then
             echo "Cloudflare Pages project \"$project_name\" not found in project list; creating with production branch \"main\"..."
             set +e
-            create_output="$(npx --yes --quiet wrangler@3 pages project create "$project_name" --production-branch=main 2>&1)"
+            create_output="$(npx --yes --quiet wrangler@4 pages project create "$project_name" --production-branch=main 2>&1)"
             create_status=$?
             set -e
             if [ "$create_status" -eq 0 ]; then
