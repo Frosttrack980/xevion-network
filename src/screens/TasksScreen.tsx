@@ -389,10 +389,8 @@ export function TasksScreen() {
               }`}
             >
               <div className="flex items-center gap-3 flex-1 min-w-0">
-                <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${
-                  isDone ? 'bg-emerald-500/10 border border-emerald-500/20' : 'bg-aurevix-electric/10 border border-aurevix-electric/20'
-                }`}>
-                  <Icon size={22} className={isDone ? 'text-emerald-400' : 'text-aurevix-sky'} />
+                <div className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 bg-aurevix-electric/10 border border-aurevix-electric/20">
+                  <Icon size={22} className="text-aurevix-sky" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-white">{task.title}</p>
