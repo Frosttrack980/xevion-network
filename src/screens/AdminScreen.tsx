@@ -3341,7 +3341,7 @@ function TasksTab() {
                     <span>
                       Verify:{' '}
                       {t.verification_type === 'referral_count'
-                        ? `${t.verification_requirement ?? 1} Referrals (No Deposit)`
+                        ? `${t.verification_requirement ?? 1} Standard Referrals (No Deposit)`
                         : t.verification_type === 'referral_deposit_count'
                         ? `${t.verification_requirement ?? 1} Referral Deposits`
                         : t.verification_type === 'swap_count'
@@ -3468,7 +3468,7 @@ function TasksTab() {
                     <option value="first_deposit">First Deposit</option>
                     <option value="first_withdrawal">First Withdrawal</option>
                     <option value="swap_count">Swap Count</option>
-                    <option value="referral_count">Referrals (No Deposit)</option>
+                    <option value="referral_count">Standard Referral (No Deposit)</option>
                     <option value="referral_deposit_count">Referral Deposits</option>
                   </select>
                 </div>
@@ -3629,7 +3629,7 @@ function TasksTab() {
                     <option value="first_deposit">First Deposit</option>
                     <option value="first_withdrawal">First Withdrawal</option>
                     <option value="swap_count">Swap Count</option>
-                    <option value="referral_count">Referrals (No Deposit)</option>
+                    <option value="referral_count">Standard Referral (No Deposit)</option>
                     <option value="referral_deposit_count">Referral Deposits</option>
                   </select>
                 </div>
