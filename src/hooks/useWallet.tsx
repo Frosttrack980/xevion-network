@@ -23,7 +23,8 @@ type WalletContextValue = {
 
 const WalletContext = createContext<WalletContextValue | null>(null);
 
-const MANIFEST_URL = APP_CONFIG.tonConnectManifestUrl || `${window.location.origin}/ton-connect-manifest.json`;
+const OFFICIAL_MANIFEST_URL = 'https://aurevix.app/tonconnect-manifest.json';
+const MANIFEST_URL = APP_CONFIG.tonConnectManifestUrl || OFFICIAL_MANIFEST_URL;
 const WALLETS_LIST_URL = 'https://config.ton.org/wallets-v2.json';
 const LOCAL_WALLETS_LIST_URL = `${window.location.origin}/wallets-v2.json`;
 
