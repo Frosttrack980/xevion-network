@@ -1,6 +1,7 @@
 import { createContext, useContext, useCallback, useEffect, useState, useRef, useMemo } from 'react';
 import { TonConnectUIProvider, useTonConnectUI, useTonAddress, useTonWallet } from '@tonconnect/ui-react';
 import type { SendTransactionRequest } from '@tonconnect/ui-react';
+import { TonConnect } from '@tonconnect/sdk';
 import { useProfile } from '@/hooks/useProfile';
 import { connectWallet, disconnectWallet } from '@/lib/api';
 import { toUserFriendlyAddress } from '@/lib/format';
@@ -26,6 +27,11 @@ const MANIFEST_URL = APP_CONFIG.tonConnectManifestUrl || `${window.location.orig
 const WALLETS_LIST_URL = 'https://config.ton.org/wallets-v2.json';
 const LOCAL_WALLETS_LIST_URL = `${window.location.origin}/wallets-v2.json`;
 
+function shouldUseLocalWalletsList(): boolean {
+  if (typeof window === 'undefined') return false;
+  return isDemoMode() || window.location.hostname.endsWith('.run.app');
+}
+
 let fetchPatched = false;
 function ensureTonConnectWalletsFallback() {
   if (fetchPatched || typeof window === 'undefined' || typeof window.fetch !== 'function') return;
@@ -34,7 +40,7 @@ function ensureTonConnectWalletsFallback() {
   const wrappedFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
     if (url === WALLETS_LIST_URL) {
-      if (isDemoMode() || window.location.hostname.endsWith('.run.app')) {
+      if (shouldUseLocalWalletsList()) {
         return originalFetch(LOCAL_WALLETS_LIST_URL);
       }
       try {
@@ -258,6 +264,23 @@ function WalletProviderInner({ children }: { children: React.ReactNode }) {
 }
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
+  const localConnector = useMemo(() => {
+    if (!shouldUseLocalWalletsList()) return null;
+    return new TonConnect({
+      manifestUrl: MANIFEST_URL,
+      walletsListSource: LOCAL_WALLETS_LIST_URL,
+      analytics: { mode: 'off' },
+    });
+  }, []);
+
+  if (localConnector) {
+    return (
+      <TonConnectUIProvider connector={localConnector} analytics={{ mode: 'off' }}>
+        <WalletProviderInner>{children}</WalletProviderInner>
+      </TonConnectUIProvider>
+    );
+  }
+
   return (
     <TonConnectUIProvider manifestUrl={MANIFEST_URL} analytics={{ mode: 'off' }}>
       <WalletProviderInner>{children}</WalletProviderInner>
