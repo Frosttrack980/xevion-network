@@ -23,8 +23,8 @@ import { FaqScreen } from '@/screens/FaqScreen';
 import { SupportScreen } from '@/screens/SupportScreen';
 import { AdminScreen } from '@/screens/AdminScreen';
 import { AurevixBrandLockup, AurevixLogo } from '@/components/Logo';
-import { getBotHandle } from '@/lib/config';
-import { isInsideTelegram } from '@/lib/telegram';
+import { APP_CONFIG, getBotHandle } from '@/lib/config';
+import { getInitData, isInsideTelegram, openTelegramLink } from '@/lib/telegram';
 import { claimMining, miningClaimProfilePatch, retryPendingDeposits } from '@/lib/api';
 import { useInterval } from '@/hooks/useInterval';
 import { Info } from 'lucide-react';
@@ -192,18 +192,41 @@ function AppContent() {
     );
   }
 
+  const inTelegram = isInsideTelegram();
+
   if (error || !profile) {
+    const hasLaunchData = Boolean(getInitData());
+    const showVerificationError = inTelegram && hasLaunchData && Boolean(error);
+    const botUrl = APP_CONFIG.telegramBotUsername ? `https://t.me/${APP_CONFIG.telegramBotUsername}` : '';
+
     return (
       <div className="min-h-screen bg-gradient-animated flex flex-col items-center justify-center gap-5 px-6 text-center">
         <AurevixBrandLockup size={54} showTagline />
-        <p className="text-gray-400 text-sm max-w-xs leading-relaxed">
-          Please open this app through Telegram via {getBotHandle()} to start earning.
+        <p className="text-gray-300 text-sm max-w-xs leading-relaxed">
+          {showVerificationError
+            ? error
+            : `Please open this app through Telegram via ${getBotHandle()} to start earning.`}
         </p>
+        {showVerificationError ? (
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            className="rounded-xl bg-aurevix-electric px-5 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 active:scale-[0.98]"
+          >
+            Try Again
+          </button>
+        ) : botUrl ? (
+          <button
+            type="button"
+            onClick={() => openTelegramLink(botUrl)}
+            className="rounded-xl bg-aurevix-electric px-5 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 active:scale-[0.98]"
+          >
+            Open {getBotHandle()}
+          </button>
+        ) : null}
       </div>
     );
   }
-
-  const inTelegram = isInsideTelegram();
   const showBottomNav = ['dashboard', 'mining', 'earnings', 'tasks', 'referrals'].includes(screen);
 
   return (

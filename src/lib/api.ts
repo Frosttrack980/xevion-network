@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 import type { Profile, Notification, Transaction, Task, TaskCompletion, Referral, InvestmentPlan, UserPlan, DepositVerification, WithdrawalRequest, SpinPrize, SpinHistory, SwapTransaction, SwapSettings } from './supabase';
-import { getTGUser, getStartParam, getInitData, isInsideTelegram, isDemoMode } from './telegram';
+import { getTGUser, getStartParam, getInitData, initTelegram, isInsideTelegram, isDemoMode } from './telegram';
 import { isValidTonAddress } from './format';
 
 const DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
@@ -91,25 +91,50 @@ function getDemoProfile(): Profile {
   };
 }
 
+async function readInvokeErrorMessage(error: unknown, fallback: string): Promise<string> {
+  if (error && typeof error === 'object' && 'context' in error) {
+    const context = (error as { context?: unknown }).context;
+    if (context && typeof (context as Response).clone === 'function') {
+      try {
+        const payload = await (context as Response).clone().json() as { error?: unknown; message?: unknown } | null;
+        if (typeof payload?.error === 'string' && payload.error.trim()) return payload.error;
+        if (typeof payload?.message === 'string' && payload.message.trim()) return payload.message;
+      } catch {
+        // Ignore non-JSON error bodies and fall back to default message.
+      }
+    }
+  }
+  return fallback;
+}
+
 export async function getOrCreateProfile(): Promise<Profile | null> {
+  initTelegram();
   const initData = getInitData();
   if (!isInsideTelegram()) return getDemoProfile();
   if (!initData) throw new Error('Telegram session data is missing. Open AUREVIX from the bot menu.');
 
   const tgUser = getTGUser();
-  if (!tgUser) throw new Error('Telegram user data is missing. Reopen AUREVIX from Telegram.');
 
   let existing: Profile | null = null;
+  let verifiedTgId: number | null = null;
   try {
     const { data: verifyResult, error: verifyError } = await supabase.functions.invoke('verify-auth', {
       body: { initData, referralCode: getReferralCode() },
     });
-    if (verifyError) throw new Error('Telegram verification service is unavailable');
+    if (verifyError) {
+      throw new Error(await readInvokeErrorMessage(verifyError, 'Telegram verification service is unavailable'));
+    }
     if (!verifyResult?.valid) throw new Error(verifyResult?.error ?? 'Telegram session is invalid or expired');
-    if (verifyResult.user?.id !== tgUser.id) throw new Error('Telegram account could not be verified');
+    if (typeof verifyResult.user?.id !== 'number' || (tgUser && verifyResult.user.id !== tgUser.id)) {
+      throw new Error('Telegram account could not be verified');
+    }
+    verifiedTgId = verifyResult.user.id;
     // verify-auth now returns the caller's profile row via the service role, so
     // we never need a direct anon SELECT on profiles (which is now denied).
     if (verifyResult.profile) existing = verifyResult.profile as Profile;
+    else if (typeof verifyResult.error === 'string' && verifyResult.error.trim()) {
+      throw new Error(verifyResult.error);
+    }
   } catch (error) {
     throw error instanceof Error ? error : new Error('Telegram verification failed');
   }
@@ -117,11 +142,11 @@ export async function getOrCreateProfile(): Promise<Profile | null> {
   const refCode = getReferralCode();
 
   if (existing) {
-    if (refCode && !existing.referred_by) {
+    if (refCode && !existing.referred_by && verifiedTgId !== null) {
       const applyParams = {
         p_new_profile_id: existing.id,
         p_referral_code: refCode,
-        p_tg_id: tgUser.id,
+        p_tg_id: verifiedTgId,
       };
       let result = await verifiedRpc('apply_referral', applyParams);
       if (result.error) result = await verifiedRpc('apply_referral', applyParams);

@@ -9,12 +9,17 @@ type TGUser = {
   language_code?: string;
 };
 
-type TGWebApp = {
+const TG_INIT_DATA_CACHE_KEY = 'aurevix_tg_init_data';
+const TG_SDK_INIT_PARAMS_KEY = '__telegram__initParams';
+
+export type TGWebApp = {
   initData: string;
   initDataUnsafe: {
     user?: TGUser;
     start_param?: string;
   };
+  platform?: string;
+  version?: string;
   ready: () => void;
   expand: () => void;
   close: () => void;
@@ -47,18 +52,139 @@ declare global {
     Telegram?: {
       WebApp: TGWebApp;
     };
+    TelegramWebviewProxy?: unknown;
   }
 }
 
 export function getTelegramWebApp(): TGWebApp | null {
+  if (typeof window === 'undefined') return null;
   return window.Telegram?.WebApp ?? null;
+}
+
+function getHashQueryParams(hash: string): URLSearchParams | null {
+  if (!hash) return null;
+  const trimmed = hash.startsWith('#') ? hash.slice(1) : hash;
+  if (!trimmed) return null;
+  const normalized = trimmed.startsWith('/?')
+    ? trimmed.slice(2)
+    : trimmed.startsWith('?')
+      ? trimmed.slice(1)
+      : trimmed;
+  try {
+    return new URLSearchParams(normalized);
+  } catch {
+    return null;
+  }
+}
+
+export function parseTelegramInitDataFromHash(hash: string): string {
+  return getHashQueryParams(hash)?.get('tgWebAppData')?.trim() ?? '';
+}
+
+export function parseTelegramPlatformFromHash(hash: string): string {
+  const platform = getHashQueryParams(hash)?.get('tgWebAppPlatform')?.trim() ?? '';
+  return platform && platform !== 'unknown' ? platform : '';
+}
+
+function readTelegramSessionInitParams(): { tgWebAppData?: string; tgWebAppPlatform?: string; tgWebAppStartParam?: string } | null {
+  if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(TG_SDK_INIT_PARAMS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as { tgWebAppData?: string; tgWebAppPlatform?: string; tgWebAppStartParam?: string }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function cacheInitData(initData: string): void {
+  if (!initData || typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.setItem(TG_INIT_DATA_CACHE_KEY, initData);
+  } catch {
+    // Ignore storage quota or private mode restrictions.
+  }
+}
+
+export function parseTelegramUserFromInitData(initData: string): TGUser | null {
+  if (!initData) return null;
+  try {
+    const rawUser = new URLSearchParams(initData).get('user');
+    if (!rawUser) return null;
+    const parsed = JSON.parse(rawUser) as Partial<TGUser> | null;
+    if (!parsed || typeof parsed.id !== 'number' || !Number.isSafeInteger(parsed.id) || parsed.id <= 0) {
+      return null;
+    }
+    return {
+      id: parsed.id,
+      first_name: typeof parsed.first_name === 'string' ? parsed.first_name : 'Telegram',
+      last_name: typeof parsed.last_name === 'string' ? parsed.last_name : undefined,
+      username: typeof parsed.username === 'string' ? parsed.username : undefined,
+      photo_url: typeof parsed.photo_url === 'string' ? parsed.photo_url : undefined,
+      language_code: typeof parsed.language_code === 'string' ? parsed.language_code : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function hasTelegramWebViewEnvironment(): boolean {
+  if (typeof window === 'undefined') return false;
+  const tg = getTelegramWebApp();
+  if (tg?.platform && tg.platform !== 'unknown') return true;
+  if (parseTelegramPlatformFromHash(window.location.hash)) return true;
+  const sessionParams = readTelegramSessionInitParams();
+  if (sessionParams?.tgWebAppPlatform && sessionParams.tgWebAppPlatform !== 'unknown') return true;
+  if (window.TelegramWebviewProxy) return true;
+  return false;
+}
+
+export function getInitData(): string {
+  const tg = getTelegramWebApp();
+  const sdkInitData = tg?.initData?.trim() ?? '';
+  if (sdkInitData) {
+    cacheInitData(sdkInitData);
+    return sdkInitData;
+  }
+
+  if (typeof window !== 'undefined') {
+    const hashInitData = parseTelegramInitDataFromHash(window.location.hash);
+    if (hashInitData) {
+      cacheInitData(hashInitData);
+      return hashInitData;
+    }
+
+    const sessionSdkInitData = readTelegramSessionInitParams()?.tgWebAppData?.trim() ?? '';
+    if (sessionSdkInitData) {
+      cacheInitData(sessionSdkInitData);
+      return sessionSdkInitData;
+    }
+
+    try {
+      const cached = sessionStorage.getItem(TG_INIT_DATA_CACHE_KEY)?.trim() ?? '';
+      if (cached) return cached;
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+
+  return '';
 }
 
 export function getTGUser(): TGUser | null {
   const tg = getTelegramWebApp();
   const user = tg?.initDataUnsafe?.user ?? null;
   if (user) return user;
-  if (tg && tg.initData) return null;
+
+  const initData = getInitData();
+  if (initData) {
+    return parseTelegramUserFromInitData(initData);
+  }
+
+  if (isInsideTelegram()) return null;
 
   if (typeof window !== 'undefined') {
     const stored = sessionStorage.getItem('aurevix_demo_user');
@@ -86,16 +212,19 @@ export function getStartParam(): string | undefined {
   const telegramParam = tg?.initDataUnsafe?.start_param;
   if (telegramParam) return telegramParam;
 
+  const initData = getInitData();
+  if (initData) {
+    const initDataStartParam = new URLSearchParams(initData).get('start_param');
+    if (initDataStartParam) return initDataStartParam;
+  }
+
   if (typeof window !== 'undefined') {
+    const hashStartParam = getHashQueryParams(window.location.hash)?.get('tgWebAppStartParam');
+    if (hashStartParam) return hashStartParam;
     return new URLSearchParams(window.location.search).get('startapp') ?? undefined;
   }
 
   return undefined;
-}
-
-export function getInitData(): string {
-  const tg = getTelegramWebApp();
-  return tg?.initData ?? '';
 }
 
 export function isDemoMode(): boolean {
@@ -104,16 +233,18 @@ export function isDemoMode(): boolean {
 
 export function isInsideTelegram(): boolean {
   const tg = getTelegramWebApp();
-  return Boolean(tg && (tg.initData || tg.initDataUnsafe?.user));
+  return Boolean(getInitData() || tg?.initDataUnsafe?.user || hasTelegramWebViewEnvironment());
 }
 
 export function initTelegram() {
+  // Capture and cache launch initData early if present in the URL hash.
+  getInitData();
   const tg = getTelegramWebApp();
   if (tg) {
-    tg.ready();
-    tg.expand();
-    if (tg.setHeaderColor) tg.setHeaderColor('#0a0e27');
-    if (tg.setBackgroundColor) tg.setBackgroundColor('#0a0e27');
+    try { tg.ready(); } catch { /* ignore */ }
+    try { tg.expand(); } catch { /* ignore */ }
+    try { if (tg.setHeaderColor) tg.setHeaderColor('#0a0e27'); } catch { /* ignore */ }
+    try { if (tg.setBackgroundColor) tg.setBackgroundColor('#0a0e27'); } catch { /* ignore */ }
   }
 }
 

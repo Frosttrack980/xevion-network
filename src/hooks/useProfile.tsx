@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, createContext, useContext } from 'react';
+import { useState, useEffect, useCallback, useRef, createContext, useContext } from 'react';
 import { supabase, type Profile } from '@/lib/supabase';
 import { getOrCreateProfile, claimMining, miningClaimProfilePatch } from '@/lib/api';
 import { initTelegram, getTGUser } from '@/lib/telegram';
@@ -40,31 +40,53 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const [miningRate, setMiningRate] = useState(FREE_MINING_RATE);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
+  const hasProfileRef = useRef(false);
 
   const refresh = useCallback(async () => {
-    try {
-      const p = await Promise.race([
-        getOrCreateProfile(),
-        new Promise<null>((_, reject) => {
-          window.setTimeout(() => reject(new Error('Telegram verification timed out. Please reopen AUREVIX from Telegram.')), 15000);
-        }),
-      ]);
-      if (p?.is_banned) {
-        setProfile(null);
-        setError('This account has been banned. Contact support if you believe this is a mistake.');
-      } else if (p) {
-        const [credited, rate] = await Promise.all([creditBackgroundMining(p), fetchMiningRate(p.plan_id)]);
-        setMiningRate(rate);
-        setProfile(credited);
-        setError(null);
-      } else {
-        setError('Could not load profile');
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
-    } finally {
-      setLoading(false);
+    if (refreshInFlightRef.current) {
+      return refreshInFlightRef.current;
     }
+
+    initTelegram();
+    if (!hasProfileRef.current) {
+      setLoading(true);
+      setError(null);
+    }
+
+    const task = (async () => {
+      try {
+        const p = await Promise.race([
+          getOrCreateProfile(),
+          new Promise<null>((_, reject) => {
+            window.setTimeout(() => reject(new Error('Telegram verification timed out. Please reopen AUREVIX from Telegram.')), 15000);
+          }),
+        ]);
+        if (p?.is_banned) {
+          hasProfileRef.current = false;
+          setProfile(null);
+          setError('This account has been banned. Contact support if you believe this is a mistake.');
+        } else if (p) {
+          const [credited, rate] = await Promise.all([creditBackgroundMining(p), fetchMiningRate(p.plan_id)]);
+          hasProfileRef.current = true;
+          setMiningRate(rate);
+          setProfile(credited);
+          setError(null);
+        } else {
+          hasProfileRef.current = false;
+          setError('Could not load profile');
+        }
+      } catch (err) {
+        hasProfileRef.current = false;
+        setError(err instanceof Error ? err.message : 'Unknown error');
+      } finally {
+        setLoading(false);
+        refreshInFlightRef.current = null;
+      }
+    })();
+
+    refreshInFlightRef.current = task;
+    return task;
   }, []);
 
   useEffect(() => {
@@ -74,6 +96,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const refreshForTelegramAccount = () => {
+      if (refreshInFlightRef.current) return;
       const telegramUser = getTGUser();
       if (!telegramUser || telegramUser.id === profile?.tg_id) return;
       setLoading(true);

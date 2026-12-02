@@ -6,12 +6,23 @@ import {
   getEnvValue,
   isAdminSecretMatch,
   isPlaceholderValue,
+  isTelegramAuthDateValid,
   isUuid,
   parseAllowedOrigins,
   resolveCorsOrigin,
   sanitizePostgrestSearch,
   verifyTelegramInitDataHmac,
 } from '../supabase/functions/_shared/core.ts';
+import {
+  getInitData,
+  getStartParam,
+  getTGUser,
+  initTelegram,
+  isDemoMode,
+  isInsideTelegram,
+  parseTelegramInitDataFromHash,
+  parseTelegramUserFromInitData,
+} from '../src/lib/telegram.ts';
 
 async function signTelegramInitData(params: Record<string, string>, botToken: string): Promise<string> {
   const search = new URLSearchParams(params);
@@ -330,6 +341,129 @@ describe('Telegram initData & webhook authentication helpers', () => {
 
     // Expired (>= 86400 seconds old)
     expect(await verifyTelegramInitDataHmac(initData, botToken, (nowSec + 86400) * 1000)).toBeNull();
+  });
+
+  test('verifyTelegramInitDataHmac tolerates minor server/client clock skew within 300s and rejects excessive future skew', async () => {
+    const nowSec = 1_760_000_000;
+    const slightAhead = await signTelegramInitData(
+      {
+        auth_date: String(nowSec + 45),
+        user: JSON.stringify({ id: 987654321, username: 'aurevix_user' }),
+      },
+      botToken,
+    );
+    const farAhead = await signTelegramInitData(
+      {
+        auth_date: String(nowSec + 301),
+        user: JSON.stringify({ id: 987654321, username: 'aurevix_user' }),
+      },
+      botToken,
+    );
+
+    expect(isTelegramAuthDateValid(nowSec + 45, nowSec * 1000)).toBe(true);
+    expect(isTelegramAuthDateValid(nowSec + 301, nowSec * 1000)).toBe(false);
+    expect((await verifyTelegramInitDataHmac(slightAhead, botToken, nowSec * 1000))?.id).toBe(987654321);
+    expect(await verifyTelegramInitDataHmac(farAhead, botToken, nowSec * 1000)).toBeNull();
+  });
+
+  test('Telegram launch helpers recover tgWebAppData, call ready/expand, and never fall back to demo user inside Telegram', async () => {
+    const nowSec = 1_760_000_000;
+    const signedInitData = await signTelegramInitData(
+      {
+        auth_date: String(nowSec),
+        start_param: 'ref_alice42',
+        user: JSON.stringify({ id: 555000111, username: 'alice_tg', first_name: 'Alice' }),
+      },
+      botToken,
+    );
+
+    const storageMap = new Map<string, string>();
+    const mockStorage = {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, val: string) => { storageMap.set(key, String(val)); },
+      removeItem: (key: string) => { storageMap.delete(key); },
+      clear: () => { storageMap.clear(); },
+    };
+
+    const origWindow = (globalThis as Record<string, unknown>).window;
+    const origSessionStorage = (globalThis as Record<string, unknown>).sessionStorage;
+
+    try {
+      (globalThis as Record<string, unknown>).sessionStorage = mockStorage;
+
+      // 1. Plain external browser (no initData, platform === 'unknown') enters demo mode safely
+      (globalThis as Record<string, unknown>).window = {
+        location: { hash: '', search: '' },
+        Telegram: {
+          WebApp: {
+            initData: '',
+            initDataUnsafe: {},
+            platform: 'unknown',
+            ready: () => {},
+            expand: () => {},
+          },
+        },
+      };
+      expect(isInsideTelegram()).toBe(false);
+      expect(isDemoMode()).toBe(true);
+      expect(getTGUser()?.id).toBe(999999999);
+
+      // 2. Telegram launch via Menu Button hash when WebApp.initData is empty recovers tgWebAppData
+      storageMap.clear();
+      let readyCalled = 0;
+      let expandCalled = 0;
+      const hashWithLaunchData = `#tgWebAppData=${encodeURIComponent(signedInitData)}&tgWebAppPlatform=android&tgWebAppVersion=7.10`;
+      expect(parseTelegramInitDataFromHash(hashWithLaunchData)).toBe(signedInitData);
+      (globalThis as Record<string, unknown>).window = {
+        location: { hash: hashWithLaunchData, search: '' },
+        Telegram: {
+          WebApp: {
+            initData: '',
+            initDataUnsafe: {},
+            platform: 'android',
+            ready: () => { readyCalled += 1; },
+            expand: () => { expandCalled += 1; },
+          },
+        },
+      };
+
+      initTelegram();
+      expect(readyCalled).toBe(1);
+      expect(expandCalled).toBe(1);
+      expect(isInsideTelegram()).toBe(true);
+      expect(isDemoMode()).toBe(false);
+      expect(getInitData()).toBe(signedInitData);
+      expect(getTGUser()?.id).toBe(555000111);
+      expect(getStartParam()).toBe('ref_alice42');
+
+      // Hash clearing later in session preserves cached initData
+      ((globalThis as Record<string, unknown>).window as { location: { hash: string } }).location.hash = '';
+      expect(getInitData()).toBe(signedInitData);
+      expect(parseTelegramUserFromInitData(signedInitData)?.username).toBe('alice_tg');
+
+      // 3. Inside Telegram WebView with missing initData stays inside Telegram and never uses demo user
+      storageMap.clear();
+      (globalThis as Record<string, unknown>).window = {
+        location: { hash: '', search: '' },
+        Telegram: {
+          WebApp: {
+            initData: '',
+            initDataUnsafe: {},
+            platform: 'android',
+            ready: () => {},
+            expand: () => {},
+          },
+        },
+      };
+      expect(isInsideTelegram()).toBe(true);
+      expect(getInitData()).toBe('');
+      expect(getTGUser()).toBeNull();
+    } finally {
+      if (origWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+      else (globalThis as Record<string, unknown>).window = origWindow;
+      if (origSessionStorage === undefined) delete (globalThis as Record<string, unknown>).sessionStorage;
+      else (globalThis as Record<string, unknown>).sessionStorage = origSessionStorage;
+    }
   });
 
   test('webhook secret verification uses constant-time comparison and stays distinct from admin secret', () => {

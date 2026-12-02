@@ -112,6 +112,15 @@ export function escapeHtml(value: unknown): string {
     .replaceAll("'", '&#39;');
 }
 
+export const TELEGRAM_INIT_DATA_MAX_AGE_SECONDS = 86400;
+export const TELEGRAM_INIT_DATA_CLOCK_SKEW_SECONDS = 300;
+
+export function isTelegramAuthDateValid(authDate: number, nowMs = Date.now()): boolean {
+  if (!Number.isFinite(authDate) || authDate <= 0) return false;
+  const ageSeconds = nowMs / 1000 - authDate;
+  return ageSeconds >= -TELEGRAM_INIT_DATA_CLOCK_SKEW_SECONDS && ageSeconds < TELEGRAM_INIT_DATA_MAX_AGE_SECONDS;
+}
+
 export async function verifyTelegramInitDataHmac(
   initData: string,
   botToken: string,
@@ -123,10 +132,7 @@ export async function verifyTelegramInitDataHmac(
   const hash = params.get('hash');
   const authDate = Number(params.get('auth_date'));
   const userJson = params.get('user');
-  if (!hash || !userJson || !Number.isFinite(authDate)) return null;
-
-  const ageSeconds = nowMs / 1000 - authDate;
-  if (ageSeconds < 0 || ageSeconds >= 86400) return null;
+  if (!hash || !userJson || !isTelegramAuthDateValid(authDate, nowMs)) return null;
 
   params.delete('hash');
   const dataCheckString = Array.from(params.entries())

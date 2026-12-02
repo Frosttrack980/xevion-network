@@ -8,6 +8,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   corsPreflightResponse,
   createJsonResponder,
+  isTelegramAuthDateValid,
   verifyTelegramInitDataHmac,
 } from "../_shared/config.ts";
 
@@ -41,8 +42,7 @@ Deno.serve(async (req: Request) => {
 
     const authDateRaw = params.get("auth_date");
     const authDate = authDateRaw ? Number.parseInt(authDateRaw, 10) : Number.NaN;
-    const ageSeconds = Date.now() / 1000 - authDate;
-    const authDateValid = Number.isFinite(authDate) && ageSeconds >= 0 && ageSeconds < 86400;
+    const authDateValid = isTelegramAuthDateValid(authDate);
 
     const user = await verifyTelegramInitDataHmac(initData, botToken);
     const isValid = Boolean(user) && authDateValid;
@@ -62,11 +62,21 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    let errorMessage: string | undefined;
+    if (!authDateValid) {
+      errorMessage = "Telegram session expired or device clock is out of sync. Please reopen AUREVIX.";
+    } else if (!isValid) {
+      errorMessage = "Telegram session verification failed. Please reopen AUREVIX.";
+    } else if (!profile) {
+      errorMessage = "Could not initialize your AUREVIX profile. Please try again.";
+    }
+
     return response({
       valid: isValid,
       user: isValid ? user : null,
       auth_date_valid: authDateValid,
       profile,
+      ...(errorMessage ? { error: errorMessage } : {}),
     }, 200);
   } catch (err) {
     console.error("verify-auth error:", err);
@@ -117,6 +127,16 @@ async function createProfile(user: { id: number; username?: string | null; first
       .select("*")
       .maybeSingle();
     if (error) {
+      if (error.code === "23505") {
+        const existing = await fetchProfile(user.id);
+        if (existing) {
+          if (referralCode && !(existing as { referred_by?: string | null }).referred_by) {
+            await applyReferral((existing as { id: string }).id, referralCode, user.id);
+            return (await fetchProfile(user.id)) ?? existing;
+          }
+          return existing;
+        }
+      }
       console.error("verify-auth createProfile error:", error);
       return null;
     }
