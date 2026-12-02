@@ -295,9 +295,27 @@ html:not(.light) .disabled\:opacity-60:disabled {
   .animate-spin-slow,
   .animate-pulse,
   .animate-pulse-slow,
-  .animate-glow {
+  .animate-glow,
+  .animate-loading-sweep {
     animation: none !important;
   }
+}
+
+/* Splash loading bar sweep */
+@keyframes loadingSweep {
+  0% {
+    transform: translateX(-115%) scaleX(0.65);
+  }
+  50% {
+    transform: translateX(55%) scaleX(1.15);
+  }
+  100% {
+    transform: translateX(225%) scaleX(0.65);
+  }
+}
+.animate-loading-sweep {
+  animation: loadingSweep 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
 }
 
 /* Tap coin animation */

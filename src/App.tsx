@@ -185,8 +185,8 @@ function AppContent() {
             Mine. Earn. Ascend.
           </p>
         </div>
-        <div className="h-1 w-28 overflow-hidden rounded-full bg-navy-100">
-          <div className="h-full w-1/2 rounded-full bg-aurevix-electric animate-pulse" />
+        <div className="relative h-1 w-28 overflow-hidden rounded-full bg-navy-100">
+          <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-aurevix-electric via-aurevix-sky to-aurevix-electric animate-loading-sweep" />
         </div>
       </div>
     );
