@@ -18,6 +18,58 @@ const REQUIRED_SWAP_FEE = 0.1;
 
 type Direction = 'mnx_to_ton' | 'ton_to_mnx';
 
+const PRICE_FALLBACK_TIMEOUT_MS = 4500;
+
+function isValidPrice(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1_000_000;
+}
+
+async function fetchJsonPrice(url: string): Promise<unknown | null> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), PRICE_FALLBACK_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
+    if (!response.ok) return null;
+    return await response.json().catch(() => null);
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+async function fetchLiveTonPrice(): Promise<number | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke('ton-market-price', { method: 'GET' });
+    const edgePrice = (data as { price?: unknown } | null)?.price;
+    if (!error && isValidPrice(edgePrice)) return edgePrice;
+  } catch {
+    // Fall through to direct public feeds if edge function fails or is rate-limited.
+  }
+
+  const tonapi = await fetchJsonPrice('https://tonapi.io/v2/rates?tokens=ton&currencies=usd') as {
+    rates?: { TON?: { prices?: { USD?: unknown } } };
+  } | null;
+  const tonapiPrice = tonapi?.rates?.TON?.prices?.USD;
+  if (isValidPrice(tonapiPrice)) return tonapiPrice;
+
+  const coingecko = await fetchJsonPrice('https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd') as {
+    ['the-open-network']?: { usd?: unknown };
+  } | null;
+  const cgPrice = coingecko?.['the-open-network']?.usd;
+  if (isValidPrice(cgPrice)) return cgPrice;
+
+  const binance = await fetchJsonPrice('https://api.binance.com/api/v3/ticker/price?symbol=TONUSDT') as {
+    price?: unknown;
+  } | null;
+  const binancePrice = typeof binance?.price === 'string' || typeof binance?.price === 'number'
+    ? Number(binance.price)
+    : NaN;
+  if (isValidPrice(binancePrice)) return binancePrice;
+
+  return null;
+}
+
 export function SwapScreen({ onBack }: { onBack: () => void }) {
   const { profile, refresh, miningRate } = useProfile();
   const { connected } = useWallet();
@@ -28,6 +80,7 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
   const [settings, setSettings] = useState<SwapSettings>(DEFAULT_SETTINGS);
   const [history, setHistory] = useState<SwapTransaction[]>([]);
   const [tonPrice, setTonPrice] = useState<number | null>(null);
+  const [priceLoadFailed, setPriceLoadFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -45,7 +98,11 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
   const amountNumber = Number.parseFloat(amount) || 0;
   const hasEnteredAmount = amount !== '' && amountNumber > 0 && Number.isFinite(amountNumber);
   const hasValidAmount = hasEnteredAmount && amountNumber >= MIN_SWAP_AMOUNT;
-  const receive = rate === null ? 0 : direction === 'mnx_to_ton' ? amountNumber * rate : amountNumber / rate;
+  const receive = rate === null || tonPrice === null
+    ? 0
+    : direction === 'mnx_to_ton'
+      ? amountNumber * rate
+      : amountNumber * tonPrice;
   const total = amountNumber + fee;
   const maxAmount = Math.floor(Math.max(available - fee, 0) * 1_000_000) / 1_000_000;
   const insufficient = hasValidAmount && total > available;
@@ -68,21 +125,31 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
     return () => { active = false; };
   }, [profile?.id]);
 
+  const loadPrice = useCallback(async () => {
+    const price = await fetchLiveTonPrice();
+    if (price !== null) {
+      setTonPrice(price);
+      setPriceLoadFailed(false);
+      return true;
+    }
+    setPriceLoadFailed(true);
+    return false;
+  }, []);
+
+  const hasTonPrice = tonPrice !== null;
+
   useEffect(() => {
     let active = true;
-    const loadPrice = async () => {
-      try {
-        const { data, error } = await supabase.functions.invoke('ton-market-price');
-        const price = (data as { price?: unknown } | null)?.price;
-        if (active && !error && typeof price === 'number' && Number.isFinite(price) && price > 0) setTonPrice(price);
-      } catch {
-        // Keep the last known market price.
-      }
+    const tick = async () => {
+      if (!active) return;
+      await loadPrice();
     };
-    void loadPrice();
-    const interval = setInterval(loadPrice, 15000);
+    void tick();
+    const interval = setInterval(() => {
+      void tick();
+    }, hasTonPrice ? 15000 : 5000);
     return () => { active = false; clearInterval(interval); };
-  }, []);
+  }, [loadPrice, hasTonPrice]);
 
   const switchDirection = () => {
     haptic('light');
@@ -146,11 +213,13 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
   if (!profile) return null;
   if (success) return <PageShell centered><div className="glass-card-cyan w-full max-w-sm rounded-3xl p-8 text-center"><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/10 border border-emerald-500/25"><Check size={32} className="text-emerald-400" /></div><h2 className="mb-5 text-xl font-bold text-white">{t.swap_success}</h2><button onClick={() => setSuccess(false)} className="w-full rounded-xl btn-aurevix-primary py-3 font-bold">{t.done}</button></div></PageShell>;
 
-  if (confirming) return <PageShell><Header title={t.swap_confirm} onBack={() => setConfirming(false)} /><div className="glass-card mb-4 space-y-4 rounded-3xl p-5"><Summary label={t.swap_from} value={`${formatBalance(amountNumber)} ${fromToken}`} /><Summary label={t.swap_to} value={`${formatBalance(receive)} ${toToken}`} tone="green" /><Summary label={t.swap_fee} value={`${formatBalance(fee)} ${fromToken}`} tone="yellow" /><Summary label={t.swap_rate} value={rate === null ? t.swap_loading : direction === 'mnx_to_ton' ? `1 AVX = ${formatBalance(rate)} TON` : `1 TON = ${formatBalance(1 / rate)} AVX`} tone="cyan" /><Summary label={t.swap_total_debited} value={`${formatBalance(total)} ${fromToken}`} /></div>{error && <ErrorMessage message={error} />}<button onClick={() => void confirm()} disabled={submitting} className="w-full rounded-2xl btn-aurevix-primary py-4 font-bold disabled:opacity-50">{submitting ? <span className="flex justify-center gap-2"><Loader2 size={18} className="animate-spin" />{t.processing_dots}</span> : t.swap_confirm}</button></PageShell>;
+  if (confirming) return <PageShell><Header title={t.swap_confirm} onBack={() => setConfirming(false)} /><div className="glass-card mb-4 space-y-4 rounded-3xl p-5"><Summary label={t.swap_from} value={`${formatBalance(amountNumber)} ${fromToken}`} /><Summary label={t.swap_to} value={`${formatBalance(receive)} ${toToken}`} tone="green" /><Summary label={t.swap_fee} value={`${formatBalance(fee)} ${fromToken}`} tone="yellow" /><Summary label={t.swap_rate} value={rate === null || tonPrice === null ? t.swap_loading : direction === 'mnx_to_ton' ? `1 AVX = ${formatBalance(rate)} TON` : `1 TON = ${formatBalance(tonPrice)} AVX`} tone="cyan" /><Summary label={t.swap_total_debited} value={`${formatBalance(total)} ${fromToken}`} /></div>{error && <ErrorMessage message={error} />}<button onClick={() => void confirm()} disabled={submitting} className="w-full rounded-2xl btn-aurevix-primary py-4 font-bold disabled:opacity-50">{submitting ? <span className="flex justify-center gap-2"><Loader2 size={18} className="animate-spin" />{t.processing_dots}</span> : t.swap_confirm}</button></PageShell>;
 
-  const rateLabel = rate === null ? t.swap_loading_rate : direction === 'mnx_to_ton'
-    ? `1 AVX = ${formatBalance(rate)} TON`
-    : `1 TON = ${formatBalance(1 / rate)} AVX`;
+  const rateLabel = rate === null || tonPrice === null
+    ? t.swap_loading_rate
+    : direction === 'mnx_to_ton'
+      ? `1 AVX = ${formatBalance(rate)} TON`
+      : `1 TON = ${formatBalance(tonPrice)} AVX`;
 
   return <PageShell>
     <Header title={t.swap_header_title} subtitle={t.swap_header_subtitle} onBack={onBack} showSwapIcon />
@@ -207,11 +276,17 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
       </div>
 
       <div className="mb-4 space-y-1 rounded-2xl border border-aurevix-silver/15 bg-navy-300/60 px-3.5 py-2.5">
-        <Info label={t.swap_exchange_rate} value={rateLabel.replace(t.swap_loading_rate, t.swap_loading)} tone="cyan" />
+        <Info label={t.swap_exchange_rate} value={rate === null && priceLoadFailed ? '—' : rateLabel.replace(t.swap_loading_rate, t.swap_loading)} tone={rate === null && priceLoadFailed ? 'yellow' : 'cyan'} />
         <Info label={t.swap_swap_fee} value={`${formatBalance(fee)} ${fromToken}`} tone="yellow" />
         <Info label={t.swap_you_will_receive} value={`${formatBalance(receive)} ${toToken}`} tone="green" />
         <Info label={t.swap_you_will_pay} value={`${formatBalance(total)} ${fromToken}`} tone="muted" />
       </div>
+      {rate === null && priceLoadFailed && !error && (
+        <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-300">
+          <span className="flex items-center gap-2"><AlertCircle size={14} className="shrink-0" />{t.swap_price_error}</span>
+          <button type="button" onClick={() => void loadPrice()} className="shrink-0 font-bold underline underline-offset-2 hover:text-white">{t.retry}</button>
+        </div>
+      )}
       {error && <ErrorMessage message={error} />}
       {insufficient && !error && <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-xs text-red-400"><AlertCircle size={14} className="shrink-0" />{direction === 'mnx_to_ton' ? t.swap_insufficient : t.swap_insufficient_ton}</div>}
       <button onClick={submit} disabled={!canSwap} className="w-full rounded-2xl btn-aurevix-primary py-3.5 text-base font-bold transition-all disabled:cursor-not-allowed disabled:opacity-40">{t.swap_review} <ArrowRight className="ml-2 inline" size={20} /></button>

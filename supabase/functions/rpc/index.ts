@@ -2,6 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
   corsPreflightResponse,
   createJsonResponder,
+  fetchLiveTonMarketPrice,
   isUuid,
   verifyTelegramInitDataHmac,
 } from '../_shared/config.ts';
@@ -39,29 +40,6 @@ const ALLOWED_RPCS: Record<string, { tgIdParam: string }> = {
   get_my_withdrawal_requests: { tgIdParam: 'p_tg_id' },
   submit_support_message: { tgIdParam: 'p_tg_id' },
 };
-
-async function fetchServerTonMarketPrice(): Promise<number | null> {
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
-    try {
-      const resp = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd', {
-        signal: controller.signal,
-      });
-      if (!resp.ok) return null;
-      const data = await resp.json().catch(() => null) as { ['the-open-network']?: { usd?: unknown } } | null;
-      const price = data?.['the-open-network']?.usd;
-      if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0 || price > 1000000) {
-        return null;
-      }
-      return price;
-    } finally {
-      clearTimeout(timeout);
-    }
-  } catch {
-    return null;
-  }
-}
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return corsPreflightResponse(req, 'POST, OPTIONS');
@@ -105,7 +83,7 @@ Deno.serve(async (req: Request) => {
 
     if (body.rpc === 'swap_mnx_ton') {
       delete params.p_ton_market_price;
-      const marketPrice = await fetchServerTonMarketPrice();
+      const marketPrice = await fetchLiveTonMarketPrice();
       if (marketPrice === null) {
         return response({ error: 'Live TON market price is temporarily unavailable. Please try again.' }, 503);
       }

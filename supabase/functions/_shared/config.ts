@@ -2,6 +2,7 @@ import {
   buildCorsHeadersFromOrigin,
   constantTimeEqual,
   escapeHtml,
+  fetchLiveTonMarketPrice,
   getEnvValue,
   isAdminSecretMatch,
   isPlaceholderValue,
@@ -24,6 +25,7 @@ import {
 export {
   constantTimeEqual,
   escapeHtml,
+  fetchLiveTonMarketPrice,
   isPlaceholderValue,
   isTelegramAuthDateValid,
   isUuid,

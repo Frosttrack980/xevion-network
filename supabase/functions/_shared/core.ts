@@ -486,3 +486,64 @@ export function parsePublicCatalogRequest(
   };
 }
 
+function isValidTonUsdPrice(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1_000_000;
+}
+
+async function fetchJsonWithTimeout(
+  fetchImpl: typeof fetch,
+  url: string,
+  timeoutMs = 4500,
+): Promise<unknown | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetchImpl(url, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!resp.ok) return null;
+    return await resp.json().catch(() => null);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function fetchLiveTonMarketPrice(fetchImpl: typeof fetch = fetch): Promise<number | null> {
+  const coingecko = await fetchJsonWithTimeout(
+    fetchImpl,
+    'https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd',
+  ) as { ['the-open-network']?: { usd?: unknown } } | null;
+  const cgPrice = coingecko?.['the-open-network']?.usd;
+  if (isValidTonUsdPrice(cgPrice)) return cgPrice;
+
+  const tonapi = await fetchJsonWithTimeout(
+    fetchImpl,
+    'https://tonapi.io/v2/rates?tokens=ton&currencies=usd',
+  ) as { rates?: { TON?: { prices?: { USD?: unknown } } } } | null;
+  const tonapiPrice = tonapi?.rates?.TON?.prices?.USD;
+  if (isValidTonUsdPrice(tonapiPrice)) return tonapiPrice;
+
+  const binance = await fetchJsonWithTimeout(
+    fetchImpl,
+    'https://api.binance.com/api/v3/ticker/price?symbol=TONUSDT',
+  ) as { price?: unknown } | null;
+  const binancePrice = typeof binance?.price === 'string' || typeof binance?.price === 'number'
+    ? Number(binance.price)
+    : NaN;
+  if (isValidTonUsdPrice(binancePrice)) return binancePrice;
+
+  const okx = await fetchJsonWithTimeout(
+    fetchImpl,
+    'https://www.okx.com/api/v5/market/ticker?instId=TON-USDT',
+  ) as { data?: Array<{ last?: unknown }> } | null;
+  const okxRaw = okx?.data?.[0]?.last;
+  const okxPrice = typeof okxRaw === 'string' || typeof okxRaw === 'number' ? Number(okxRaw) : NaN;
+  if (isValidTonUsdPrice(okxPrice)) return okxPrice;
+
+  return null;
+}
+
+
