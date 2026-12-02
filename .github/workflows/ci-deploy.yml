@@ -78,6 +78,9 @@ jobs:
       - name: Link AUREVIX Supabase project
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
 
+      - name: Dry-run pending Supabase database migrations
+        run: supabase db push --dry-run --remote --yes
+
       - name: Apply pending Supabase database migrations
         run: supabase db push --remote --yes
 
@@ -118,6 +121,10 @@ jobs:
               exit 1
             fi
           done
+          if [ "$CLOUDFLARE_PAGES_PROJECT" != "aurevix-app" ]; then
+            echo "::error::CLOUDFLARE_PAGES_PROJECT must be 'aurevix-app' to avoid creating duplicate or unintended projects."
+            exit 1
+          fi
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
@@ -135,56 +142,75 @@ jobs:
       - name: Build production frontend
         run: bun run build
 
-      - name: Ensure Cloudflare Pages project exists
+      - name: Check or create Cloudflare Pages project via Wrangler
         run: |
-          node - <<'EOF'
-          const token = process.env.CLOUDFLARE_API_TOKEN;
-          const accountId = encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID || '');
-          const projectName = process.env.CLOUDFLARE_PAGES_PROJECT || '';
-          const baseUrl = `https://api.cloudflare.com/client/v4/accounts/${accountId}/pages/projects`;
-          const headers = {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          };
-
-          (async () => {
-            const checkRes = await fetch(`${baseUrl}/${encodeURIComponent(projectName)}`, { headers });
-            const checkData = await checkRes.json().catch(() => ({}));
-
-            if (checkRes.status === 200 && checkData.success) {
-              if (checkData.result && checkData.result.source) {
-                console.error(`::error::Cloudflare Pages project "${projectName}" uses Cloudflare Git integration. Remove that Git-connected project (or pick a new CLOUDFLARE_PAGES_PROJECT name) so GitHub Actions controls deployments.`);
-                process.exit(1);
+          set -euo pipefail
+          project_name="$CLOUDFLARE_PAGES_PROJECT"
+          projects_json="$(npx --yes --quiet wrangler@3 pages project list --json)"
+          set +e
+          PROJECT_LIST_JSON="$projects_json" PROJECT_NAME="$project_name" node -e '
+            const raw = process.env.PROJECT_LIST_JSON || "";
+            const projectName = process.env.PROJECT_NAME || "";
+            const isProjectPayload = (v) =>
+              (Array.isArray(v) && v.every((x) => x && typeof x === "object" && !Array.isArray(x))) ||
+              Boolean(v && typeof v === "object" && !Array.isArray(v) && Array.isArray(v.result));
+            function extractJson(text) {
+              for (let i = 0; i < text.length; i++) {
+                const ch = text[i];
+                if (ch !== "[" && ch !== "{") continue;
+                try {
+                  const parsed = JSON.parse(text.slice(i));
+                  if (isProjectPayload(parsed)) return parsed;
+                } catch {
+                  let depth = 0, inStr = false, esc = false;
+                  for (let j = i; j < text.length; j++) {
+                    const c = text[j];
+                    if (esc) { esc = false; continue; }
+                    if (inStr) { if (c === "\\") esc = true; else if (c === "\"") inStr = false; continue; }
+                    if (c === "\"") { inStr = true; continue; }
+                    if (c === "[" || c === "{") depth++;
+                    else if (c === "]" || c === "}") {
+                      depth--;
+                      if (depth === 0) {
+                        try {
+                          const parsed = JSON.parse(text.slice(i, j + 1));
+                          if (isProjectPayload(parsed)) return parsed;
+                        } catch { /* continue scanning */ }
+                        break;
+                      }
+                    }
+                  }
+                }
               }
-              console.log(`Cloudflare Pages project "${projectName}" exists (${checkData.result?.subdomain ?? 'ready'}).`);
-              return;
+              throw new Error("Could not locate valid JSON project list in Wrangler output.");
             }
-
-            if (checkRes.status === 404) {
-              const createRes = await fetch(baseUrl, {
-                method: 'POST',
-                headers,
-                body: JSON.stringify({
-                  name: projectName,
-                  production_branch: 'main',
-                }),
-              });
-              const createData = await createRes.json().catch(() => ({}));
-              if (!createRes.ok || !createData.success) {
-                console.error(`::error::Failed to create Cloudflare Pages project "${projectName}": ${JSON.stringify(createData.errors ?? createData)}`);
-                process.exit(1);
-              }
-              console.log(`Created Cloudflare Pages project "${projectName}" (${createData.result?.subdomain ?? 'ready'}).`);
-              return;
-            }
-
-            console.error(`::error::Cloudflare API check failed (${checkRes.status}): ${JSON.stringify(checkData.errors ?? checkData)}`);
-            process.exit(1);
-          })().catch((err) => {
-            console.error(`::error::${err instanceof Error ? err.message : String(err)}`);
-            process.exit(1);
-          });
-          EOF
+            const parsed = extractJson(raw);
+            const projects = Array.isArray(parsed) ? parsed : parsed.result;
+            const exists = projects.some((p) => p && (p["Project Name"] === projectName || p.name === projectName));
+            process.exit(exists ? 0 : 10);
+          '
+          lookup_status=$?
+          set -e
+          if [ "$lookup_status" -eq 0 ]; then
+            echo "Cloudflare Pages project \"$project_name\" already exists; reusing it."
+          elif [ "$lookup_status" -eq 10 ]; then
+            echo "Cloudflare Pages project \"$project_name\" not found in project list; creating with production branch \"main\"..."
+            set +e
+            create_output="$(npx --yes --quiet wrangler@3 pages project create "$project_name" --production-branch=main 2>&1)"
+            create_status=$?
+            set -e
+            if [ "$create_status" -eq 0 ]; then
+              echo "Created Cloudflare Pages project \"$project_name\" with production branch \"main\"."
+            elif printf '%s' "$create_output" | grep -qiE 'already exists|8000002'; then
+              echo "Cloudflare Pages project \"$project_name\" already exists; reusing it."
+            else
+              printf '%s\n' "$create_output" >&2
+              exit "$create_status"
+            fi
+          else
+            echo "::error::Failed to parse Cloudflare Pages project list output from Wrangler."
+            exit "$lookup_status"
+          fi
 
       - name: Deploy dist/ to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
