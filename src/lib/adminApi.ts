@@ -986,26 +986,3 @@ export async function validateTonAddress(
   }
 }
 
-export type TonApiDiagnosticResult = 'VERIFIED' | 'FAILED' | 'ERROR';
-
-export async function testTonApiConnection(): Promise<{
-  result: TonApiDiagnosticResult;
-  error: string | null;
-}> {
-  const adminSecret = getAdminSecret();
-  if (!adminSecret) return { result: 'ERROR', error: 'Not authenticated' };
-  try {
-    const { data, error } = await supabase.functions.invoke('tonapi-diagnostic', {
-      method: 'POST',
-      headers: { 'x-admin-secret': adminSecret },
-    });
-    const status = (data as { status?: unknown } | null)?.status;
-    if (!error && (status === 'VERIFIED' || status === 'FAILED' || status === 'ERROR')) {
-      return { result: status, error: null };
-    }
-    const errMsg = await getFunctionError(error, data, 'Diagnostic request failed.');
-    return { result: 'ERROR', error: errMsg };
-  } catch {
-    return { result: 'ERROR', error: 'Diagnostic request failed.' };
-  }
-}

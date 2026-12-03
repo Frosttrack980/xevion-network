@@ -24,12 +24,9 @@ import {
   PUBLIC_CATALOG_SELECT_FIELDS,
   resolveCorsOrigin,
   resolveDepositRetrySender,
-  runTonApiAuthDiagnostic,
   runWithConcurrency,
   sameTonAddress,
   sanitizePostgrestSearch,
-  TONAPI_DIAGNOSTIC_TIMEOUT_MS,
-  TONAPI_DIAGNOSTIC_URL,
   validateAdminTaskCreatePayload,
   validateAdminTaskUpdatePayload,
   validateMainnetTonAddress,
@@ -2003,96 +2000,3 @@ describe('High-traffic concurrency, coalescing, caching & timeout resilience', (
   });
 });
 
-describe('Temporary TONAPI authentication diagnostic', () => {
-  test('returns VERIFIED on HTTP 200 and sends Bearer authorization to masterchain-head', async () => {
-    let capturedUrl = '';
-    let capturedMethod = '';
-    let capturedAuth = '';
-    const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      capturedUrl = String(input);
-      capturedMethod = init?.method ?? 'GET';
-      const headers = new Headers(init?.headers);
-      capturedAuth = headers.get('Authorization') ?? '';
-      return new Response(JSON.stringify({ seqno: 12345 }), { status: 200 });
-    }) as typeof fetch;
-
-    const status = await runTonApiAuthDiagnostic('  test-tonapi-secret-key  ', mockFetch);
-    expect(status).toBe('VERIFIED');
-    expect(capturedUrl).toBe(TONAPI_DIAGNOSTIC_URL);
-    expect(capturedMethod).toBe('GET');
-    expect(capturedAuth).toBe('Bearer test-tonapi-secret-key');
-  });
-
-  test('returns FAILED on HTTP 401 and HTTP 403 invalid-key responses', async () => {
-    const fetch401 = (async () => new Response('Unauthorized', { status: 401 })) as typeof fetch;
-    const fetch403 = (async () => new Response('Forbidden', { status: 403 })) as typeof fetch;
-
-    expect(await runTonApiAuthDiagnostic('invalid-key', fetch401)).toBe('FAILED');
-    expect(await runTonApiAuthDiagnostic('invalid-key', fetch403)).toBe('FAILED');
-  });
-
-  test('returns ERROR when TONAPI_KEY is missing, blank, or a placeholder without making network calls', async () => {
-    let called = false;
-    const neverFetch = (async () => {
-      called = true;
-      return new Response('', { status: 200 });
-    }) as typeof fetch;
-
-    expect(await runTonApiAuthDiagnostic(undefined, neverFetch)).toBe('ERROR');
-    expect(await runTonApiAuthDiagnostic(null, neverFetch)).toBe('ERROR');
-    expect(await runTonApiAuthDiagnostic('   ', neverFetch)).toBe('ERROR');
-    expect(await runTonApiAuthDiagnostic('REPLACE_WITH_TONAPI_KEY', neverFetch)).toBe('ERROR');
-    expect(called).toBe(false);
-  });
-
-  test('returns ERROR on upstream 5xx/429, network rejection, and request timeout', async () => {
-    const fetch500 = (async () => new Response('Server Error', { status: 500 })) as typeof fetch;
-    const fetch429 = (async () => new Response('Rate Limited', { status: 429 })) as typeof fetch;
-    const fetchReject = (async () => {
-      throw new Error('Network failure');
-    }) as typeof fetch;
-    const hangingFetch = ((_input: RequestInfo | URL, init?: RequestInit) =>
-      new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => {
-          reject(new DOMException('Aborted', 'AbortError'));
-        });
-      })) as typeof fetch;
-
-    expect(await runTonApiAuthDiagnostic('valid-key', fetch500)).toBe('ERROR');
-    expect(await runTonApiAuthDiagnostic('valid-key', fetch429)).toBe('ERROR');
-    expect(await runTonApiAuthDiagnostic('valid-key', fetchReject)).toBe('ERROR');
-    expect(await runTonApiAuthDiagnostic('valid-key', hangingFetch, 25)).toBe('ERROR');
-  });
-
-  test('tonapi-diagnostic function enforces ADMIN_SECRET, 10s timeout, CORS, config.toml, and no key exposure', async () => {
-    const fs = await import('node:fs');
-    const path = await import('node:path');
-
-    const fnSrc = fs.readFileSync(
-      path.join(process.cwd(), 'supabase/functions/tonapi-diagnostic/index.ts'),
-      'utf8',
-    );
-    expect(fnSrc).toContain('corsPreflightResponse');
-    expect(fnSrc).toContain('createJsonResponder');
-    expect(fnSrc).toContain('if (!isAdminAuthorized(req))');
-    expect(fnSrc).toContain("return response({ error: 'Unauthorized' }, 401);");
-    expect(fnSrc).toContain("Deno.env.get('TONAPI_KEY')");
-    expect(fnSrc).toContain('runTonApiAuthDiagnostic');
-    expect(fnSrc).toContain('TONAPI_DIAGNOSTIC_TIMEOUT_MS');
-    expect(fnSrc).toContain('return response({ status }, 200);');
-    expect(fnSrc).not.toMatch(/console\.(log|info|warn|error)/);
-    expect(TONAPI_DIAGNOSTIC_TIMEOUT_MS).toBe(10_000);
-
-    // Rejects unauthorized secret comparisons before accessing key
-    expect(isAdminSecretMatch(null, 'real-admin-secret')).toBe(false);
-    expect(isAdminSecretMatch('wrong-admin-secret', 'real-admin-secret')).toBe(false);
-    expect(isAdminSecretMatch('real-admin-secret', 'real-admin-secret')).toBe(true);
-
-    const configToml = fs.readFileSync(path.join(process.cwd(), 'supabase/config.toml'), 'utf8');
-    expect(configToml).toContain('[functions.tonapi-diagnostic]\nverify_jwt = false');
-
-    const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
-    expect(adminScreenSrc).toContain('Test TONAPI Connection');
-    expect(adminScreenSrc).toContain('testTonApiConnection');
-  });
-});

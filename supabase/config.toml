@@ -58,5 +58,3 @@ verify_jwt = false
 [functions.public-catalog]
 verify_jwt = false
 
-[functions.tonapi-diagnostic]
-verify_jwt = false
