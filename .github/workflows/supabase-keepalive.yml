@@ -1,0 +1,73 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+    - cron: '0 15 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aurevix-supabase-keepalive
+  cancel-in-progress: false
+
+jobs:
+  keepalive:
+    name: Keep Supabase Database Active
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+    steps:
+      - name: Run lightweight read-only Supabase database query
+        run: |
+          set -euo pipefail
+
+          if [ -z "${VITE_SUPABASE_URL:-}" ] || [ -z "${VITE_SUPABASE_ANON_KEY:-}" ]; then
+            echo "::error::Missing required GitHub secret(s): VITE_SUPABASE_URL and/or VITE_SUPABASE_ANON_KEY"
+            exit 1
+          fi
+
+          base_url="${VITE_SUPABASE_URL%/}"
+          tmp_body="$(mktemp)"
+          trap 'rm -f "$tmp_body"' EXIT
+
+          set +e
+          http_code="$(
+            curl --silent --show-error \
+              --connect-timeout 10 \
+              --max-time 20 \
+              --output "$tmp_body" \
+              --write-out "%{http_code}" \
+              --request GET "${base_url}/rest/v1/tasks?select=id&limit=1" \
+              --header "apikey: ${VITE_SUPABASE_ANON_KEY}" \
+              --header "Authorization: Bearer ${VITE_SUPABASE_ANON_KEY}" \
+              --header "Accept: application/json"
+          )"
+          curl_status=$?
+          set -e
+
+          if [ "$curl_status" -ne 0 ]; then
+            echo "::error::Supabase keep-alive request failed (curl exit code: ${curl_status})."
+            exit 1
+          fi
+
+          if [ "$http_code" != "200" ]; then
+            echo "::error::Supabase keep-alive query failed with HTTP status ${http_code}."
+            exit 1
+          fi
+
+          body="$(tr -d '[:space:]' < "$tmp_body")"
+          case "$body" in
+            \[*\])
+              ;;
+            *)
+              echo "::error::Supabase keep-alive query returned an unexpected response format."
+              exit 1
+              ;;
+          esac
+
+          echo "Supabase keep-alive read-only query succeeded (HTTP ${http_code})."
