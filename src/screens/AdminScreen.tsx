@@ -22,7 +22,9 @@ import {
   fetchAdminSupportMessages, replyToSupportMessage, editSupportMessageReply, deleteSupportMessageReply,
   fetchDepositSettings, updateDepositSettings, validateTonAddress, fetchDepositAddressAuditLog,
   fetchWithdrawalSettings, updateFreeWithdrawal, updateMinimumWithdrawal, updateUserFreeWithdrawalOverride,
+  testTonApiConnection,
   type DepositSettings, type TonAddressDetails, type DepositAddressAuditEntry, type WithdrawalSettings,
+  type TonApiDiagnosticResult,
   type AdminStats, type AdminUser, type AdminUserDetail, type AdminUserSort, type AdminUserSortDirection, type AdminDeposit, type AdminWithdrawal,
   type AdminSupportMessage, type TelegramStatus,
 } from '@/lib/adminApi';
@@ -340,6 +342,9 @@ function AdminSettingsTab() {
   const [withdrawalMessage, setWithdrawalMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [minWithdrawalInput, setMinWithdrawalInput] = useState('');
   const [minWithdrawalSaving, setMinWithdrawalSaving] = useState(false);
+  const [tonApiTesting, setTonApiTesting] = useState(false);
+  const [tonApiResult, setTonApiResult] = useState<TonApiDiagnosticResult | null>(null);
+  const [tonApiError, setTonApiError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -508,8 +513,54 @@ function AdminSettingsTab() {
     setTimeout(() => setAuditCopied(current => current === copyKey ? null : current), 2000);
   };
 
+  const handleTestTonApiConnection = async () => {
+    setTonApiTesting(true);
+    setTonApiResult(null);
+    setTonApiError(null);
+    const response = await testTonApiConnection();
+    setTonApiResult(response.result);
+    setTonApiError(response.error);
+    setTonApiTesting(false);
+  };
+
   return (
     <div className="space-y-6">
+      <SectionHeader title="TONAPI Key Diagnostic (Temporary)" />
+      <div className="glass-card rounded-2xl p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-white">TONAPI Authentication Check</h3>
+            <p className="mt-1 text-xs text-gray-500">
+              Verifies that the existing backend TONAPI_KEY secret authenticates with TonAPI without exposing the key.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleTestTonApiConnection()}
+            disabled={tonApiTesting}
+            className="flex items-center gap-2 rounded-xl border border-aurevix-electric/40 bg-aurevix-electric/15 px-4 py-2 text-xs font-semibold text-aurevix-sky disabled:opacity-50"
+          >
+            {tonApiTesting ? <RefreshCw size={14} className="animate-spin" /> : <Activity size={14} />}
+            {tonApiTesting ? 'Testing...' : 'Test TONAPI Connection'}
+          </button>
+        </div>
+
+        {tonApiResult && (
+          <div
+            className={`mt-3 flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${
+              tonApiResult === 'VERIFIED'
+                ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
+                : 'border-red-500/20 bg-red-500/10 text-red-300'
+            }`}
+          >
+            <span className="font-medium">
+              Result: <strong data-testid="tonapi-diagnostic-result">{tonApiResult}</strong>
+            </span>
+            {tonApiError && <span className="text-[11px] text-red-300/80">{tonApiError}</span>}
+          </div>
+        )}
+      </div>
+
       <SectionHeader title="Wallet Deposit Address Configuration" />
       {depositMessage && <div className={`rounded-xl border px-3 py-2 text-xs ${depositMessage.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>{depositMessage.text}</div>}
 

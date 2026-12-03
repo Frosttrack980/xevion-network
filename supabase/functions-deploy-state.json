@@ -69,6 +69,10 @@
       "hasChanged": false,
       "hash": "2c3074f46b0e4536c56307275d362f024e16b0a034f2e0c654b9cc59851fa2e9"
     },
+    "tonapi-diagnostic": {
+      "hasChanged": true,
+      "hash": "pending-deploy"
+    },
     "verify-auth": {
       "hasChanged": false,
       "hash": "7d2e900f0e61fd051deaacd5eaa7520383c83f93f04757a7a0bd16e60c5e3c08"

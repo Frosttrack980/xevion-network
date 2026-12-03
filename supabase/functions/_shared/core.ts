@@ -1042,6 +1042,42 @@ export async function runWithConcurrency<T, R>(
   return results;
 }
 
+export const TONAPI_DIAGNOSTIC_URL = 'https://tonapi.io/v2/blockchain/masterchain-head';
+export const TONAPI_DIAGNOSTIC_TIMEOUT_MS = 10_000;
+export type TonApiDiagnosticStatus = 'VERIFIED' | 'FAILED' | 'ERROR';
 
+export async function runTonApiAuthDiagnostic(
+  tonApiKey: string | null | undefined,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = TONAPI_DIAGNOSTIC_TIMEOUT_MS,
+): Promise<TonApiDiagnosticStatus> {
+  const trimmedKey = typeof tonApiKey === 'string' ? tonApiKey.trim() : '';
+  if (!trimmedKey || isPlaceholderValue(trimmedKey)) {
+    return 'ERROR';
+  }
 
+  try {
+    const response = await fetchWithTimeout(
+      TONAPI_DIAGNOSTIC_URL,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${trimmedKey}`,
+          Accept: 'application/json',
+        },
+      },
+      timeoutMs,
+      fetchImpl,
+    );
 
+    if (response.status === 200) {
+      return 'VERIFIED';
+    }
+    if (response.status === 401 || response.status === 403) {
+      return 'FAILED';
+    }
+    return 'ERROR';
+  } catch {
+    return 'ERROR';
+  }
+}
