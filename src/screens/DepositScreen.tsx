@@ -61,7 +61,7 @@ function uniqueDeposits(deposits: DepositVerification[]) {
   });
 }
 
-export function DepositScreen({ onBack }: { onBack: () => void }) {
+export function DepositScreen({ onBack, isActive = true }: { onBack: () => void; isActive?: boolean }) {
   const { profile, refresh, miningRate } = useProfile();
   const { connected, needsReconnect, walletAddress, connect, disconnect, sendTransaction, walletError } = useWallet();
   const { t, lang } = useLanguage();
@@ -128,13 +128,18 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
   }, [loadPlans]);
 
   useEffect(() => {
-    if (!profileId || profileTgId === undefined) return;
-    void loadHistory(true, true);
+    if (!profileId || profileTgId === undefined || !isActive) return;
+    let lastResumeAt = 0;
+    void loadHistory(true, history.length === 0);
     const retryInterval = window.setInterval(() => {
       if (document.visibilityState === 'visible') void loadHistory(true);
     }, 15000);
     const refreshOnResume = () => {
-      if (document.visibilityState === 'visible') void loadHistory(false);
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastResumeAt < 1500) return;
+      lastResumeAt = now;
+      void loadHistory(false);
     };
     document.addEventListener('visibilitychange', refreshOnResume);
     window.addEventListener('focus', refreshOnResume);
@@ -143,7 +148,7 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
       document.removeEventListener('visibilitychange', refreshOnResume);
       window.removeEventListener('focus', refreshOnResume);
     };
-  }, [profileId, profileTgId, loadHistory]);
+  }, [profileId, profileTgId, isActive, loadHistory]);
 
   // Mining claim is handled globally in App.tsx — no duplicate polling here.
 

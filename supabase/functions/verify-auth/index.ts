@@ -4,11 +4,11 @@
 // it also looks up the caller's profile row (by tg_id) using the service role
 // and returns it, so the frontend never needs direct anon SELECT on profiles.
 
-import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   corsPreflightResponse,
   createJsonResponder,
   getEnv,
+  getServiceSupabaseClient,
   isValidTelegramBotTokenFormat,
   verifyTelegramInitDataHmacDetailed,
 } from "../_shared/config.ts";
@@ -198,7 +198,7 @@ Deno.serve(async (req: Request) => {
 // do this itself; verify-auth returns the row after identity verification.
 async function fetchProfile(supabaseUrl: string, serviceRoleKey: string, tgId: number): Promise<unknown | null> {
   try {
-    const supabase = createClient(supabaseUrl, serviceRoleKey);
+    const supabase = getServiceSupabaseClient(supabaseUrl, serviceRoleKey);
     const { data, error } = await supabase
       .from("profiles")
       .select("*")
@@ -225,7 +225,7 @@ async function createProfile(
   referralCode: string | null,
 ): Promise<unknown | null> {
   try {
-    const supabase = createClient(supabaseUrl, serviceRoleKey);
+    const supabase = getServiceSupabaseClient(supabaseUrl, serviceRoleKey);
     const { data, error } = await supabase
       .from("profiles")
       .insert({
@@ -272,7 +272,7 @@ async function applyReferral(
   tgId: number,
 ): Promise<void> {
   try {
-    const supabase = createClient(supabaseUrl, serviceRoleKey);
+    const supabase = getServiceSupabaseClient(supabaseUrl, serviceRoleKey);
     const { error } = await supabase.rpc("apply_referral", {
       p_new_profile_id: profileId,
       p_referral_code: referralCode,

@@ -1,9 +1,10 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import {
   constantTimeEqual,
   corsPreflightResponse,
   createJsonResponder,
   getDepositMonitorSecret,
+  getServiceSupabaseClient,
 } from '../_shared/config.ts';
 
 // Durable deposit monitor — called every minute by pg_cron via pg_net.
@@ -39,7 +40,7 @@ async function sha256Hex(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-async function verifyMonitorKey(supabase: ReturnType<typeof createClient>, key: string): Promise<boolean> {
+async function verifyMonitorKey(supabase: SupabaseClient, key: string): Promise<boolean> {
   const envSecret = getDepositMonitorSecret();
   if (envSecret && constantTimeEqual(key, envSecret)) {
     return true;
@@ -54,7 +55,7 @@ async function verifyMonitorKey(supabase: ReturnType<typeof createClient>, key: 
 }
 
 async function verifyOneDeposit(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   supabaseUrl: string,
   adminSecret: string,
   deposit: PendingDeposit,
@@ -109,7 +110,7 @@ async function verifyOneDeposit(
 }
 
 async function releaseForRetry(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   depositId: string,
   errorMessage: string,
 ): Promise<void> {
@@ -137,7 +138,7 @@ async function releaseForRetry(
 }
 
 async function processConcurrent(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   supabaseUrl: string,
   adminSecret: string,
   deposits: PendingDeposit[],
@@ -179,7 +180,7 @@ Deno.serve(async (req: Request) => {
       return response({ error: 'Unauthorized' }, 401);
     }
 
-    const supabase = createClient(supabaseUrl, serviceKey);
+    const supabase = getServiceSupabaseClient(supabaseUrl, serviceKey);
     if (!await verifyMonitorKey(supabase, monitorKey)) return response({ error: 'Unauthorized' }, 401);
 
     // Transition stale pending deposits to "review" status before claiming.

@@ -1,9 +1,11 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import {
   corsPreflightResponse,
   createJsonResponder,
   escapeHtml,
+  fetchWithTimeout,
   getAppUrl,
+  getServiceSupabaseClient,
   isAdminAuthorized,
   isUuid,
 } from '../_shared/config.ts';
@@ -15,7 +17,7 @@ async function callAdminRpc(name: string, payload: Record<string, unknown>): Pro
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!url || !serviceKey) return { data: null, error: { message: 'Database service is unavailable' } };
 
-  const rpcResponse = await fetch(`${url}/rest/v1/rpc/${name}`, {
+  const rpcResponse = await fetchWithTimeout(`${url}/rest/v1/rpc/${name}`, {
     method: 'POST',
     headers: {
       apikey: serviceKey,
@@ -23,7 +25,7 @@ async function callAdminRpc(name: string, payload: Record<string, unknown>): Pro
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(payload),
-  });
+  }, 10000);
   const result = await rpcResponse.json().catch(() => null) as Record<string, unknown> | null;
   if (!rpcResponse.ok) {
     const message = typeof result?.message === 'string' ? result.message : typeof result?.error === 'string' ? result.error : `Database request failed (${rpcResponse.status})`;
@@ -92,7 +94,7 @@ function toUserFriendlyAddress(rawAddress: string, bounceable = false): string {
 
 async function sendTelegramMessage(botToken: string, chatId: number, text: string): Promise<number> {
   const appUrl = getAppUrl();
-  const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+  const telegramResponse = await fetchWithTimeout(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -101,7 +103,7 @@ async function sendTelegramMessage(botToken: string, chatId: number, text: strin
       parse_mode: 'HTML',
       ...(appUrl ? { reply_markup: { inline_keyboard: [[{ text: 'Open AUREVIX', web_app: { url: appUrl } }]] } } : {}),
     }),
-  });
+  }, 8000);
   const data = await telegramResponse.json().catch(() => null) as { ok?: boolean; result?: { message_id?: number }; description?: string } | null;
   if (!telegramResponse.ok || !data?.ok || typeof data.result?.message_id !== 'number') {
     throw new Error(data?.description || 'Telegram message could not be sent');
@@ -110,11 +112,11 @@ async function sendTelegramMessage(botToken: string, chatId: number, text: strin
 }
 
 async function deleteTelegramMessage(botToken: string, chatId: number, messageId: number): Promise<void> {
-  const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
+  const telegramResponse = await fetchWithTimeout(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ chat_id: chatId, message_id: messageId }),
-  });
+  }, 8000);
   const data = await telegramResponse.json().catch(() => null) as { ok?: boolean; description?: string } | null;
   const description = data?.description ?? '';
   if (!telegramResponse.ok || !data?.ok) {
@@ -123,7 +125,7 @@ async function deleteTelegramMessage(botToken: string, chatId: number, messageId
   }
 }
 
-async function deliverTelegram(supabase: ReturnType<typeof createClient>, botToken: string, eventKey: string, chatId: number, text: string) {
+async function deliverTelegram(supabase: SupabaseClient, botToken: string, eventKey: string, chatId: number, text: string) {
   const { data: claimToken, error: claimError } = await supabase.rpc('claim_withdrawal_telegram_delivery', { p_event_key: eventKey });
   if (claimError) throw new Error('Telegram delivery claim failed');
   if (!claimToken) return { sent: true, duplicate: true };
@@ -147,7 +149,7 @@ async function deliverTelegram(supabase: ReturnType<typeof createClient>, botTok
   }
 }
 
-async function readTelegramMessageIds(supabase: ReturnType<typeof createClient>, eventKey: string): Promise<number[]> {
+async function readTelegramMessageIds(supabase: SupabaseClient, eventKey: string): Promise<number[]> {
   const [{ data: delivery }, { data: notification }] = await Promise.all([
     supabase.from('withdrawal_telegram_deliveries').select('telegram_message_id').eq('event_key', eventKey).maybeSingle(),
     supabase.from('notifications').select('telegram_message_id').eq('event_key', eventKey).maybeSingle(),
@@ -168,7 +170,7 @@ Deno.serve(async (req: Request) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     if (!supabaseUrl || !serviceKey) return response({ error: 'Server misconfiguration' }, 500);
-    const supabase = createClient(supabaseUrl, serviceKey);
+    const supabase = getServiceSupabaseClient(supabaseUrl, serviceKey);
 
     const body = await req.json().catch(() => null) as { requestId?: unknown; action?: unknown; adminNote?: unknown; txHash?: unknown } | null;
     if (!body || !isUuid(body.requestId) || typeof body.action !== 'string') return response({ error: 'Valid requestId and action required' }, 400);
@@ -308,11 +310,11 @@ Deno.serve(async (req: Request) => {
         ].join('\n');
         try {
           const appUrl = getAppUrl();
-          const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/editMessageText`, {
+          const telegramResponse = await fetchWithTimeout(`https://api.telegram.org/bot${botToken}/editMessageText`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ chat_id: chatId, message_id: tgMessageId, text: message, parse_mode: 'HTML', ...(appUrl ? { reply_markup: { inline_keyboard: [[{ text: 'Open AUREVIX', web_app: { url: appUrl } }]] } } : {}) }),
-          });
+          }, 8000);
           const telegramData = await telegramResponse.json().catch(() => null) as { ok?: boolean; description?: string } | null;
           if (!telegramResponse.ok || !telegramData?.ok) {
             telegramWarning = 'Transaction hash corrected in-app; the Telegram message could not be updated.';
@@ -324,11 +326,11 @@ Deno.serve(async (req: Request) => {
       }
     } else if (body.action === 'undo_paid' && botToken && typeof chatId === 'number' && typeof data?.telegram_message_id === 'number') {
       try {
-        const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
+        const telegramResponse = await fetchWithTimeout(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ chat_id: chatId, message_id: data.telegram_message_id }),
-        });
+        }, 8000);
         const telegramData = await telegramResponse.json().catch(() => null) as { ok?: boolean; description?: string } | null;
         if (!telegramResponse.ok || !telegramData?.ok) {
           telegramWarning = 'Withdrawal reverted and removed in-app; the Telegram message could not be deleted.';
@@ -349,11 +351,11 @@ Deno.serve(async (req: Request) => {
       }
       if (tgMsgId !== undefined) {
         try {
-          const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
+          const telegramResponse = await fetchWithTimeout(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ chat_id: chatId, message_id: tgMsgId }),
-          });
+          }, 8000);
           const telegramData = await telegramResponse.json().catch(() => null) as { ok?: boolean; description?: string } | null;
           if (!telegramResponse.ok || !telegramData?.ok) {
             telegramWarning = 'The withdrawal was approved, but the Telegram rejection message could not be deleted.';
@@ -387,11 +389,11 @@ Deno.serve(async (req: Request) => {
     } else if ((body.action === 'reject' || body.action === 'paid') && botToken && typeof chatId === 'number') {
       if (body.action === 'reject' && typeof data?.approved_telegram_message_id === 'number') {
         try {
-          const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
+          const telegramResponse = await fetchWithTimeout(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ chat_id: chatId, message_id: data.approved_telegram_message_id }),
-          });
+          }, 8000);
           const telegramData = await telegramResponse.json().catch(() => null) as { ok?: boolean; description?: string } | null;
           if (!telegramResponse.ok || !telegramData?.ok) {
             telegramWarning = 'Withdrawal declined, but the previous Telegram approval message could not be deleted.';

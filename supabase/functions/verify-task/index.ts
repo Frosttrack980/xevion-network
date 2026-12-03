@@ -1,7 +1,9 @@
-import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import {
   corsPreflightResponse,
   createJsonResponder,
+  fetchWithTimeout,
+  getServiceSupabaseClient,
   isUuid,
   verifyTelegramInitDataHmac,
 } from '../_shared/config.ts';
@@ -69,7 +71,7 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: 'Bot token not configured' }, 500);
     }
 
-    const supabase = createClient(supabaseUrl, serviceKey);
+    const supabase = getServiceSupabaseClient(supabaseUrl, serviceKey);
 
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -152,7 +154,7 @@ Deno.serve(async (req: Request) => {
 
     // 1. Check channel membership via Telegram Bot API
     const apiUrl = `https://api.telegram.org/bot${botToken}/getChatMember?chat_id=${encodeURIComponent(task.verification_channel_id)}&user_id=${verifiedTgId}`;
-    const resp = await fetch(apiUrl);
+    const resp = await fetchWithTimeout(apiUrl, {}, 8000);
 
     const data = await resp.json();
     if (!resp.ok || !data.ok) {

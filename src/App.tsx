@@ -55,6 +55,7 @@ function AppContent() {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const miningClaimedRef = useRef(false);
   const miningClaimInFlightRef = useRef(false);
+  const lastResumeClaimAtRef = useRef(0);
   const pendingDepositCheckRef = useRef(false);
   const profileId = profile?.id;
   const telegramId = profile?.tg_id;
@@ -74,6 +75,7 @@ function AppContent() {
   useEffect(() => {
     miningClaimedRef.current = false;
     miningClaimInFlightRef.current = false;
+    lastResumeClaimAtRef.current = 0;
   }, [telegramId]);
 
   // Claim mining immediately on connection or when the app returns to the foreground.
@@ -85,9 +87,11 @@ function AppContent() {
 
   useEffect(() => {
     const claimOnResume = () => {
-      if (document.visibilityState === 'visible') {
-        void doMiningClaim();
-      }
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastResumeClaimAtRef.current < 2000) return;
+      lastResumeClaimAtRef.current = now;
+      void doMiningClaim();
     };
 
     window.addEventListener('focus', claimOnResume);
@@ -100,7 +104,11 @@ function AppContent() {
     };
   }, [doMiningClaim]);
 
-  useInterval(doMiningClaim, profileId && connected ? 10000 : null);
+  useInterval(() => {
+    if (document.visibilityState === 'visible') {
+      void doMiningClaim();
+    }
+  }, profileId && connected ? 10000 : null);
 
   const checkPendingDeposits = useCallback(async () => {
     if (!profileId || pendingDepositCheckRef.current) return;
@@ -117,7 +125,11 @@ function AppContent() {
     void checkPendingDeposits();
   }, [profileId, checkPendingDeposits]);
 
-  useInterval(checkPendingDeposits, profileId ? 30000 : null);
+  useInterval(() => {
+    if (document.visibilityState === 'visible') {
+      void checkPendingDeposits();
+    }
+  }, profileId ? 30000 : null);
 
   useEffect(() => {
     scrollContainerRef.current?.scrollTo({ top: 0 });
@@ -240,18 +252,18 @@ function AppContent() {
             <p className="text-[11px] font-medium text-aurevix-silver">Demo Mode — Open via Telegram for full features</p>
           </div>
         )}
-      {renderVisitedScreen('dashboard', <DashboardScreen onNavigate={navigate} />)}
+      {renderVisitedScreen('dashboard', <DashboardScreen onNavigate={navigate} isActive={screen === 'dashboard'} />)}
       {renderVisitedScreen('mining', <MiningScreen />)}
-      {renderVisitedScreen('earnings', <EarningsScreen onNavigate={navigate} />)}
+      {renderVisitedScreen('earnings', <EarningsScreen onNavigate={navigate} isActive={screen === 'earnings'} />)}
       {renderVisitedScreen('tasks', <TasksScreen />)}
-      {renderVisitedScreen('referrals', <ReferralsScreen />)}
+      {renderVisitedScreen('referrals', <ReferralsScreen isActive={screen === 'referrals'} />)}
       {renderVisitedScreen('rewards', <RewardsScreen onBack={goBack} />)}
       {renderVisitedScreen('spin', <SpinScreen onBack={goBack} isActive={screen === 'spin'} />)}
-      {renderVisitedScreen('deposit', <DepositScreen onBack={goBack} />)}
-      {renderVisitedScreen('withdraw', <WithdrawScreen onBack={goBack} focusRequestId={focusWithdrawalId} />)}
-      {renderVisitedScreen('swap', <SwapScreen onBack={goBack} />)}
+      {renderVisitedScreen('deposit', <DepositScreen onBack={goBack} isActive={screen === 'deposit'} />)}
+      {renderVisitedScreen('withdraw', <WithdrawScreen onBack={goBack} focusRequestId={focusWithdrawalId} isActive={screen === 'withdraw'} />)}
+      {renderVisitedScreen('swap', <SwapScreen onBack={goBack} isActive={screen === 'swap'} />)}
       {renderVisitedScreen('settings', <SettingsScreen onNavigate={navigate} onBack={goBack} />)}
-      {renderVisitedScreen('notifications', <NotificationsScreen onBack={goBack} onOpenSupport={(messageId) => {
+      {renderVisitedScreen('notifications', <NotificationsScreen onBack={goBack} isActive={screen === 'notifications'} onOpenSupport={(messageId) => {
         navigate('support');
         if (messageId) setSupportMessageId(messageId);
       }} onOpenWithdrawal={(requestId) => {

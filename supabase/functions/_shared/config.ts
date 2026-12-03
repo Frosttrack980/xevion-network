@@ -1,9 +1,12 @@
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import {
   buildCorsHeadersFromOrigin,
   constantTimeEqual,
+  createTtlCoalescer,
   decodeTonAddress,
   escapeHtml,
   fetchLiveTonMarketPrice,
+  fetchWithTimeout,
   getEnvValue,
   isAdminSecretMatch,
   isPlaceholderValue,
@@ -34,9 +37,11 @@ import {
 
 export {
   constantTimeEqual,
+  createTtlCoalescer,
   decodeTonAddress,
   escapeHtml,
   fetchLiveTonMarketPrice,
+  fetchWithTimeout,
   isPlaceholderValue,
   isTelegramAuthDateValid,
   isTerminalDepositCreditError,
@@ -60,6 +65,23 @@ export {
   verifyTelegramInitDataHmac,
   verifyTelegramInitDataHmacDetailed,
 };
+
+const serviceClientPool = new Map<string, SupabaseClient>();
+
+export function getServiceSupabaseClient(supabaseUrl: string, serviceRoleKey: string): SupabaseClient {
+  const poolKey = `${supabaseUrl}::${serviceRoleKey}`;
+  const existing = serviceClientPool.get(poolKey);
+  if (existing) return existing;
+  const client = createClient(supabaseUrl, serviceRoleKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+  serviceClientPool.set(poolKey, client);
+  return client;
+}
 
 export function getEnv(name: string): string | null {
   return getEnvValue((key) => Deno.env.get(key), name);
@@ -138,9 +160,9 @@ export function createJsonResponder(
   extraHeaders = '',
 ) {
   const corsHeaders = buildCorsHeadersForRequest(req, methods, extraHeaders);
-  return (body: unknown, status = 200): Response =>
+  return (body: unknown, status = 200, responseHeaders?: Record<string, string>): Response =>
     new Response(JSON.stringify(body), {
       status,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      headers: { ...corsHeaders, 'Content-Type': 'application/json', ...(responseHeaders ?? {}) },
     });
 }

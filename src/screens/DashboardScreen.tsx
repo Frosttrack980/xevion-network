@@ -58,7 +58,7 @@ const transactionColors: Record<string, string> = {
   plan: 'text-aurevix-silver',
 };
 
-export function DashboardScreen({ onNavigate }: { onNavigate: (s: Screen) => void }) {
+export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (s: Screen) => void; isActive?: boolean }) {
   const { profile, miningRate } = useProfile();
   const { connected, connect, walletError } = useWallet();
   const { t, lang } = useLanguage();
@@ -68,40 +68,37 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: Screen) => voi
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   useEffect(() => {
-    if (!profile) return;
-    void fetchTransactions(profile.id, profile.tg_id, undefined, 0, 5).then((rows) => {
-      setRecentTx(rows);
-    });
-    fetchNotifications(profile.id).then(({ data }) => {
-      setUnreadNotifications(data?.filter((notification) => !notification.read_at).length ?? 0);
-    });
-    if (profile.plan_id) {
-      void fetchInvestmentPlanById(profile.plan_id).then(({ data }) => {
-        if (data?.name) setPlanName(data.name);
-      });
+    if (!profile?.plan_id) {
+      setPlanName(t.free);
+      return;
     }
-  }, [profile?.id, profile?.plan_id]);
+    let active = true;
+    void fetchInvestmentPlanById(profile.plan_id).then(({ data }) => {
+      if (active && data?.name) setPlanName(data.name);
+    });
+    return () => {
+      active = false;
+    };
+  }, [profile?.plan_id, t.free]);
 
   useEffect(() => {
     if (!profile) return;
+    let active = true;
 
     const refreshUnread = () => {
       void fetchNotifications(profile.id).then(({ data }) => {
-        setUnreadNotifications(data?.filter((notification) => !notification.read_at).length ?? 0);
+        if (active) {
+          setUnreadNotifications(data?.filter((notification) => !notification.read_at).length ?? 0);
+        }
       });
     };
     const handleLocalNotificationChange = (event: Event) => {
       const unreadCount = (event as CustomEvent<{ unreadCount?: number }>).detail?.unreadCount;
       if (typeof unreadCount === 'number') setUnreadNotifications(unreadCount);
-      refreshUnread();
+      if (isActive) refreshUnread();
     };
 
     window.addEventListener('aurevix:notifications-changed', handleLocalNotificationChange);
-    // Poll unread notifications instead of realtime. The app uses Telegram auth
-    // (not Supabase auth), so auth.uid() is null and no RLS policy can filter
-    // the notifications table for realtime. A short poll keeps the badge fresh.
-    refreshUnread();
-    const interval = window.setInterval(refreshUnread, 10000);
 
     // Realtime broadcast from admin actions (e.g. support reply/delete) for
     // instant badge refresh without waiting for the next poll.
@@ -112,32 +109,43 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: Screen) => voi
       .on('broadcast', { event: 'support:replied' }, () => refreshUnread())
       .subscribe();
 
+    let interval: number | undefined;
+    if (isActive) {
+      refreshUnread();
+      interval = window.setInterval(() => {
+        if (document.visibilityState === 'visible') refreshUnread();
+      }, 10000);
+    }
+
     return () => {
+      active = false;
       window.removeEventListener('aurevix:notifications-changed', handleLocalNotificationChange);
-      window.clearInterval(interval);
+      if (interval !== undefined) window.clearInterval(interval);
       supabase.removeChannel(channel);
     };
-  }, [profile?.id]);
+  }, [profile?.id, isActive]);
 
   useEffect(() => {
-    if (!profile) return;
+    if (!profile || !isActive) return;
+    let active = true;
 
     const refreshRecentActivity = () => {
       void fetchTransactions(profile.id, profile.tg_id, undefined, 0, 5).then((rows) => {
-        setRecentTx(rows);
+        if (active) setRecentTx(rows);
       });
     };
 
-    // Poll recent activity instead of realtime. Direct anon SELECT on
-    // transactions is now denied by RLS, so the realtime channel would
-    // receive no rows. A short poll keeps the dashboard feeling live.
+    // Poll recent activity only while Dashboard is active and tab is visible.
     refreshRecentActivity();
-    const interval = window.setInterval(refreshRecentActivity, 8000);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refreshRecentActivity();
+    }, 8000);
 
     return () => {
+      active = false;
       window.clearInterval(interval);
     };
-  }, [profile?.id, profile?.tg_id]);
+  }, [profile?.id, profile?.tg_id, isActive]);
 
   const miningActive = Boolean(profile && connected);
   const displayBalance = useLiveCounter(profile?.balance ?? 0, miningRate, miningActive, profile?.last_mine_at, true);

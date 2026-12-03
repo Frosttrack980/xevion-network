@@ -4,10 +4,40 @@ import { APP_CONFIG, getOfficialChannelUrl } from './config';
 import { getTGUser, getStartParam, getInitData, initTelegram, clearCachedInitData, isInsideTelegram, isDemoMode } from './telegram';
 import { isValidTonAddress } from './format';
 import { filterDepositsForRetry, resolveVerifyDepositInvokeResult } from './depositHelpers';
+import { createAsyncCoalescer, createTrailingCooldown, promiseWithTimeout } from './requestCache';
 
 const DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
 const DEMO_ACTION_ERROR = 'Open AUREVIX in Telegram to use this feature.';
 const REFERRAL_KEY = 'aurevix_referral_code';
+
+const FAST_REQUEST_TIMEOUT_MS = 12_000;
+const AUTH_REQUEST_TIMEOUT_MS = 15_000;
+const DEPOSIT_SUBMIT_TIMEOUT_MS = 55_000;
+const DEPOSIT_RETRY_TIMEOUT_MS = 25_000;
+const PENDING_DEPOSIT_COOLDOWN_MS = 25_000;
+
+const catalogCache = createAsyncCoalescer<{ data: Record<string, unknown> | null; error: string | null }>(30_000, 40);
+const withdrawalMinCache = createAsyncCoalescer<number | null>(30_000, 4);
+const userReadCache = createAsyncCoalescer<unknown>(2_000, 120);
+const miningClaimCoalescer = createAsyncCoalescer<MiningClaimResult>(0, 20);
+const pendingDepositCooldowns = new Map<string, ReturnType<typeof createTrailingCooldown>>();
+
+function invalidateUserReadCaches(profileId?: string) {
+  if (profileId) {
+    userReadCache.invalidatePrefix(`${profileId}:`);
+  } else {
+    userReadCache.invalidate();
+  }
+}
+
+function getPendingDepositCooldown(profileId: string) {
+  let entry = pendingDepositCooldowns.get(profileId);
+  if (!entry) {
+    entry = createTrailingCooldown(PENDING_DEPOSIT_COOLDOWN_MS);
+    pendingDepositCooldowns.set(profileId, entry);
+  }
+  return entry;
+}
 
 function getReferralCode(): string | null {
   if (typeof window === 'undefined') return null;
@@ -29,15 +59,23 @@ function getReferralCode(): string | null {
 async function verifiedRpc<T = any>(rpc: string, params: Record<string, unknown>): Promise<{ data: T | null; error: string | null }> {
   const initData = getInitData();
   if (!initData) return { data: null, error: DEMO_ACTION_ERROR };
-  const { data, error } = await supabase.functions.invoke('rpc', { body: { initData, rpc, params } });
-  if (error) return { data: null, error: 'Request could not be completed' };
-  if (data?.error) {
-    return {
-      data: null,
-      error: typeof data.message === 'string' ? data.message : data.error,
-    };
+  try {
+    const { data, error } = await promiseWithTimeout(
+      supabase.functions.invoke('rpc', { body: { initData, rpc, params } }),
+      FAST_REQUEST_TIMEOUT_MS,
+      'Request timed out',
+    );
+    if (error) return { data: null, error: 'Request could not be completed' };
+    if (data?.error) {
+      return {
+        data: null,
+        error: typeof data.message === 'string' ? data.message : data.error,
+      };
+    }
+    return { data: (data?.data ?? null) as T | null, error: null };
+  } catch {
+    return { data: null, error: 'Request could not be completed' };
   }
-  return { data: (data?.data ?? null) as T | null, error: null };
 }
 
 type PublicCatalogResource =
@@ -86,20 +124,36 @@ async function invokePublicCatalog<T extends Record<string, unknown>>(
   if (!initData) {
     return { data: null, error: 'Open AUREVIX in Telegram to continue.' };
   }
-  const { data, error } = await supabase.functions.invoke('public-catalog', {
-    body: { initData, resource, ...(extra ?? {}) },
-  });
-  if (error) {
-    const message = await readInvokeErrorMessage(error, fallbackError);
-    return { data: null, error: message };
-  }
-  if (!data || typeof data !== 'object' || (data as { error?: unknown }).error) {
-    const msg = typeof (data as { error?: unknown } | null)?.error === 'string'
-      ? (data as { error: string }).error
-      : fallbackError;
-    return { data: null, error: msg };
-  }
-  return { data: data as T, error: null };
+  const cacheKey = extra?.planId ? `${resource}:${extra.planId}` : resource;
+  const result = await catalogCache.run(
+    cacheKey,
+    async () => {
+      try {
+        const { data, error } = await promiseWithTimeout(
+          supabase.functions.invoke('public-catalog', {
+            body: { initData, resource, ...(extra ?? {}) },
+          }),
+          FAST_REQUEST_TIMEOUT_MS,
+          fallbackError,
+        );
+        if (error) {
+          const message = await readInvokeErrorMessage(error, fallbackError);
+          return { data: null, error: message };
+        }
+        if (!data || typeof data !== 'object' || (data as { error?: unknown }).error) {
+          const msg = typeof (data as { error?: unknown } | null)?.error === 'string'
+            ? (data as { error: string }).error
+            : fallbackError;
+          return { data: null, error: msg };
+        }
+        return { data: data as Record<string, unknown>, error: null };
+      } catch {
+        return { data: null, error: fallbackError };
+      }
+    },
+    { shouldCache: (res) => res.error === null && res.data !== null },
+  );
+  return { data: result.data as T | null, error: result.error };
 }
 const DEMO_BALANCES_KEY = 'aurevix_demo_balances_v2';
 const DEMO_SWAP_HISTORY_KEY = 'aurevix_demo_swap_history';
@@ -182,13 +236,17 @@ export async function getOrCreateProfile(): Promise<Profile | null> {
   let existing: Profile | null = null;
   let verifiedTgId: number | null = null;
   try {
-    const { data: verifyResult, error: verifyError } = await supabase.functions.invoke('verify-auth', {
-      body: {
-        initData,
-        referralCode: getReferralCode(),
-        expectedBotUsername: APP_CONFIG.telegramBotUsername || undefined,
-      },
-    });
+    const { data: verifyResult, error: verifyError } = await promiseWithTimeout(
+      supabase.functions.invoke('verify-auth', {
+        body: {
+          initData,
+          referralCode: getReferralCode(),
+          expectedBotUsername: APP_CONFIG.telegramBotUsername || undefined,
+        },
+      }),
+      AUTH_REQUEST_TIMEOUT_MS,
+      'Telegram verification timed out. Please try again.',
+    );
     if (verifyError) {
       clearCachedInitData();
       throw new Error(await readInvokeErrorMessage(verifyError, 'Telegram verification service is unavailable'));
@@ -266,27 +324,57 @@ export async function fetchNotifications(profileId: string): Promise<{ data: Not
       error: null,
     };
   }
-  const { data, error } = await supabase.functions.invoke('manage-notifications', {
-    body: { initData: getInitData(), action: 'list' },
-  });
-  if (error || data?.error) return { data: [], error: 'Could not load notifications' };
-  return { data: (data?.notifications ?? []) as Notification[], error: null };
+  return userReadCache.run(
+    `${profileId}:notifications`,
+    async () => {
+      try {
+        const { data, error } = await promiseWithTimeout(
+          supabase.functions.invoke('manage-notifications', {
+            body: { initData: getInitData(), action: 'list' },
+          }),
+          FAST_REQUEST_TIMEOUT_MS,
+          'Could not load notifications',
+        );
+        if (error || data?.error) return { data: [], error: 'Could not load notifications' };
+        return { data: (data?.notifications ?? []) as Notification[], error: null };
+      } catch {
+        return { data: [], error: 'Could not load notifications' };
+      }
+    },
+    { shouldCache: (res) => (res as { error: string | null }).error === null },
+  ) as Promise<{ data: Notification[]; error: string | null }>;
 }
 
 export async function markNotificationRead(notificationId: string): Promise<{ error: string | null }> {
   if (!getInitData()) return { error: null };
-  const { data, error } = await supabase.functions.invoke('manage-notifications', {
-    body: { initData: getInitData(), action: 'read', notificationId },
-  });
-  return { error: error || data?.error ? 'Could not update notification' : null };
+  try {
+    const { data, error } = await promiseWithTimeout(
+      supabase.functions.invoke('manage-notifications', {
+        body: { initData: getInitData(), action: 'read', notificationId },
+      }),
+      FAST_REQUEST_TIMEOUT_MS,
+    );
+    if (!error && !data?.error) invalidateUserReadCaches();
+    return { error: error || data?.error ? 'Could not update notification' : null };
+  } catch {
+    return { error: 'Could not update notification' };
+  }
 }
 
 export async function markAllNotificationsRead(): Promise<{ error: string | null }> {
   if (!getInitData()) return { error: null };
-  const { data, error } = await supabase.functions.invoke('manage-notifications', {
-    body: { initData: getInitData(), action: 'read_all' },
-  });
-  return { error: error || data?.error ? 'Could not update notifications' : null };
+  try {
+    const { data, error } = await promiseWithTimeout(
+      supabase.functions.invoke('manage-notifications', {
+        body: { initData: getInitData(), action: 'read_all' },
+      }),
+      FAST_REQUEST_TIMEOUT_MS,
+    );
+    if (!error && !data?.error) invalidateUserReadCaches();
+    return { error: error || data?.error ? 'Could not update notifications' : null };
+  } catch {
+    return { error: 'Could not update notifications' };
+  }
 }
 
 export async function fetchTransactions(
@@ -298,40 +386,45 @@ export async function fetchTransactions(
 ): Promise<Transaction[]> {
   if (isDemoMode() || profileId === DEMO_PROFILE_ID) return [];
 
-  const { data, error } = await verifiedRpc<Transaction[]>('get_my_transactions', {
-    p_profile_id: profileId,
-    p_tg_id: tgId,
-    p_type: type ?? null,
-    p_limit: limit,
-    p_offset: offset,
-  });
-  if (error) return [];
-  return (data ?? []).map((row) => {
-    const value = row as Transaction & {
-      out_id?: string;
-      out_profile_id?: string;
-      out_type?: Transaction['type'];
-      out_amount?: number;
-      out_status?: Transaction['status'];
-      out_description?: string | null;
-      out_created_at?: string;
-      out_tx_hash?: string | null;
-      out_token?: string | null;
-      out_admin_note?: string | null;
-    };
-    return {
-      id: value.id ?? value.out_id ?? '',
-      profile_id: value.profile_id ?? value.out_profile_id ?? profileId,
-      type: value.type ?? value.out_type ?? 'verification',
-      amount: Number(value.amount ?? value.out_amount ?? 0),
-      status: value.status ?? value.out_status ?? 'failed',
-      description: value.description ?? value.out_description ?? null,
-      created_at: value.created_at ?? value.out_created_at ?? '',
-      tx_hash: value.tx_hash ?? value.out_tx_hash ?? null,
-      token: value.token ?? value.out_token ?? null,
-      admin_note: value.admin_note ?? value.out_admin_note ?? null,
-    };
-  });
+  return userReadCache.run(
+    `${profileId}:transactions:${type ?? 'all'}:${offset}:${limit}`,
+    async () => {
+      const { data, error } = await verifiedRpc<Transaction[]>('get_my_transactions', {
+        p_profile_id: profileId,
+        p_tg_id: tgId,
+        p_type: type ?? null,
+        p_limit: limit,
+        p_offset: offset,
+      });
+      if (error) return [];
+      return (data ?? []).map((row) => {
+        const value = row as Transaction & {
+          out_id?: string;
+          out_profile_id?: string;
+          out_type?: Transaction['type'];
+          out_amount?: number;
+          out_status?: Transaction['status'];
+          out_description?: string | null;
+          out_created_at?: string;
+          out_tx_hash?: string | null;
+          out_token?: string | null;
+          out_admin_note?: string | null;
+        };
+        return {
+          id: value.id ?? value.out_id ?? '',
+          profile_id: value.profile_id ?? value.out_profile_id ?? profileId,
+          type: value.type ?? value.out_type ?? 'verification',
+          amount: Number(value.amount ?? value.out_amount ?? 0),
+          status: value.status ?? value.out_status ?? 'failed',
+          description: value.description ?? value.out_description ?? null,
+          created_at: value.created_at ?? value.out_created_at ?? '',
+          tx_hash: value.tx_hash ?? value.out_tx_hash ?? null,
+          token: value.token ?? value.out_token ?? null,
+          admin_note: value.admin_note ?? value.out_admin_note ?? null,
+        };
+      });
+    },
+  ) as Promise<Transaction[]>;
 }
 
 export async function fetchTasksResult(): Promise<{ data: Task[]; error: string | null }> {
@@ -357,32 +450,38 @@ export async function fetchTaskCompletionsResult(
   tgId: number,
 ): Promise<{ data: TaskCompletion[]; error: string | null }> {
   if (isDemoMode() || profileId === DEMO_PROFILE_ID) return { data: [], error: null };
-  const { data, error } = await verifiedRpc<Array<TaskCompletion & {
-    out_id?: string;
-    out_profile_id?: string;
-    out_task_id?: string;
-    out_completed_at?: string;
-    out_verified_at?: string | null;
-    out_channel_id?: string | null;
-    out_reward?: number | null;
-  }>>('get_my_task_completions', {
-    p_profile_id: profileId,
-    p_tg_id: tgId,
-  });
-  if (error) {
-    return { data: [], error: 'Could not load task progress. Please try again.' };
-  }
-  return {
-    data: (data ?? []).map((row) => ({
-      id: row.id ?? row.out_id ?? '',
-      profile_id: row.profile_id ?? row.out_profile_id ?? profileId,
-      task_id: row.task_id ?? row.out_task_id ?? '',
-      completed_at: row.completed_at ?? row.out_completed_at ?? '',
-      channel_id: row.channel_id ?? row.out_channel_id ?? null,
-      reward: row.reward ?? row.out_reward ?? null,
-    })),
-    error: null,
-  };
+  return userReadCache.run(
+    `${profileId}:task_completions`,
+    async () => {
+      const { data, error } = await verifiedRpc<Array<TaskCompletion & {
+        out_id?: string;
+        out_profile_id?: string;
+        out_task_id?: string;
+        out_completed_at?: string;
+        out_verified_at?: string | null;
+        out_channel_id?: string | null;
+        out_reward?: number | null;
+      }>>('get_my_task_completions', {
+        p_profile_id: profileId,
+        p_tg_id: tgId,
+      });
+      if (error) {
+        return { data: [], error: 'Could not load task progress. Please try again.' };
+      }
+      return {
+        data: (data ?? []).map((row) => ({
+          id: row.id ?? row.out_id ?? '',
+          profile_id: row.profile_id ?? row.out_profile_id ?? profileId,
+          task_id: row.task_id ?? row.out_task_id ?? '',
+          completed_at: row.completed_at ?? row.out_completed_at ?? '',
+          channel_id: row.channel_id ?? row.out_channel_id ?? null,
+          reward: row.reward ?? row.out_reward ?? null,
+        })),
+        error: null,
+      };
+    },
+    { shouldCache: (res) => (res as { error: string | null }).error === null },
+  ) as Promise<{ data: TaskCompletion[]; error: string | null }>;
 }
 
 export async function fetchTaskCompletions(profileId: string, tgId: number): Promise<TaskCompletion[]> {
@@ -395,41 +494,47 @@ export async function fetchReferralsResult(
   tgId: number,
 ): Promise<{ data: Referral[]; error: string | null }> {
   if (isDemoMode() || referrerId === DEMO_PROFILE_ID) return { data: [], error: null };
-  const { data, error } = await verifiedRpc<Array<Referral & {
-    out_id?: string;
-    out_referrer_id?: string;
-    out_referred_id?: string;
-    out_bonus_paid?: boolean;
-    out_created_at?: string;
-    out_referred_username?: string | null;
-    out_referred_first_name?: string | null;
-    out_referred_last_name?: string | null;
-    out_referred_verified_deposit?: boolean;
-    out_referred_wallet_address?: string | null;
-    out_referred_total_deposited?: number;
-    out_referred_has_confirmed_deposit?: boolean;
-  }>>('get_my_referrals', {
-    p_profile_id: referrerId,
-    p_tg_id: tgId,
-  });
-  if (error) return { data: [], error: 'Could not load referrals.' };
-  return {
-    data: (data ?? []).map((row) => ({
-      id: row.id ?? row.out_id ?? '',
-      referrer_id: row.referrer_id ?? row.out_referrer_id ?? referrerId,
-      referred_id: row.referred_id ?? row.out_referred_id ?? '',
-      bonus_paid: row.bonus_paid ?? row.out_bonus_paid ?? false,
-      created_at: row.created_at ?? row.out_created_at ?? '',
-      referred_username: row.referred_username ?? row.out_referred_username ?? null,
-      referred_first_name: row.referred_first_name ?? row.out_referred_first_name ?? null,
-      referred_last_name: row.referred_last_name ?? row.out_referred_last_name ?? null,
-      referred_verified_deposit: row.referred_verified_deposit ?? row.out_referred_verified_deposit ?? false,
-      referred_wallet_address: row.referred_wallet_address ?? row.out_referred_wallet_address ?? null,
-      referred_total_deposited: row.referred_total_deposited ?? row.out_referred_total_deposited ?? 0,
-      referred_has_confirmed_deposit: row.referred_has_confirmed_deposit ?? row.out_referred_has_confirmed_deposit ?? false,
-    })),
-    error: null,
-  };
+  return userReadCache.run(
+    `${referrerId}:referrals`,
+    async () => {
+      const { data, error } = await verifiedRpc<Array<Referral & {
+        out_id?: string;
+        out_referrer_id?: string;
+        out_referred_id?: string;
+        out_bonus_paid?: boolean;
+        out_created_at?: string;
+        out_referred_username?: string | null;
+        out_referred_first_name?: string | null;
+        out_referred_last_name?: string | null;
+        out_referred_verified_deposit?: boolean;
+        out_referred_wallet_address?: string | null;
+        out_referred_total_deposited?: number;
+        out_referred_has_confirmed_deposit?: boolean;
+      }>>('get_my_referrals', {
+        p_profile_id: referrerId,
+        p_tg_id: tgId,
+      });
+      if (error) return { data: [], error: 'Could not load referrals.' };
+      return {
+        data: (data ?? []).map((row) => ({
+          id: row.id ?? row.out_id ?? '',
+          referrer_id: row.referrer_id ?? row.out_referrer_id ?? referrerId,
+          referred_id: row.referred_id ?? row.out_referred_id ?? '',
+          bonus_paid: row.bonus_paid ?? row.out_bonus_paid ?? false,
+          created_at: row.created_at ?? row.out_created_at ?? '',
+          referred_username: row.referred_username ?? row.out_referred_username ?? null,
+          referred_first_name: row.referred_first_name ?? row.out_referred_first_name ?? null,
+          referred_last_name: row.referred_last_name ?? row.out_referred_last_name ?? null,
+          referred_verified_deposit: row.referred_verified_deposit ?? row.out_referred_verified_deposit ?? false,
+          referred_wallet_address: row.referred_wallet_address ?? row.out_referred_wallet_address ?? null,
+          referred_total_deposited: row.referred_total_deposited ?? row.out_referred_total_deposited ?? 0,
+          referred_has_confirmed_deposit: row.referred_has_confirmed_deposit ?? row.out_referred_has_confirmed_deposit ?? false,
+        })),
+        error: null,
+      };
+    },
+    { shouldCache: (res) => (res as { error: string | null }).error === null },
+  ) as Promise<{ data: Referral[]; error: string | null }>;
 }
 
 export async function fetchReferrals(referrerId: string, tgId: number): Promise<Referral[]> {
@@ -450,21 +555,28 @@ export async function fetchReferralStats(
   if (isDemoMode() || profileId === DEMO_PROFILE_ID) {
     return { data: { total_referrals: 0, active_referrals: 0, total_earnings: 0 }, error: null };
   }
-  const { data, error } = await verifiedRpc<ReferralStats>('get_referral_stats', {
-    p_profile_id: profileId,
-    p_tg_id: tgId,
-  });
-  if (error) return { data: null, error };
-  if (data && typeof data === 'object' && 'error' in data) {
-    return { data: null, error: 'Could not verify referral statistics' };
-  }
-  return { data: data as ReferralStats, error: null };
+  return userReadCache.run(
+    `${profileId}:referral_stats`,
+    async () => {
+      const { data, error } = await verifiedRpc<ReferralStats>('get_referral_stats', {
+        p_profile_id: profileId,
+        p_tg_id: tgId,
+      });
+      if (error) return { data: null, error };
+      if (data && typeof data === 'object' && 'error' in data) {
+        return { data: null, error: 'Could not verify referral statistics' };
+      }
+      return { data: data as ReferralStats, error: null };
+    },
+    { shouldCache: (res) => (res as { error: string | null }).error === null },
+  ) as Promise<{ data: ReferralStats | null; error: string | null }>;
 }
 
 export async function claimDailyReward(profileId: string, tgId: number) {
   if (isDemoMode()) return { error: DEMO_ACTION_ERROR };
   const { data, error } = await verifiedRpc('claim_daily_reward', { p_profile_id: profileId, p_tg_id: tgId });
   if (error) return { error };
+  invalidateUserReadCaches(profileId);
   return data;
 }
 
@@ -475,16 +587,31 @@ export async function fetchWithdrawalTimingNotice(tgId: number): Promise<boolean
 }
 
 export async function fetchWithdrawalMinimum(): Promise<number | null> {
-  const { data, error } = await supabase.rpc('get_withdrawal_minimum');
-  if (error) return null;
-  const minimum = Number(data);
-  return Number.isFinite(minimum) && minimum > 0 ? minimum : null;
+  return withdrawalMinCache.run(
+    'withdrawal_minimum',
+    async () => {
+      try {
+        const { data, error } = await promiseWithTimeout(
+          Promise.resolve(supabase.rpc('get_withdrawal_minimum')),
+          FAST_REQUEST_TIMEOUT_MS,
+          'Could not load withdrawal minimum',
+        );
+        if (error) return null;
+        const minimum = Number(data);
+        return Number.isFinite(minimum) && minimum > 0 ? minimum : null;
+      } catch {
+        return null;
+      }
+    },
+    { shouldCache: (value) => value !== null },
+  );
 }
 
 export async function processSpin(profileId: string, tgId: number) {
   if (isDemoMode()) return { error: DEMO_ACTION_ERROR };
   const { data, error } = await verifiedRpc('process_spin', { p_profile_id: profileId, p_tg_id: tgId });
   if (error) return { error };
+  invalidateUserReadCaches(profileId);
   return data;
 }
 
@@ -538,6 +665,7 @@ export async function claimBonusSpinGrant(
   });
   if (error) return { error };
   if (data && data.error) return { error: data.error };
+  invalidateUserReadCaches(profileId);
   return { error: null, claimedAmount: data?.claimed_amount, expiresAt: data?.expires_at };
 }
 
@@ -564,6 +692,7 @@ export async function completeTask(profileId: string, taskId: string, tgId: numb
   });
   if (error) return { error };
   if (!data || data.error || data.success !== true) return { error: data?.error || 'Task completion failed' };
+  invalidateUserReadCaches(profileId);
   return data;
 }
 
@@ -617,9 +746,21 @@ export async function submitWithdrawal(
   const initData = getInitData();
   if (!initData) return { error: 'TELEGRAM_REQUIRED' };
 
-  const { data, error } = await supabase.functions.invoke('request-withdrawal', {
-    body: { profileId, amount, wallet, tgId, initData },
-  });
+  let data: Record<string, unknown> | null = null;
+  let error: unknown = null;
+  try {
+    const invokeResult = await promiseWithTimeout(
+      supabase.functions.invoke('request-withdrawal', {
+        body: { profileId, amount, wallet, tgId, initData },
+      }),
+      FAST_REQUEST_TIMEOUT_MS,
+      'WITHDRAWAL_UNCONFIRMED',
+    );
+    data = invokeResult.data;
+    error = invokeResult.error;
+  } catch (err) {
+    error = err;
+  }
 
   if (error) {
     const body = await readFunctionErrorBody(error);
@@ -631,6 +772,7 @@ export async function submitWithdrawal(
       };
     }
 
+    invalidateUserReadCaches(profileId);
     const recentRequests = await fetchWithdrawalRequests(profileId, tgId);
     const requestWasSaved = (recentRequests ?? []).some((request) =>
       request.status === 'pending'
@@ -645,12 +787,13 @@ export async function submitWithdrawal(
     if (isWithdrawalErrorCode(data.error)) {
       return {
         error: data.error,
-        withdrawable: data.withdrawable,
-        min: data.min,
+        withdrawable: typeof data.withdrawable === 'number' ? data.withdrawable : undefined,
+        min: typeof data.min === 'number' ? data.min : undefined,
       };
     }
     return { error: 'WITHDRAWAL_FAILED' };
   }
+  invalidateUserReadCaches(profileId);
   return { error: null };
 }
 
@@ -672,13 +815,19 @@ export async function submitDeposit(
   if (!initData) return { error: 'Open AUREVIX in Telegram to submit a deposit.' };
 
   try {
-    const { data, error: fnError } = await supabase.functions.invoke('verify-deposit', {
-      body: { profileId, txHash, token, amount, receivingAddress, senderAddress: senderAddress ?? null, planId: planId ?? null, initData },
-    });
+    const { data, error: fnError } = await promiseWithTimeout(
+      supabase.functions.invoke('verify-deposit', {
+        body: { profileId, txHash, token, amount, receivingAddress, senderAddress: senderAddress ?? null, planId: planId ?? null, initData },
+      }),
+      DEPOSIT_SUBMIT_TIMEOUT_MS,
+      'FunctionsFetchError',
+    );
 
+    invalidateUserReadCaches(profileId);
     return await resolveVerifyDepositInvokeResult(data, fnError);
-  } catch {
-    return { error: 'Deposit submission failed. Please try again.', status: 'failed' };
+  } catch (err) {
+    invalidateUserReadCaches(profileId);
+    return await resolveVerifyDepositInvokeResult(null, err);
   }
 }
 
@@ -745,6 +894,7 @@ export async function purchasePlan(profileId: string, planId: string, tgId: numb
     p_tg_id: tgId,
   });
   if (error) return { error };
+  invalidateUserReadCaches(profileId);
   return data;
 }
 
@@ -763,12 +913,18 @@ export type MiningClaimResult = {
 
 export async function claimMining(profileId: string, tgId: number): Promise<MiningClaimResult> {
   if (isDemoMode()) return { error: DEMO_ACTION_ERROR };
-  const { data, error } = await verifiedRpc<MiningClaimResult>('claim_mining', {
-    p_profile_id: profileId,
-    p_tg_id: tgId,
-  });
-  if (error) return { error };
-  return (data ?? {}) as MiningClaimResult;
+  return miningClaimCoalescer.run(
+    profileId,
+    async () => {
+      const { data, error } = await verifiedRpc<MiningClaimResult>('claim_mining', {
+        p_profile_id: profileId,
+        p_tg_id: tgId,
+      });
+      if (error) return { error };
+      return (data ?? {}) as MiningClaimResult;
+    },
+    { bypassCache: true },
+  );
 }
 
 export function miningClaimProfilePatch(result: MiningClaimResult): Partial<Profile> {
@@ -800,6 +956,7 @@ export async function connectWallet(
     p_tg_id: tgId,
   });
   if (error) return { error: 'Could not connect this wallet' };
+  invalidateUserReadCaches(profileId);
   return (data ?? {}) as WalletMutationResult;
 }
 
@@ -813,6 +970,7 @@ export async function disconnectWallet(
     p_tg_id: tgId,
   });
   if (error) return { error: 'Could not disconnect this wallet' };
+  invalidateUserReadCaches(profileId);
   return (data ?? {}) as WalletMutationResult;
 }
 
@@ -837,45 +995,51 @@ export async function fetchDepositVerificationsResult(
   tgId: number,
 ): Promise<{ data: DepositVerification[]; error: string | null }> {
   if (isDemoMode() || profileId === DEMO_PROFILE_ID) return { data: [], error: null };
-  const { data, error } = await verifiedRpc<Array<DepositVerification & {
-    out_id?: string;
-    out_profile_id?: string;
-    out_tx_hash?: string;
-    out_token?: 'TON' | 'USDT';
-    out_amount?: number;
-    out_status?: DepositVerification['status'];
-    out_receiving_address?: string;
-    out_verified_at?: string | null;
-    out_credited?: boolean;
-    out_created_at?: string;
-    out_plan_id?: string | null;
-    out_on_chain_tx_hash?: string | null;
-    out_sender_address?: string | null;
-    out_failure_reason?: string | null;
-  }>>('get_my_deposit_verifications', {
-    p_profile_id: profileId,
-    p_tg_id: tgId,
-  });
-  if (error) return { data: [], error: 'Could not load deposit history. Please try again.' };
-  return {
-    data: (data ?? []).map((row) => ({
-      id: row.id ?? row.out_id ?? '',
-      profile_id: row.profile_id ?? row.out_profile_id ?? profileId,
-      tx_hash: row.tx_hash ?? row.out_tx_hash ?? '',
-      token: row.token ?? row.out_token ?? 'TON',
-      amount: Number(row.amount ?? row.out_amount ?? 0),
-      status: row.status ?? row.out_status ?? 'failed',
-      receiving_address: row.receiving_address ?? row.out_receiving_address ?? '',
-      verified_at: row.verified_at ?? row.out_verified_at ?? null,
-      credited: row.credited ?? row.out_credited ?? false,
-      created_at: row.created_at ?? row.out_created_at ?? '',
-      plan_id: row.plan_id ?? row.out_plan_id ?? null,
-      on_chain_tx_hash: row.on_chain_tx_hash ?? row.out_on_chain_tx_hash ?? null,
-      sender_address: row.sender_address ?? row.out_sender_address ?? null,
-      failure_reason: row.failure_reason ?? row.out_failure_reason ?? null,
-    })),
-    error: null,
-  };
+  return userReadCache.run(
+    `${profileId}:deposit_verifications`,
+    async () => {
+      const { data, error } = await verifiedRpc<Array<DepositVerification & {
+        out_id?: string;
+        out_profile_id?: string;
+        out_tx_hash?: string;
+        out_token?: 'TON' | 'USDT';
+        out_amount?: number;
+        out_status?: DepositVerification['status'];
+        out_receiving_address?: string;
+        out_verified_at?: string | null;
+        out_credited?: boolean;
+        out_created_at?: string;
+        out_plan_id?: string | null;
+        out_on_chain_tx_hash?: string | null;
+        out_sender_address?: string | null;
+        out_failure_reason?: string | null;
+      }>>('get_my_deposit_verifications', {
+        p_profile_id: profileId,
+        p_tg_id: tgId,
+      });
+      if (error) return { data: [], error: 'Could not load deposit history. Please try again.' };
+      return {
+        data: (data ?? []).map((row) => ({
+          id: row.id ?? row.out_id ?? '',
+          profile_id: row.profile_id ?? row.out_profile_id ?? profileId,
+          tx_hash: row.tx_hash ?? row.out_tx_hash ?? '',
+          token: row.token ?? row.out_token ?? 'TON',
+          amount: Number(row.amount ?? row.out_amount ?? 0),
+          status: row.status ?? row.out_status ?? 'failed',
+          receiving_address: row.receiving_address ?? row.out_receiving_address ?? '',
+          verified_at: row.verified_at ?? row.out_verified_at ?? null,
+          credited: row.credited ?? row.out_credited ?? false,
+          created_at: row.created_at ?? row.out_created_at ?? '',
+          plan_id: row.plan_id ?? row.out_plan_id ?? null,
+          on_chain_tx_hash: row.on_chain_tx_hash ?? row.out_on_chain_tx_hash ?? null,
+          sender_address: row.sender_address ?? row.out_sender_address ?? null,
+          failure_reason: row.failure_reason ?? row.out_failure_reason ?? null,
+        })),
+        error: null,
+      };
+    },
+    { shouldCache: (res) => (res as { error: string | null }).error === null },
+  ) as Promise<{ data: DepositVerification[]; error: string | null }>;
 }
 
 export async function fetchDepositVerifications(profileId: string, tgId: number): Promise<DepositVerification[]> {
@@ -887,62 +1051,79 @@ export async function retryPendingDeposits(profileId: string, tgId: number): Pro
   const initData = getInitData();
   if (!initData || isDemoMode()) return false;
 
-  const deposits = await fetchDepositVerifications(profileId, tgId);
-  const pending = filterDepositsForRetry(deposits);
-  if (pending.length === 0) return false;
+  return getPendingDepositCooldown(profileId).run(async () => {
+    const deposits = await fetchDepositVerifications(profileId, tgId);
+    const pending = filterDepositsForRetry(deposits);
+    if (pending.length === 0) return false;
 
-  let confirmed = false;
-  for (const deposit of pending) {
-    const { data, error } = await supabase.functions.invoke('verify-deposit', {
-      body: {
-        profileId,
-        txHash: deposit.tx_hash,
-        token: deposit.token,
-        amount: Number(deposit.amount),
-        receivingAddress: deposit.receiving_address,
-        senderAddress: deposit.sender_address,
-        planId: deposit.plan_id,
-        initData,
-      },
-    });
-    if (!error && data?.status === 'confirmed') confirmed = true;
-  }
-  return confirmed;
+    let confirmed = false;
+    for (const deposit of pending.slice(0, 3)) {
+      try {
+        const { data, error } = await promiseWithTimeout(
+          supabase.functions.invoke('verify-deposit', {
+            body: {
+              profileId,
+              txHash: deposit.tx_hash,
+              token: deposit.token,
+              amount: Number(deposit.amount),
+              receivingAddress: deposit.receiving_address,
+              senderAddress: deposit.sender_address,
+              planId: deposit.plan_id,
+              initData,
+            },
+          }),
+          DEPOSIT_RETRY_TIMEOUT_MS,
+          'Deposit retry timed out',
+        );
+        if (!error && data?.status === 'confirmed') confirmed = true;
+      } catch {
+        // Ignore transient timeouts on background retries; durable monitor also retries pending deposits.
+      }
+    }
+    if (confirmed) invalidateUserReadCaches(profileId);
+    return confirmed;
+  }, false);
 }
 
 export async function fetchWithdrawalRequests(profileId: string, tgId: number): Promise<WithdrawalRequest[] | null> {
   if (isDemoMode() || profileId === DEMO_PROFILE_ID) return [];
-  const { data, error } = await verifiedRpc<WithdrawalRequest[]>('get_my_withdrawal_requests', {
-    p_profile_id: profileId,
-    p_tg_id: tgId,
-  });
-  if (error) return null;
-  return (data ?? []).map((row) => {
-    const value = row as WithdrawalRequest & {
-      out_id?: string;
-      out_profile_id?: string;
-      out_amount?: number;
-      out_wallet_address?: string;
-      out_token?: WithdrawalRequest['token'];
-      out_status?: WithdrawalRequest['status'];
-      out_admin_note?: string | null;
-      out_processed_at?: string | null;
-      out_tx_hash?: string | null;
-      out_created_at?: string;
-    };
-    return {
-      id: value.id ?? value.out_id ?? '',
-      profile_id: value.profile_id ?? value.out_profile_id ?? profileId,
-      amount: Number(value.amount ?? value.out_amount ?? 0),
-      wallet_address: value.wallet_address ?? value.out_wallet_address ?? '',
-      token: value.token ?? value.out_token ?? 'TON',
-      status: value.status ?? value.out_status ?? 'pending',
-      admin_note: value.admin_note ?? value.out_admin_note ?? null,
-      processed_at: value.processed_at ?? value.out_processed_at ?? null,
-      tx_hash: value.tx_hash ?? value.out_tx_hash ?? null,
-      created_at: value.created_at ?? value.out_created_at ?? '',
-    };
-  });
+  return userReadCache.run(
+    `${profileId}:withdrawal_requests`,
+    async () => {
+      const { data, error } = await verifiedRpc<WithdrawalRequest[]>('get_my_withdrawal_requests', {
+        p_profile_id: profileId,
+        p_tg_id: tgId,
+      });
+      if (error) return null;
+      return (data ?? []).map((row) => {
+        const value = row as WithdrawalRequest & {
+          out_id?: string;
+          out_profile_id?: string;
+          out_amount?: number;
+          out_wallet_address?: string;
+          out_token?: WithdrawalRequest['token'];
+          out_status?: WithdrawalRequest['status'];
+          out_admin_note?: string | null;
+          out_processed_at?: string | null;
+          out_tx_hash?: string | null;
+          out_created_at?: string;
+        };
+        return {
+          id: value.id ?? value.out_id ?? '',
+          profile_id: value.profile_id ?? value.out_profile_id ?? profileId,
+          amount: Number(value.amount ?? value.out_amount ?? 0),
+          wallet_address: value.wallet_address ?? value.out_wallet_address ?? '',
+          token: value.token ?? value.out_token ?? 'TON',
+          status: value.status ?? value.out_status ?? 'pending',
+          admin_note: value.admin_note ?? value.out_admin_note ?? null,
+          processed_at: value.processed_at ?? value.out_processed_at ?? null,
+          tx_hash: value.tx_hash ?? value.out_tx_hash ?? null,
+          created_at: value.created_at ?? value.out_created_at ?? '',
+        };
+      });
+    },
+    { shouldCache: (res) => res !== null },
+  ) as Promise<WithdrawalRequest[] | null>;
 }
 
 export async function fetchSpinPrizesResult(): Promise<{ data: SpinPrize[]; error: string | null }> {
@@ -969,11 +1150,20 @@ export async function verifyChannelAndCompleteTask(
   channelUsername: string,
 ): Promise<{ joined: boolean; verified: boolean; success: boolean; alreadyCompleted?: boolean; reward?: number; error?: string }> {
   if (isDemoMode()) return { joined: false, verified: false, success: false, error: DEMO_ACTION_ERROR };
-  const { data, error } = await supabase.functions.invoke('verify-task', {
-    body: { profileId, taskId, tgId, channelId, channelUsername, initData: getInitData() },
-  });
-  if (error) return { joined: false, verified: false, success: false, error: 'Verification service unavailable' };
-  return data;
+  try {
+    const { data, error } = await promiseWithTimeout(
+      supabase.functions.invoke('verify-task', {
+        body: { profileId, taskId, tgId, channelId, channelUsername, initData: getInitData() },
+      }),
+      FAST_REQUEST_TIMEOUT_MS,
+      'Verification service unavailable',
+    );
+    if (error) return { joined: false, verified: false, success: false, error: 'Verification service unavailable' };
+    if (data?.success) invalidateUserReadCaches(profileId);
+    return data;
+  } catch {
+    return { joined: false, verified: false, success: false, error: 'Verification service unavailable' };
+  }
 }
 
 export async function fetchTotalSpinCount(
@@ -1035,38 +1225,44 @@ export async function fetchSwapHistoryResult(
       return { data: [], error: null };
     }
   }
-  const { data, error } = await verifiedRpc<SwapTransaction[]>('get_my_swap_transactions', {
-    p_profile_id: profileId,
-    p_tg_id: tgId,
-  });
-  if (error) return { data: [], error: 'Could not load swap history.' };
-  return {
-    data: (data ?? []).map((row) => {
-      const value = row as SwapTransaction & {
-        out_id?: string;
-        out_profile_id?: string;
-        out_direction?: SwapTransaction['direction'];
-        out_amount_in?: number;
-        out_amount_out?: number;
-        out_fee?: number;
-        out_rate?: number;
-        out_status?: SwapTransaction['status'];
-        out_created_at?: string;
-      };
+  return userReadCache.run(
+    `${profileId}:swap_history`,
+    async () => {
+      const { data, error } = await verifiedRpc<SwapTransaction[]>('get_my_swap_transactions', {
+        p_profile_id: profileId,
+        p_tg_id: tgId,
+      });
+      if (error) return { data: [], error: 'Could not load swap history.' };
       return {
-        id: value.id ?? value.out_id ?? '',
-        profile_id: value.profile_id ?? value.out_profile_id ?? profileId,
-        direction: value.direction ?? value.out_direction ?? 'mnx_to_ton',
-        amount_in: Number(value.amount_in ?? value.out_amount_in ?? 0),
-        amount_out: Number(value.amount_out ?? value.out_amount_out ?? 0),
-        fee: Number(value.fee ?? value.out_fee ?? 0),
-        rate: Number(value.rate ?? value.out_rate ?? 0),
-        status: value.status ?? value.out_status ?? 'failed',
-        created_at: value.created_at ?? value.out_created_at ?? '',
+        data: (data ?? []).map((row) => {
+          const value = row as SwapTransaction & {
+            out_id?: string;
+            out_profile_id?: string;
+            out_direction?: SwapTransaction['direction'];
+            out_amount_in?: number;
+            out_amount_out?: number;
+            out_fee?: number;
+            out_rate?: number;
+            out_status?: SwapTransaction['status'];
+            out_created_at?: string;
+          };
+          return {
+            id: value.id ?? value.out_id ?? '',
+            profile_id: value.profile_id ?? value.out_profile_id ?? profileId,
+            direction: value.direction ?? value.out_direction ?? 'mnx_to_ton',
+            amount_in: Number(value.amount_in ?? value.out_amount_in ?? 0),
+            amount_out: Number(value.amount_out ?? value.out_amount_out ?? 0),
+            fee: Number(value.fee ?? value.out_fee ?? 0),
+            rate: Number(value.rate ?? value.out_rate ?? 0),
+            status: value.status ?? value.out_status ?? 'failed',
+            created_at: value.created_at ?? value.out_created_at ?? '',
+          };
+        }).filter((row) => row.id && Number.isFinite(row.amount_in) && Number.isFinite(row.amount_out) && row.created_at),
+        error: null,
       };
-    }).filter((row) => row.id && Number.isFinite(row.amount_in) && Number.isFinite(row.amount_out) && row.created_at),
-    error: null,
-  };
+    },
+    { shouldCache: (res) => (res as { error: string | null }).error === null },
+  ) as Promise<{ data: SwapTransaction[]; error: string | null }>;
 }
 
 export async function fetchSwapHistory(profileId: string, tgId: number): Promise<SwapTransaction[]> {
@@ -1116,6 +1312,7 @@ export async function executeSwap(
   });
   if (error) return { error: 'Swap failed. Please try again.' };
   if (data && (data as { error?: string }).error) return { error: (data as { message?: string }).message || 'Swap failed. Please try again.', data };
+  invalidateUserReadCaches(profileId);
   return { error: null, data };
 }
 
@@ -1131,28 +1328,33 @@ export type SupportMessage = {
 
 export async function fetchSupportMessages(profileId: string, tgId: number): Promise<SupportMessage[]> {
   if (isDemoMode() || profileId === DEMO_PROFILE_ID) return [];
-  const { data, error } = await verifiedRpc<Array<SupportMessage & {
-    out_id?: string;
-    out_subject?: string;
-    out_message?: string;
-    out_status?: string;
-    out_admin_reply?: string | null;
-    out_replied_at?: string | null;
-    out_created_at?: string;
-  }>>('get_my_support_messages', {
-    p_profile_id: profileId,
-    p_tg_id: tgId,
-  });
-  if (error) return [];
-  return (data ?? []).map((row) => ({
-    id: row.id ?? row.out_id ?? '',
-    subject: row.subject ?? row.out_subject ?? 'Support Request',
-    message: row.message ?? row.out_message ?? '',
-    status: row.status ?? row.out_status ?? 'open',
-    admin_reply: row.admin_reply ?? row.out_admin_reply ?? null,
-    replied_at: row.replied_at ?? row.out_replied_at ?? null,
-    created_at: row.created_at ?? row.out_created_at ?? '',
-  }));
+  return userReadCache.run(
+    `${profileId}:support_messages`,
+    async () => {
+      const { data, error } = await verifiedRpc<Array<SupportMessage & {
+        out_id?: string;
+        out_subject?: string;
+        out_message?: string;
+        out_status?: string;
+        out_admin_reply?: string | null;
+        out_replied_at?: string | null;
+        out_created_at?: string;
+      }>>('get_my_support_messages', {
+        p_profile_id: profileId,
+        p_tg_id: tgId,
+      });
+      if (error) return [];
+      return (data ?? []).map((row) => ({
+        id: row.id ?? row.out_id ?? '',
+        subject: row.subject ?? row.out_subject ?? 'Support Request',
+        message: row.message ?? row.out_message ?? '',
+        status: row.status ?? row.out_status ?? 'open',
+        admin_reply: row.admin_reply ?? row.out_admin_reply ?? null,
+        replied_at: row.replied_at ?? row.out_replied_at ?? null,
+        created_at: row.created_at ?? row.out_created_at ?? '',
+      }));
+    },
+  ) as Promise<SupportMessage[]>;
 }
 
 export async function submitSupportMessage(
@@ -1170,6 +1372,7 @@ export async function submitSupportMessage(
   });
   if (error) return { error: 'Could not send your message. Please try again.' };
   if (data && data.error) return { error: data.error };
+  invalidateUserReadCaches(profileId);
   return { error: null };
 }
 

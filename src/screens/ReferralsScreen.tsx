@@ -17,7 +17,7 @@ type ReferralStatsState = {
   total_earnings: number;
 };
 
-export function ReferralsScreen() {
+export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}) {
   const { profile } = useProfile();
   const { t } = useLanguage();
   const { play } = useSound();
@@ -51,12 +51,19 @@ export function ReferralsScreen() {
   }, [profileId, telegramId]);
 
   useEffect(() => {
+    if (!isActive) return;
     void loadReferralData();
-  }, [loadReferralData]);
+  }, [isActive, loadReferralData]);
 
   useEffect(() => {
+    if (!isActive) return;
+    let lastResumeAt = 0;
     const refreshReferralData = () => {
-      if (document.visibilityState === 'visible') void loadReferralData();
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastResumeAt < 1500) return;
+      lastResumeAt = now;
+      void loadReferralData();
     };
 
     window.addEventListener('focus', refreshReferralData);
@@ -65,7 +72,7 @@ export function ReferralsScreen() {
       window.removeEventListener('focus', refreshReferralData);
       document.removeEventListener('visibilitychange', refreshReferralData);
     };
-  }, [loadReferralData]);
+  }, [isActive, loadReferralData]);
 
   if (!profile) return null;
 

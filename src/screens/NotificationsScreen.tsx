@@ -11,6 +11,7 @@ import {
   fetchNotifications, markNotificationRead, markAllNotificationsRead,
   fetchWithdrawalRequests, claimBonusSpinGrant,
 } from '@/lib/api';
+import { promiseWithTimeout } from '@/lib/requestCache';
 import { supabase, type Notification, type WithdrawalRequest } from '@/lib/supabase';
 import { formatBalance, formatDateTime, toUserFriendlyAddress } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
@@ -135,7 +136,7 @@ function NotificationIcon({ type, withdrawalStatus }: { type: string; withdrawal
   return <Bell size={18} className="text-aurevix-sky" />;
 }
 
-export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, onOpenSpin, onOpenDeposit, onOpenReferrals }: { onBack: () => void; onOpenSupport: (messageId: string | null) => void; onOpenWithdrawal: (requestId: string) => void; onOpenSpin: () => void; onOpenDeposit: () => void; onOpenReferrals: () => void }) {
+export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, onOpenSpin, onOpenDeposit, onOpenReferrals, isActive = true }: { onBack: () => void; onOpenSupport: (messageId: string | null) => void; onOpenWithdrawal: (requestId: string) => void; onOpenSpin: () => void; onOpenDeposit: () => void; onOpenReferrals: () => void; isActive?: boolean }) {
   const { profile } = useProfile();
   const { t } = useLanguage();
   const { play } = useSound();
@@ -158,12 +159,16 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
     if (showLoader) setLoading(true);
     setError(false);
 
-    const result = await Promise.race([
-      fetchNotifications(profile.id),
-      new Promise<{ data: Notification[]; error: string }>((resolve) => {
-        window.setTimeout(() => resolve({ data: [], error: 'timeout' }), 10000);
-      }),
-    ]);
+    let result: { data: Notification[]; error: string | null };
+    try {
+      result = await promiseWithTimeout(
+        fetchNotifications(profile.id),
+        10000,
+        'timeout',
+      );
+    } catch {
+      result = { data: [], error: 'timeout' };
+    }
 
     if (result.error) setError(true);
     setNotifications(result.data);
@@ -175,12 +180,18 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
   };
 
   useEffect(() => {
-    void loadNotifications(true);
+    if (!isActive) return;
+    let lastResumeAt = 0;
+    void loadNotifications(notifications.length === 0);
     const interval = window.setInterval(() => {
       if (document.visibilityState === 'visible') void loadNotifications();
     }, 8000);
     const refreshOnResume = () => {
-      if (document.visibilityState === 'visible') void loadNotifications();
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastResumeAt < 1500) return;
+      lastResumeAt = now;
+      void loadNotifications();
     };
     document.addEventListener('visibilitychange', refreshOnResume);
     window.addEventListener('focus', refreshOnResume);
@@ -189,13 +200,13 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
       document.removeEventListener('visibilitychange', refreshOnResume);
       window.removeEventListener('focus', refreshOnResume);
     };
-  }, [profile?.id]);
+  }, [profile?.id, isActive]);
 
   useEffect(() => {
     if (!profile) return;
     const channel = supabase
       .channel(`notifications-user-events:${profile.id}`)
-      .on('broadcast', { event: 'notifications:changed' }, () => { void loadNotifications(); })
+      .on('broadcast', { event: 'notifications:changed' }, () => { if (isActive) void loadNotifications(); })
       .on('broadcast', { event: 'support:deleted' }, (payload) => {
         const deletedIds: string[] = payload?.payload?.support_messages_deleted ?? [];
         if (deletedIds.length > 0) {
@@ -208,10 +219,10 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
           return deletedIds.includes(current.support_message_id) ? null : current;
         });
       })
-      .on('broadcast', { event: 'support:replied' }, () => { void loadNotifications(); })
+      .on('broadcast', { event: 'support:replied' }, () => { if (isActive) void loadNotifications(); })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [profile?.id]);
+  }, [profile?.id, isActive]);
 
   const unreadCount = notifications.filter((notification) => !notification.read_at).length;
 

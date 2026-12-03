@@ -86,7 +86,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
   const [bonusClaimMsg, setBonusClaimMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
-  useInterval(() => setNow(Date.now()), bonusClaim ? 1000 : null);
+  useInterval(() => setNow(Date.now()), isActive && bonusClaim ? 1000 : null);
 
   useEffect(() => {
     void fetchSpinPrizesResult().then(({ data }) => {

@@ -1,9 +1,11 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import {
   corsPreflightResponse,
   createJsonResponder,
   escapeHtml,
+  fetchWithTimeout,
   getAppUrl,
+  getServiceSupabaseClient,
   isUuid,
   verifyTelegramInitDataHmac,
 } from '../_shared/config.ts';
@@ -28,7 +30,7 @@ type RequestBody = {
 
 async function sendTelegramMessage(botToken: string, chatId: number, text: string): Promise<number> {
   const appUrl = getAppUrl();
-  const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+  const telegramResponse = await fetchWithTimeout(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -37,7 +39,7 @@ async function sendTelegramMessage(botToken: string, chatId: number, text: strin
       parse_mode: 'HTML',
       ...(appUrl ? { reply_markup: { inline_keyboard: [[{ text: 'Open AUREVIX', web_app: { url: appUrl } }]] } } : {}),
     }),
-  });
+  }, 8000);
   const data = await telegramResponse.json().catch(() => null) as { ok?: boolean; result?: { message_id?: number }; description?: string } | null;
   if (!telegramResponse.ok || !data?.ok || typeof data.result?.message_id !== 'number') {
     throw new Error(data?.description || 'Telegram message could not be sent');
@@ -45,7 +47,7 @@ async function sendTelegramMessage(botToken: string, chatId: number, text: strin
   return data.result.message_id;
 }
 
-async function deliverTelegram(supabase: ReturnType<typeof createClient>, botToken: string, eventKey: string, chatId: number, text: string) {
+async function deliverTelegram(supabase: SupabaseClient, botToken: string, eventKey: string, chatId: number, text: string) {
   const { data: claimToken, error: claimError } = await supabase.rpc('claim_withdrawal_telegram_delivery', { p_event_key: eventKey });
   if (claimError) throw new Error('Telegram delivery claim failed');
   if (!claimToken) return { sent: true, duplicate: true };
@@ -98,7 +100,7 @@ Deno.serve(async (req: Request) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     if (!supabaseUrl || !serviceKey) return response({ error: 'SERVICE_UNAVAILABLE' }, 503);
-    const supabase = createClient(supabaseUrl, serviceKey);
+    const supabase = getServiceSupabaseClient(supabaseUrl, serviceKey);
     const { data, error } = await supabase.rpc('request_withdrawal', {
       p_profile_id: body.profileId,
       p_amount: body.amount,

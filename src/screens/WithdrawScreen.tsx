@@ -43,7 +43,7 @@ function withdrawalErrorText(code: WithdrawalErrorCode, t: ReturnType<typeof use
   }
 }
 
-export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void; focusRequestId?: string }) {
+export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { onBack: () => void; focusRequestId?: string; isActive?: boolean }) {
   const { profile, refresh } = useProfile();
   const { connected, walletAddress, rawAddress, connect, walletError } = useWallet();
   const { t } = useLanguage();
@@ -72,8 +72,9 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
 
   // Load withdrawal requests
   useEffect(() => {
-    if (!profile) return;
+    if (!profile || !isActive) return;
     let active = true;
+    let lastResumeAt = 0;
     void refresh();
     void loadMinimum();
     const loadRequests = async () => {
@@ -94,11 +95,13 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
       }
     }, 8000);
     const refreshOnResume = () => {
-      if (document.visibilityState === 'visible') {
-        void refresh();
-        void loadRequests();
-        void loadMinimum();
-      }
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastResumeAt < 1500) return;
+      lastResumeAt = now;
+      void refresh();
+      void loadRequests();
+      void loadMinimum();
     };
     document.addEventListener('visibilitychange', refreshOnResume);
     window.addEventListener('focus', refreshOnResume);
@@ -108,7 +111,7 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
       document.removeEventListener('visibilitychange', refreshOnResume);
       window.removeEventListener('focus', refreshOnResume);
     };
-  }, [profile?.id, refresh, loadMinimum]);
+  }, [profile?.id, profile?.tg_id, isActive, refresh, loadMinimum]);
 
   useEffect(() => {
     if (focusRequestId && requests.length > 0) {

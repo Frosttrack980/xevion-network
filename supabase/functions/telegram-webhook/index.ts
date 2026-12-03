@@ -1,9 +1,10 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
   constantTimeEqual,
   corsPreflightResponse,
   createJsonResponder,
+  fetchWithTimeout,
   getAppUrl,
+  getServiceSupabaseClient,
   getTelegramWebhookSecret,
 } from '../_shared/config.ts';
 
@@ -44,7 +45,7 @@ Deno.serve(async (req: Request) => {
       const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
       if (!joinChatId || !joinTgId || !supabaseUrl || !serviceKey) return response({ ok: true });
 
-      const supabase = createClient(supabaseUrl, serviceKey);
+      const supabase = getServiceSupabaseClient(supabaseUrl, serviceKey);
       const chatIdText = String(joinChatId);
       const { data: joinTasks, error: joinTaskError } = await supabase
         .from('tasks')
@@ -120,7 +121,7 @@ Deno.serve(async (req: Request) => {
     const webAppUrl = new URL(`${appUrl}/`);
     if (referralPayload) webAppUrl.searchParams.set('startapp', referralPayload);
 
-    const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    const telegramResponse = await fetchWithTimeout(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -144,7 +145,7 @@ Deno.serve(async (req: Request) => {
           ]],
         },
       }),
-    });
+    }, 8000);
 
     const telegramResult = await telegramResponse.json().catch(() => null) as { ok?: boolean } | null;
     if (!telegramResponse.ok || !telegramResult?.ok) {

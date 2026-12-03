@@ -1,8 +1,8 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
   corsPreflightResponse,
   createJsonResponder,
   fetchLiveTonMarketPrice,
+  getServiceSupabaseClient,
   isUuid,
   verifyTelegramInitDataHmac,
 } from '../_shared/config.ts';
@@ -90,7 +90,7 @@ Deno.serve(async (req: Request) => {
       params.p_ton_market_price = marketPrice;
     }
 
-    const supabase = createClient(supabaseUrl, serviceKey);
+    const supabase = getServiceSupabaseClient(supabaseUrl, serviceKey);
     const { data, error } = await supabase.rpc(body.rpc, params);
     if (error) {
       console.error('rpc', body.rpc, error);

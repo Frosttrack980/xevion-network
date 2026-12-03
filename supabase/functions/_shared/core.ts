@@ -665,88 +665,205 @@ function isValidTonUsdPrice(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1_000_000;
 }
 
+export async function fetchWithTimeout(
+  url: RequestInfo | URL,
+  init: RequestInit = {},
+  timeoutMs = 8000,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Response> {
+  const controller = new AbortController();
+  const externalSignal = init.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchImpl(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeout);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+}
+
+export function createTtlCoalescer<V>(
+  ttlMs: number,
+  maxEntries = 200,
+  nowFn: () => number = () => Date.now(),
+) {
+  const cache = new Map<string, { value: V; expiresAt: number }>();
+  const inFlight = new Map<string, Promise<V>>();
+
+  const prune = (now: number) => {
+    for (const [key, entry] of cache.entries()) {
+      if (now >= entry.expiresAt) cache.delete(key);
+    }
+    while (cache.size > maxEntries) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey === undefined) break;
+      cache.delete(oldestKey);
+    }
+  };
+
+  return {
+    async run(key: string, loader: () => Promise<V>, bypassCache = false): Promise<V> {
+      const now = nowFn();
+      if (!bypassCache) {
+        const cached = cache.get(key);
+        if (cached && now < cached.expiresAt) {
+          return cached.value;
+        }
+      }
+
+      const existing = inFlight.get(key);
+      if (existing) {
+        return existing;
+      }
+
+      const promise = (async () => {
+        const value = await loader();
+        const completedAt = nowFn();
+        cache.set(key, { value, expiresAt: completedAt + ttlMs });
+        if (cache.size > maxEntries) prune(completedAt);
+        return value;
+      })().finally(() => {
+        if (inFlight.get(key) === promise) {
+          inFlight.delete(key);
+        }
+      });
+
+      inFlight.set(key, promise);
+      return promise;
+    },
+    invalidate(key?: string) {
+      if (key === undefined) {
+        cache.clear();
+      } else {
+        cache.delete(key);
+      }
+    },
+  };
+}
+
 async function fetchJsonWithTimeout(
   fetchImpl: typeof fetch,
   url: string,
-  timeoutMs = 4500,
+  timeoutMs = 3500,
 ): Promise<unknown | null> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const resp = await fetchImpl(url, {
-      signal: controller.signal,
-      headers: { Accept: 'application/json' },
-    });
+    const resp = await fetchWithTimeout(
+      url,
+      { headers: { Accept: 'application/json' } },
+      timeoutMs,
+      fetchImpl,
+    );
     if (!resp.ok) return null;
     return await resp.json().catch(() => null);
   } catch {
     return null;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
 const TON_PRICE_CACHE_TTL_MS = 15_000;
-let cachedTonPrice: { value: number; expiresAt: number } | null = null;
+const TON_PRICE_STALE_FALLBACK_TTL_MS = 300_000;
+let cachedTonPrice: { value: number; expiresAt: number; staleUntil: number } | null = null;
+let inFlightTonPrice: Promise<number | null> | null = null;
 
-export async function fetchLiveTonMarketPrice(fetchImpl: typeof fetch = fetch): Promise<number | null> {
-  const useCache = fetchImpl === fetch;
-  if (useCache && cachedTonPrice && Date.now() < cachedTonPrice.expiresAt) {
-    return cachedTonPrice.value;
-  }
-
-  let resolvedPrice: number | null = null;
-
+async function resolveTonUsdFromProviders(fetchImpl: typeof fetch): Promise<number | null> {
   const coingecko = await fetchJsonWithTimeout(
     fetchImpl,
     'https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd',
   ) as { ['the-open-network']?: { usd?: unknown } } | null;
   const cgPrice = coingecko?.['the-open-network']?.usd;
   if (isValidTonUsdPrice(cgPrice)) {
-    resolvedPrice = cgPrice;
+    return cgPrice;
   }
 
-  if (resolvedPrice === null) {
-    const tonapi = await fetchJsonWithTimeout(
-      fetchImpl,
-      'https://tonapi.io/v2/rates?tokens=ton&currencies=usd',
-    ) as { rates?: { TON?: { prices?: { USD?: unknown } } } } | null;
-    const tonapiPrice = tonapi?.rates?.TON?.prices?.USD;
-    if (isValidTonUsdPrice(tonapiPrice)) {
-      resolvedPrice = tonapiPrice;
+  const tonapi = await fetchJsonWithTimeout(
+    fetchImpl,
+    'https://tonapi.io/v2/rates?tokens=ton&currencies=usd',
+  ) as { rates?: { TON?: { prices?: { USD?: unknown } } } } | null;
+  const tonapiPrice = tonapi?.rates?.TON?.prices?.USD;
+  if (isValidTonUsdPrice(tonapiPrice)) {
+    return tonapiPrice;
+  }
+
+  const binance = await fetchJsonWithTimeout(
+    fetchImpl,
+    'https://api.binance.com/api/v3/ticker/price?symbol=TONUSDT',
+  ) as { price?: unknown } | null;
+  const binancePrice = typeof binance?.price === 'string' || typeof binance?.price === 'number'
+    ? Number(binance.price)
+    : NaN;
+  if (isValidTonUsdPrice(binancePrice)) {
+    return binancePrice;
+  }
+
+  const okx = await fetchJsonWithTimeout(
+    fetchImpl,
+    'https://www.okx.com/api/v5/market/ticker?instId=TON-USDT',
+  ) as { data?: Array<{ last?: unknown }> } | null;
+  const okxRaw = okx?.data?.[0]?.last;
+  const okxPrice = typeof okxRaw === 'string' || typeof okxRaw === 'number' ? Number(okxRaw) : NaN;
+  if (isValidTonUsdPrice(okxPrice)) {
+    return okxPrice;
+  }
+
+  return null;
+}
+
+export async function fetchLiveTonMarketPrice(fetchImpl: typeof fetch = fetch): Promise<number | null> {
+  const useCache = fetchImpl === fetch;
+  const now = Date.now();
+  if (useCache && cachedTonPrice && now < cachedTonPrice.expiresAt) {
+    return cachedTonPrice.value;
+  }
+
+  if (useCache && inFlightTonPrice) {
+    return inFlightTonPrice;
+  }
+
+  const runLookup = async (): Promise<number | null> => {
+    const resolvedPrice = await resolveTonUsdFromProviders(fetchImpl);
+    if (resolvedPrice !== null) {
+      if (useCache) {
+        const ts = Date.now();
+        cachedTonPrice = {
+          value: resolvedPrice,
+          expiresAt: ts + TON_PRICE_CACHE_TTL_MS,
+          staleUntil: ts + TON_PRICE_STALE_FALLBACK_TTL_MS,
+        };
+      }
+      return resolvedPrice;
     }
-  }
 
-  if (resolvedPrice === null) {
-    const binance = await fetchJsonWithTimeout(
-      fetchImpl,
-      'https://api.binance.com/api/v3/ticker/price?symbol=TONUSDT',
-    ) as { price?: unknown } | null;
-    const binancePrice = typeof binance?.price === 'string' || typeof binance?.price === 'number'
-      ? Number(binance.price)
-      : NaN;
-    if (isValidTonUsdPrice(binancePrice)) {
-      resolvedPrice = binancePrice;
+    if (useCache && cachedTonPrice && Date.now() < cachedTonPrice.staleUntil) {
+      return cachedTonPrice.value;
     }
+
+    return null;
+  };
+
+  if (!useCache) {
+    return runLookup();
   }
 
-  if (resolvedPrice === null) {
-    const okx = await fetchJsonWithTimeout(
-      fetchImpl,
-      'https://www.okx.com/api/v5/market/ticker?instId=TON-USDT',
-    ) as { data?: Array<{ last?: unknown }> } | null;
-    const okxRaw = okx?.data?.[0]?.last;
-    const okxPrice = typeof okxRaw === 'string' || typeof okxRaw === 'number' ? Number(okxRaw) : NaN;
-    if (isValidTonUsdPrice(okxPrice)) {
-      resolvedPrice = okxPrice;
+  const pending = runLookup().finally(() => {
+    if (inFlightTonPrice === pending) {
+      inFlightTonPrice = null;
     }
-  }
-
-  if (resolvedPrice !== null && useCache) {
-    cachedTonPrice = { value: resolvedPrice, expiresAt: Date.now() + TON_PRICE_CACHE_TTL_MS };
-  }
-
-  return resolvedPrice;
+  });
+  inFlightTonPrice = pending;
+  return pending;
 }
 
 export const LEGACY_PLACEHOLDER_TON_ADDRESS = 'UQC7glmir0F6g6CTttN3SrPpHLmY6bP3VBY0JqtiRpeZYB0E';

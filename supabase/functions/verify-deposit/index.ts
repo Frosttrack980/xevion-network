@@ -1,9 +1,9 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
 import { Cell, loadMessage, beginCell, type Message } from 'npm:@ton/core@0.63.1';
 import {
   corsPreflightResponse,
   createJsonResponder,
   getFallbackTonAddress,
+  getServiceSupabaseClient,
   isAdminAuthorized,
   isPlaceholderValue,
   isTerminalDepositCreditError,
@@ -239,7 +239,7 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: 'Server misconfiguration' }, 500);
     }
 
-    const supabase = createClient(supabaseUrl, serviceKey);
+    const supabase = getServiceSupabaseClient(supabaseUrl, serviceKey);
 
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object' || Array.isArray(body)) {

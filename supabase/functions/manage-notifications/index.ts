@@ -1,11 +1,13 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
   corsPreflightResponse,
   createJsonResponder,
   escapeHtml,
+  fetchWithTimeout,
   getAppUrl,
+  getServiceSupabaseClient,
   isAdminAuthorized,
   isUuid,
+  runWithConcurrency,
   sanitizePostgrestSearch,
   verifyTelegramInitDataHmac,
 } from '../_shared/config.ts';
@@ -30,7 +32,7 @@ async function verifyTelegramInitData(initData: string): Promise<{ id: number } 
 }
 
 async function getServiceClient() {
-  return createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  return getServiceSupabaseClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 }
 
 function validateAnnouncement(body: AnnouncementBody | null) {
@@ -201,33 +203,46 @@ Deno.serve(async (req: Request) => {
       const appUrl = getAppUrl();
       if (announcement.deliveryChannel !== 'bot' && botToken) {
         const telegramApiUrl = `https://api.telegram.org/bot${botToken}/sendMessage`;
-        for (const recipient of recipients) {
-          if (!recipient.tg_id) continue;
-          const telegramResponse = await fetch(telegramApiUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              chat_id: recipient.tg_id,
-              text: `<b>${escapeHtml(announcement.title)}</b>\n\n${escapeHtml(announcement.message)}`,
-              parse_mode: 'HTML',
-              ...(appUrl ? {
-                reply_markup: {
-                  inline_keyboard: [[
-                    { text: 'Open AUREVIX', web_app: { url: appUrl } },
-                  ]],
-                },
-              } : {}),
-            }),
-          });
-          const telegramData = await telegramResponse.json().catch(() => null);
-          if (telegramData?.ok) {
-            telegramSentCount += 1;
-            const notificationId = notificationIdByProfileId.get(recipient.id);
-            const telegramMessageId = telegramData.result?.message_id;
-            if (notificationId && typeof telegramMessageId === 'number') {
-              await supabase.from('notifications').update({ telegram_message_id: telegramMessageId }).eq('id', notificationId);
+        const eligibleRecipients = recipients.filter((recipient) => Boolean(recipient.tg_id));
+        const TELEGRAM_PACE_SIZE = 20;
+        for (let i = 0; i < eligibleRecipients.length; i += TELEGRAM_PACE_SIZE) {
+          const chunk = eligibleRecipients.slice(i, i + TELEGRAM_PACE_SIZE);
+          await runWithConcurrency(chunk, 10, async (recipient) => {
+            try {
+              const telegramResponse = await fetchWithTimeout(telegramApiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  chat_id: recipient.tg_id,
+                  text: `<b>${escapeHtml(announcement.title)}</b>\n\n${escapeHtml(announcement.message)}`,
+                  parse_mode: 'HTML',
+                  ...(appUrl ? {
+                    reply_markup: {
+                      inline_keyboard: [[
+                        { text: 'Open AUREVIX', web_app: { url: appUrl } },
+                      ]],
+                    },
+                  } : {}),
+                }),
+              }, 8000);
+              const telegramData = await telegramResponse.json().catch(() => null);
+              if (telegramData?.ok) {
+                telegramSentCount += 1;
+                const notificationId = notificationIdByProfileId.get(recipient.id);
+                const telegramMessageId = telegramData.result?.message_id;
+                if (notificationId && typeof telegramMessageId === 'number') {
+                  await supabase.from('notifications').update({ telegram_message_id: telegramMessageId }).eq('id', notificationId);
+                }
+              } else {
+                telegramFailureCount += 1;
+              }
+            } catch {
+              telegramFailureCount += 1;
             }
-          } else telegramFailureCount += 1;
+          });
+          if (i + TELEGRAM_PACE_SIZE < eligibleRecipients.length) {
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+          }
         }
       } else if (announcement.deliveryChannel !== 'bot') {
         telegramFailureCount = recipients.filter((recipient) => Boolean(recipient.tg_id)).length;
@@ -268,18 +283,22 @@ Deno.serve(async (req: Request) => {
         const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
         if (botToken) {
           const telegramApiUrl = `https://api.telegram.org/bot${botToken}/deleteMessage`;
-          for (const notification of campaignNotifications ?? []) {
+          await runWithConcurrency(campaignNotifications ?? [], 10, async (notification) => {
             const tgId = telegramRecipients.get(notification.profile_id);
-            if (!tgId || !notification.telegram_message_id) continue;
-            const telegramResponse = await fetch(telegramApiUrl, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ chat_id: tgId, message_id: notification.telegram_message_id }),
-            });
-            const telegramData = await telegramResponse.json().catch(() => null);
-            if (telegramData?.ok) telegramDeletedCount += 1;
-            else telegramFailureCount += 1;
-          }
+            if (!tgId || !notification.telegram_message_id) return;
+            try {
+              const telegramResponse = await fetchWithTimeout(telegramApiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ chat_id: tgId, message_id: notification.telegram_message_id }),
+              }, 8000);
+              const telegramData = await telegramResponse.json().catch(() => null);
+              if (telegramData?.ok) telegramDeletedCount += 1;
+              else telegramFailureCount += 1;
+            } catch {
+              telegramFailureCount += 1;
+            }
+          });
         } else {
           telegramFailureCount = campaignNotifications?.length ?? 0;
         }
@@ -315,30 +334,34 @@ Deno.serve(async (req: Request) => {
       const appUrl = getAppUrl();
       if (botToken) {
         const telegramApiUrl = `https://api.telegram.org/bot${botToken}/editMessageText`;
-        for (const notification of campaignNotifications ?? []) {
+        await runWithConcurrency(campaignNotifications ?? [], 10, async (notification) => {
           const tgId = telegramRecipients.get(notification.profile_id);
-          if (!tgId || !notification.telegram_message_id) continue;
-          const telegramResponse = await fetch(telegramApiUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              chat_id: tgId,
-              message_id: notification.telegram_message_id,
-              text: `<b>${escapeHtml(title)}</b>\n\n${escapeHtml(message)}`,
-              parse_mode: 'HTML',
-              ...(appUrl ? {
-                reply_markup: {
-                  inline_keyboard: [[
-                    { text: 'Open AUREVIX', web_app: { url: appUrl } },
-                  ]],
-                },
-              } : {}),
-            }),
-          });
-          const telegramData = await telegramResponse.json().catch(() => null);
-          if (telegramData?.ok) telegramUpdatedCount += 1;
-          else telegramFailureCount += 1;
-        }
+          if (!tgId || !notification.telegram_message_id) return;
+          try {
+            const telegramResponse = await fetchWithTimeout(telegramApiUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                chat_id: tgId,
+                message_id: notification.telegram_message_id,
+                text: `<b>${escapeHtml(title)}</b>\n\n${escapeHtml(message)}`,
+                parse_mode: 'HTML',
+                ...(appUrl ? {
+                  reply_markup: {
+                    inline_keyboard: [[
+                      { text: 'Open AUREVIX', web_app: { url: appUrl } },
+                    ]],
+                  },
+                } : {}),
+              }),
+            }, 8000);
+            const telegramData = await telegramResponse.json().catch(() => null);
+            if (telegramData?.ok) telegramUpdatedCount += 1;
+            else telegramFailureCount += 1;
+          } catch {
+            telegramFailureCount += 1;
+          }
+        });
       } else {
         telegramFailureCount = campaignNotifications?.length ?? 0;
       }

@@ -1,9 +1,11 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import {
   corsPreflightResponse,
   createJsonResponder,
+  fetchWithTimeout,
   getEnv,
   getMiniAppButtonUrl,
+  getServiceSupabaseClient,
   isAdminAuthorized,
   isUuid,
 } from '../_shared/config.ts';
@@ -48,7 +50,7 @@ function supportReplyInlineKeyboard() {
 }
 
 async function broadcastSupportEvent(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   profileId: string,
   event: 'support:deleted' | 'support:replied' | 'notifications:changed',
   payload: Record<string, unknown>,
@@ -100,7 +102,7 @@ Deno.serve(async (req: Request) => {
     if (!supabaseUrl || !serviceKey) {
       return jsonResponse({ error: 'Server misconfiguration' }, 500);
     }
-    const supabase = createClient(supabaseUrl, serviceKey);
+    const supabase = getServiceSupabaseClient(supabaseUrl, serviceKey);
 
     const url = new URL(req.url);
 
@@ -180,25 +182,29 @@ Deno.serve(async (req: Request) => {
       if (botToken) {
         const telegramApiUrl = `https://api.telegram.org/bot${botToken}/${message.telegram_message_id ? 'editMessageText' : 'sendMessage'}`;
 
-        const tgResponse = await fetch(telegramApiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...(message.telegram_message_id
-              ? { chat_id: message.tg_id, message_id: message.telegram_message_id }
-              : { chat_id: message.tg_id }),
-            text: supportReplyTelegramText(),
-            parse_mode: 'HTML',
-            ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
-          }),
-        });
+        try {
+          const tgResponse = await fetchWithTimeout(telegramApiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...(message.telegram_message_id
+                ? { chat_id: message.tg_id, message_id: message.telegram_message_id }
+                : { chat_id: message.tg_id }),
+              text: supportReplyTelegramText(),
+              parse_mode: 'HTML',
+              ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+            }),
+          }, 8000);
 
-        const tgData = await tgResponse.json().catch(() => null);
-        if (tgData?.ok) {
-          telegramSent = true;
-          telegramMessageId = typeof tgData.result?.message_id === 'number' ? tgData.result.message_id : message.telegram_message_id ?? null;
-        } else {
-          telegramWarning = `Telegram send failed: ${tgData?.description || 'Unknown error'}. Reply saved in-app only.`;
+          const tgData = await tgResponse.json().catch(() => null);
+          if (tgData?.ok) {
+            telegramSent = true;
+            telegramMessageId = typeof tgData.result?.message_id === 'number' ? tgData.result.message_id : message.telegram_message_id ?? null;
+          } else {
+            telegramWarning = `Telegram send failed: ${tgData?.description || 'Unknown error'}. Reply saved in-app only.`;
+          }
+        } catch (tgErr) {
+          telegramWarning = `Telegram send failed: ${tgErr instanceof Error ? tgErr.message : 'Request timed out'}. Reply saved in-app only.`;
         }
       } else {
         telegramWarning = 'TELEGRAM_BOT_TOKEN not set. Reply saved in-app only.';
@@ -290,21 +296,25 @@ Deno.serve(async (req: Request) => {
         const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
         const replyMarkup = supportReplyInlineKeyboard();
         if (botToken && message.telegram_message_id) {
-          const tgResponse = await fetch(`https://api.telegram.org/bot${botToken}/editMessageText`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              chat_id: message.tg_id,
-              message_id: message.telegram_message_id,
-              text: supportReplyTelegramText(),
-              parse_mode: 'HTML',
-              ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
-            }),
-          });
-          const tgData = await tgResponse.json().catch(() => null);
-          const telegramDescription = typeof tgData?.description === 'string' ? tgData.description : '';
-          const messageWasUnchanged = telegramDescription.toLowerCase().includes('message is not modified');
-          if (!tgData?.ok && !messageWasUnchanged) {
+          try {
+            const tgResponse = await fetchWithTimeout(`https://api.telegram.org/bot${botToken}/editMessageText`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                chat_id: message.tg_id,
+                message_id: message.telegram_message_id,
+                text: supportReplyTelegramText(),
+                parse_mode: 'HTML',
+                ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+              }),
+            }, 8000);
+            const tgData = await tgResponse.json().catch(() => null);
+            const telegramDescription = typeof tgData?.description === 'string' ? tgData.description : '';
+            const messageWasUnchanged = telegramDescription.toLowerCase().includes('message is not modified');
+            if (!tgData?.ok && !messageWasUnchanged) {
+              telegramWarning = 'The in-app reply was updated, but Telegram could not update the older message.';
+            }
+          } catch {
             telegramWarning = 'The in-app reply was updated, but Telegram could not update the older message.';
           }
         } else if (!message.telegram_message_id) {
@@ -341,13 +351,17 @@ Deno.serve(async (req: Request) => {
       let telegramWarning: string | null = null;
       const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
       if (botToken && message.telegram_message_id) {
-        const tgResponse = await fetch(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chat_id: message.tg_id, message_id: message.telegram_message_id }),
-        });
-        const tgData = await tgResponse.json().catch(() => null);
-        if (!tgData?.ok) telegramWarning = tgData?.description || 'Telegram message could not be deleted.';
+        try {
+          const tgResponse = await fetchWithTimeout(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: message.tg_id, message_id: message.telegram_message_id }),
+          }, 8000);
+          const tgData = await tgResponse.json().catch(() => null);
+          if (!tgData?.ok) telegramWarning = tgData?.description || 'Telegram message could not be deleted.';
+        } catch {
+          telegramWarning = 'Telegram message could not be deleted.';
+        }
       } else if (!message.telegram_message_id) {
         telegramWarning = 'This older reply has no Telegram message link, so only the in-app copy was removed.';
       }

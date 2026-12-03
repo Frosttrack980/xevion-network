@@ -4,6 +4,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
 import { useWallet } from '@/hooks/useWallet';
 import { executeSwap, fetchSwapHistory, fetchSwapSettingsResult } from '@/lib/api';
+import { createAsyncCoalescer, promiseWithTimeout } from '@/lib/requestCache';
 import { formatBalance, formatDateTime } from '@/lib/format';
 import { haptic } from '@/lib/telegram';
 import { supabase } from '@/lib/supabase';
@@ -19,6 +20,7 @@ const REQUIRED_SWAP_FEE = 0.1;
 type Direction = 'mnx_to_ton' | 'ton_to_mnx';
 
 const PRICE_FALLBACK_TIMEOUT_MS = 4500;
+const liveTonPriceCoalescer = createAsyncCoalescer<number | null>(15_000, 2);
 
 function isValidPrice(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1_000_000;
@@ -38,9 +40,13 @@ async function fetchJsonPrice(url: string): Promise<unknown | null> {
   }
 }
 
-async function fetchLiveTonPrice(): Promise<number | null> {
+async function loadLiveTonPriceUncached(): Promise<number | null> {
   try {
-    const { data, error } = await supabase.functions.invoke('ton-market-price', { method: 'GET' });
+    const { data, error } = await promiseWithTimeout(
+      supabase.functions.invoke('ton-market-price', { method: 'GET' }),
+      PRICE_FALLBACK_TIMEOUT_MS,
+      'Price lookup timed out',
+    );
     const edgePrice = (data as { price?: unknown } | null)?.price;
     if (!error && isValidPrice(edgePrice)) return edgePrice;
   } catch {
@@ -70,7 +76,18 @@ async function fetchLiveTonPrice(): Promise<number | null> {
   return null;
 }
 
-export function SwapScreen({ onBack }: { onBack: () => void }) {
+function fetchLiveTonPrice(forceRefresh = false): Promise<number | null> {
+  return liveTonPriceCoalescer.run(
+    'ton-usd',
+    loadLiveTonPriceUncached,
+    {
+      bypassCache: forceRefresh,
+      shouldCache: (price) => price !== null,
+    },
+  );
+}
+
+export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; isActive?: boolean }) {
   const { profile, refresh, miningRate } = useProfile();
   const { connected } = useWallet();
   const { t } = useLanguage();
@@ -115,7 +132,7 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
   }, []);
 
   useEffect(() => {
-    if (!profile) return;
+    if (!profile || !isActive) return;
     let active = true;
     const load = async () => {
       const rows = await fetchSwapHistory(profile.id, profile.tg_id);
@@ -123,10 +140,10 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
     };
     void load();
     return () => { active = false; };
-  }, [profile?.id]);
+  }, [profile?.id, profile?.tg_id, isActive]);
 
-  const loadPrice = useCallback(async () => {
-    const price = await fetchLiveTonPrice();
+  const loadPrice = useCallback(async (forceRefresh = false) => {
+    const price = await fetchLiveTonPrice(forceRefresh);
     if (price !== null) {
       setTonPrice(price);
       setPriceLoadFailed(false);
@@ -139,17 +156,28 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
   const hasTonPrice = tonPrice !== null;
 
   useEffect(() => {
+    if (!isActive) return;
     let active = true;
     const tick = async () => {
-      if (!active) return;
+      if (!active || document.visibilityState !== 'visible') return;
       await loadPrice();
     };
     void tick();
-    const interval = setInterval(() => {
+    const interval = window.setInterval(() => {
       void tick();
-    }, hasTonPrice ? 15000 : 5000);
-    return () => { active = false; clearInterval(interval); };
-  }, [loadPrice, hasTonPrice]);
+    }, hasTonPrice ? 15000 : 8000);
+    const onResume = () => {
+      if (document.visibilityState === 'visible') {
+        void tick();
+      }
+    };
+    document.addEventListener('visibilitychange', onResume);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onResume);
+    };
+  }, [isActive, loadPrice, hasTonPrice]);
 
   const switchDirection = () => {
     haptic('light');
@@ -284,7 +312,7 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
       {rate === null && priceLoadFailed && !error && (
         <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-300">
           <span className="flex items-center gap-2"><AlertCircle size={14} className="shrink-0" />{t.swap_price_error}</span>
-          <button type="button" onClick={() => void loadPrice()} className="shrink-0 font-bold underline underline-offset-2 hover:text-white">{t.retry}</button>
+          <button type="button" onClick={() => void loadPrice(true)} className="shrink-0 font-bold underline underline-offset-2 hover:text-white">{t.retry}</button>
         </div>
       )}
       {error && <ErrorMessage message={error} />}

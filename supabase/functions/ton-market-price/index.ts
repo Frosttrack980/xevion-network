@@ -9,8 +9,12 @@ Deno.serve(async (req: Request) => {
 
   const price = await fetchLiveTonMarketPrice();
   if (price === null) {
-    return json({ error: 'Market price unavailable' }, 502);
+    return json({ error: 'Market price unavailable' }, 502, { 'Cache-Control': 'no-store' });
   }
 
-  return json({ price });
+  return json(
+    { price },
+    200,
+    { 'Cache-Control': 'public, max-age=15, stale-while-revalidate=30' },
+  );
 });

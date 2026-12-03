@@ -3,8 +3,10 @@ import {
   buildCorsHeadersFromOrigin,
   constantTimeEqual,
   crc16xmodem,
+  createTtlCoalescer,
   decodeTonAddress,
   escapeHtml,
+  fetchWithTimeout,
   getEnvValue,
   isAdminSecretMatch,
   isPlaceholderValue,
@@ -32,6 +34,11 @@ import {
   verifyTelegramInitDataHmac,
   verifyTelegramInitDataHmacDetailed,
 } from '../supabase/functions/_shared/core.ts';
+import {
+  createAsyncCoalescer,
+  createTrailingCooldown,
+  promiseWithTimeout,
+} from '../src/lib/requestCache.ts';
 import {
   filterDepositsForRetry,
   resolveVerifyDepositInvokeResult,
@@ -1841,4 +1848,156 @@ describe('Pre-launch remediation invariants & regression suite', () => {
     expect(useWalletSrc).toContain('return createBundledWalletsResponse();');
   });
 });
+
+describe('High-traffic concurrency, coalescing, caching & timeout resilience', () => {
+  test('createTtlCoalescer deduplicates concurrent calls, expires entries on TTL, and does not cache rejections', async () => {
+    let now = 1_000;
+    const coalescer = createTtlCoalescer<string>(5_000, 2, () => now);
+    let loaderCalls = 0;
+
+    // 10 concurrent calls for the same key execute loader only once
+    const batch = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        coalescer.run('catalog:plans', async () => {
+          loaderCalls += 1;
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          return `plans-v${loaderCalls}`;
+        }),
+      ),
+    );
+    expect(loaderCalls).toBe(1);
+    expect(new Set(batch)).toEqual(new Set(['plans-v1']));
+
+    // Subsequent call within TTL returns cached value without invoking loader
+    now += 4_000;
+    expect(await coalescer.run('catalog:plans', async () => {
+      loaderCalls += 1;
+      return 'plans-v2';
+    })).toBe('plans-v1');
+    expect(loaderCalls).toBe(1);
+
+    // After TTL expiration, loader runs again
+    now += 2_000;
+    expect(await coalescer.run('catalog:plans', async () => {
+      loaderCalls += 1;
+      return 'plans-v2';
+    })).toBe('plans-v2');
+    expect(loaderCalls).toBe(2);
+
+    // Failed loaders never poison the cache
+    await expect(
+      coalescer.run('catalog:failing', async () => {
+        throw new Error('transient failure');
+      }),
+    ).rejects.toThrow('transient failure');
+    expect(await coalescer.run('catalog:failing', async () => 'recovered')).toBe('recovered');
+  });
+
+  test('fetchWithTimeout aborts hung outbound calls cleanly and passes through fast responses', async () => {
+    const fastFetch = (async () => new Response(JSON.stringify({ ok: true }), { status: 200 })) as typeof fetch;
+    const okResp = await fetchWithTimeout('https://example.test/ok', {}, 200, fastFetch);
+    expect(okResp.status).toBe(200);
+
+    const slowFetch = ((_input: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'));
+        });
+      })) as typeof fetch;
+
+    await expect(fetchWithTimeout('https://example.test/slow', {}, 25, slowFetch)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+  });
+
+  test('createAsyncCoalescer respects shouldCache, invalidatePrefix, and promiseWithTimeout / createTrailingCooldown bounds', async () => {
+    let now = 10_000;
+    const cache = createAsyncCoalescer<{ ok: boolean; value: number }>(5_000, 10, () => now);
+    let calls = 0;
+
+    // Error results with shouldCache: false are never cached
+    const failed = await cache.run(
+      'user-1:tx',
+      async () => {
+        calls += 1;
+        return { ok: false, value: calls };
+      },
+      { shouldCache: (res) => res.ok },
+    );
+    expect(failed).toEqual({ ok: false, value: 1 });
+
+    // Next call retries instead of returning stale error
+    const succeeded = await cache.run(
+      'user-1:tx',
+      async () => {
+        calls += 1;
+        return { ok: true, value: calls };
+      },
+      { shouldCache: (res) => res.ok },
+    );
+    expect(succeeded).toEqual({ ok: true, value: 2 });
+    expect(calls).toBe(2);
+
+    // Subsequent call within TTL hits cache
+    expect(
+      await cache.run('user-1:tx', async () => ({ ok: true, value: 999 }), { shouldCache: (res) => res.ok }),
+    ).toEqual({ ok: true, value: 2 });
+
+    // Advancing past 5s TTL expires cached value
+    now += 6_000;
+    expect(
+      await cache.run('user-1:tx', async () => {
+        calls += 1;
+        return { ok: true, value: 20 };
+      }, { shouldCache: (res) => res.ok }),
+    ).toEqual({ ok: true, value: 20 });
+    expect(calls).toBe(3);
+
+    // Prefix invalidation clears all entries for that profile
+    await cache.run('user-2:tx', async () => ({ ok: true, value: 77 }), { shouldCache: (res) => res.ok });
+    cache.invalidatePrefix('user-1:');
+    expect(
+      await cache.run('user-1:tx', async () => ({ ok: true, value: 3 }), { shouldCache: (res) => res.ok }),
+    ).toEqual({ ok: true, value: 3 });
+    expect(
+      await cache.run('user-2:tx', async () => ({ ok: true, value: 88 }), { shouldCache: (res) => res.ok }),
+    ).toEqual({ ok: true, value: 77 });
+
+    // promiseWithTimeout resolves fast promises and rejects stalled ones
+    expect(await promiseWithTimeout(Promise.resolve(42), 100)).toBe(42);
+    await expect(
+      promiseWithTimeout(new Promise(() => {}), 20, 'Timed out waiting'),
+    ).rejects.toThrow('Timed out waiting');
+
+    // createTrailingCooldown deduplicates concurrent calls and throttles within cooldown window
+    let cooldownNow = 50_000;
+    const cooldown = createTrailingCooldown(25_000, () => cooldownNow);
+    let retryPasses = 0;
+
+    const concurrentRetries = await Promise.all([
+      cooldown.run(async () => {
+        retryPasses += 1;
+        await new Promise((r) => setTimeout(r, 10));
+        return true;
+      }, false),
+      cooldown.run(async () => {
+        retryPasses += 1;
+        return true;
+      }, false),
+    ]);
+    expect(retryPasses).toBe(1);
+    expect(concurrentRetries).toEqual([true, true]);
+
+    // Within 25s cooldown returns fallbackValue without executing task
+    cooldownNow += 10_000;
+    expect(await cooldown.run(async () => { retryPasses += 1; return true; }, false)).toBe(false);
+    expect(retryPasses).toBe(1);
+
+    // After 25s cooldown executes again
+    cooldownNow += 20_000;
+    expect(await cooldown.run(async () => { retryPasses += 1; return true; }, false)).toBe(true);
+    expect(retryPasses).toBe(2);
+  });
+});
+
 

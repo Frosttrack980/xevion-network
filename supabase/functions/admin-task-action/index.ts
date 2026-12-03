@@ -1,8 +1,9 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
   corsPreflightResponse,
   createJsonResponder,
+  fetchWithTimeout,
   getEnv,
+  getServiceSupabaseClient,
   isAdminAuthorized,
   isUuid,
   validateAdminTaskCreatePayload,
@@ -15,11 +16,11 @@ async function createJoinRequestInviteLink(
   title?: string,
 ): Promise<{ link?: string; error?: string }> {
   const linkName = (title?.trim() || 'AUREVIX Channel').slice(0, 32);
-  const resp = await fetch(`https://api.telegram.org/bot${botToken}/createChatInviteLink`, {
+  const resp = await fetchWithTimeout(`https://api.telegram.org/bot${botToken}/createChatInviteLink`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ chat_id: chatId, creates_join_request: true, name: linkName }),
-  });
+  }, 8000);
   const data = await resp.json().catch(() => null) as {
     ok?: boolean;
     result?: { invite_link?: string };
@@ -66,7 +67,7 @@ Deno.serve(async (req: Request) => {
       return response({ error: 'Invalid request body' }, 400);
     }
 
-    const supabase = createClient(supabaseUrl, serviceKey);
+    const supabase = getServiceSupabaseClient(supabaseUrl, serviceKey);
 
     if (body.action === 'create') {
       const validated = validateAdminTaskCreatePayload(body);

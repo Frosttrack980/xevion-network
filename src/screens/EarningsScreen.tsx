@@ -36,7 +36,7 @@ const typeColors: Record<string, string> = {
   swap: 'text-aurevix-sky',
 };
 
-export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void }) {
+export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s: Screen) => void; isActive?: boolean }) {
   const { profile, miningRate } = useProfile();
   const { connected } = useWallet();
   const { t } = useLanguage();
@@ -49,8 +49,9 @@ export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    if (!profile) return;
+    if (!profile || !isActive) return;
     let active = true;
+    let lastResumeAt = 0;
 
     const loadHistory = async () => {
       try {
@@ -77,7 +78,11 @@ export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void
       if (document.visibilityState === 'visible') void loadHistory();
     }, 8000);
     const refreshOnResume = () => {
-      if (document.visibilityState === 'visible') void loadHistory();
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastResumeAt < 1500) return;
+      lastResumeAt = now;
+      void loadHistory();
     };
     document.addEventListener('visibilitychange', refreshOnResume);
     window.addEventListener('focus', refreshOnResume);
@@ -88,7 +93,7 @@ export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void
       document.removeEventListener('visibilitychange', refreshOnResume);
       window.removeEventListener('focus', refreshOnResume);
     };
-  }, [profile?.id, profile?.tg_id]);
+  }, [profile?.id, profile?.tg_id, isActive]);
 
   const liveTotalMined = useLiveCounter(
     profile?.total_mined ?? 0,

@@ -1,8 +1,10 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import {
   corsPreflightResponse,
   createJsonResponder,
+  fetchWithTimeout,
   getMiniAppButtonUrl,
+  getServiceSupabaseClient,
   isAdminAuthorized,
   isUuid,
 } from '../_shared/config.ts';
@@ -35,7 +37,7 @@ function formatTelegramDeadline(value: string): string {
 type GrantRow = { id: string; profile_id: string; amount: number; claim_deadline: string | null };
 
 async function sendBonusGrantTelegrams(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   grants: GrantRow[],
 ) {
   const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
@@ -67,7 +69,7 @@ async function sendBonusGrantTelegrams(
       ``,
       `Tap below to claim your bonus and use it in Spin & Win.`,
     ].join('\n');
-    const post = () => fetch(telegramApiUrl, {
+    const post = () => fetchWithTimeout(telegramApiUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -82,7 +84,7 @@ async function sendBonusGrantTelegrams(
           },
         } : {}),
       }),
-    });
+    }, 8000);
     try {
       const sendResult = await post();
       if (sendResult.status === 429) {
@@ -154,7 +156,7 @@ Deno.serve(async (req: Request) => {
     const requestedAction = body.action;
     const requestedDepositId = body.depositId ?? body.deposit_id;
 
-    const supabase = createClient(supabaseUrl, serviceKey);
+    const supabase = getServiceSupabaseClient(supabaseUrl, serviceKey);
 
     // Special spin access management
     if (body.action === 'set-special-spin-access') {
