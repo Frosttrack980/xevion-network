@@ -8,6 +8,8 @@ import {
   isAdminAuthorized,
   isPlaceholderValue,
   isUuid,
+  resolveDepositRetrySender,
+  sameTonAddress,
   verifyTelegramInitDataHmac,
 } from '../_shared/config.ts';
 
@@ -345,28 +347,44 @@ Deno.serve(async (req: Request) => {
       ? dbAddress
       : getFallbackTonAddress();
 
-    // For admin retries (including the automatic monitor), accept the deposit's
-    // original stored receiving address so pending deposits sent to a previous
-    // wallet address can still be verified after an admin changes the address.
+    // For admin retries (including the automatic monitor), fetch the stored deposit
+    // record once so we preserve its original receiving_address and sender_address
+    // even if admin settings or the user's connected wallet changed later.
+    let existingRow: {
+      status?: string | null;
+      ext_msg_hash?: string | null;
+      receiving_address?: string | null;
+      sender_address?: string | null;
+    } | null = null;
+    let effectiveReceivingAddress = receivingAddress;
+
     if (isAdminRetry) {
-      const { data: existingDeposit } = await supabase
+      const { data: fetchedExistingRow } = await supabase
         .from('deposit_verifications')
-        .select('receiving_address')
+        .select('status, ext_msg_hash, receiving_address, sender_address')
         .eq('profile_id', profileId)
         .eq('tx_hash', txHash)
         .maybeSingle();
-      if (existingDeposit?.receiving_address && !isPlaceholderValue(existingDeposit.receiving_address)) {
-        // Use the stored address — it was valid when the deposit was submitted.
-      } else if (!currentAddress || receivingAddress !== currentAddress) {
+      existingRow = fetchedExistingRow;
+
+      if (existingRow?.receiving_address && !isPlaceholderValue(existingRow.receiving_address)) {
+        effectiveReceivingAddress = existingRow.receiving_address;
+      } else if (!currentAddress || !sameTonAddress(receivingAddress, currentAddress)) {
         return jsonResponse({ error: 'Invalid receiving address', status: 'failed' }, 400);
       }
     } else if (!currentAddress) {
       return jsonResponse({ error: 'Deposit receiving address is not configured', status: 'failed' }, 503);
-    } else if (receivingAddress !== currentAddress) {
+    } else if (!sameTonAddress(receivingAddress, currentAddress)) {
       return jsonResponse({ error: 'Invalid receiving address', status: 'failed' }, 400);
     }
 
-    const expectedSender = profile.wallet_address ?? null;
+    if (isAdminRetry && existingRow?.status === 'confirmed') {
+      return jsonResponse({ status: 'confirmed', message: 'Already credited' });
+    }
+
+    const expectedSender = isAdminRetry
+      ? resolveDepositRetrySender(existingRow?.sender_address, profile.wallet_address)
+      : (typeof profile.wallet_address === 'string' && profile.wallet_address.trim() ? profile.wallet_address.trim() : null);
     if (!expectedSender) {
       return jsonResponse({ status: 'pending', message: 'Connect a wallet before verifying a deposit.' });
     }
@@ -377,20 +395,8 @@ Deno.serve(async (req: Request) => {
     const extMsgHash = computeNormalizedExtMessageHash(txHash);
 
     // Admin retries: the deposit row already exists. Skip the insert attempt
-    // (which always hits a 23505 unique violation) and fetch the row once.
-    // This saves 2 DB round-trips per monitor verification.
+    // (which always hits a 23505 unique violation) and use the fetched row.
     if (isAdminRetry) {
-      const { data: existingRow } = await supabase
-        .from('deposit_verifications')
-        .select('status, ext_msg_hash, receiving_address')
-        .eq('profile_id', profileId)
-        .eq('tx_hash', txHash)
-        .maybeSingle();
-
-      if (existingRow?.status === 'confirmed') {
-        return jsonResponse({ status: 'confirmed', message: 'Already credited' });
-      }
-
       // Use the stored ext_msg_hash if the row has one (avoids re-parsing BOC).
       const effectiveMsgHash = existingRow?.ext_msg_hash ?? extMsgHash;
 
@@ -407,7 +413,7 @@ Deno.serve(async (req: Request) => {
       }
 
       const tonApiKey = Deno.env.get('TONAPI_KEY');
-      const verifiedTx = await waitForVerifiedTransaction(effectiveMsgHash, receivingAddress, amount, expectedSender, tonApiKey, true);
+      const verifiedTx = await waitForVerifiedTransaction(effectiveMsgHash, effectiveReceivingAddress, amount, expectedSender, tonApiKey, true);
 
       if (!verifiedTx) {
         return jsonResponse({ status: 'pending', message: 'Transaction not yet confirmed on-chain. Will be credited once confirmed.' });
@@ -421,7 +427,7 @@ Deno.serve(async (req: Request) => {
         p_tx_hash: txHash,
         p_token: token,
         p_amount: onChainAmount,
-        p_receiving_address: receivingAddress,
+        p_receiving_address: effectiveReceivingAddress,
         p_tg_id: profile.tg_id,
         p_plan_id: isUuid(planId) ? planId : null,
         p_on_chain_tx_hash: matchedTxHash,
@@ -769,30 +775,5 @@ Deno.serve(async (req: Request) => {
   }
 });
 
-function sameTonAddress(a: string, b: string): boolean {
-  const normalizedA = normalizeTonAddress(a);
-  const normalizedB = normalizeTonAddress(b);
-  return normalizedA !== null && normalizedA === normalizedB;
-}
-
-function normalizeTonAddress(address: string): string | null {
-  const value = address.trim();
-  const rawMatch = value.toLowerCase().match(/^(-?1|0):([0-9a-f]{64})$/);
-  if (rawMatch) return `${rawMatch[1]}:${rawMatch[2]}`;
-
-  if (!/^[a-z0-9_-]{48}$/i.test(value)) return null;
-  try {
-    const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
-    const bytes = Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
-    if (bytes.length !== 36) return null;
-    const workchain = bytes[1] >= 128 ? bytes[1] - 256 : bytes[1];
-    const hash = Array.from(bytes.slice(2, 34)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
-    return `${workchain}:${hash}`;
-  } catch {
-    return null;
-  }
-}
-
 // verify-deposit v4 — exact transaction binding only, no fuzzy scan
-// Supports admin retries with stored receiving address for wallet address changes.
+// Supports admin retries with stored receiving and sender addresses.

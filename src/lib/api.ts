@@ -3,6 +3,7 @@ import type { Profile, Notification, Transaction, Task, TaskCompletion, Referral
 import { APP_CONFIG, getOfficialChannelUrl } from './config';
 import { getTGUser, getStartParam, getInitData, initTelegram, clearCachedInitData, isInsideTelegram, isDemoMode } from './telegram';
 import { isValidTonAddress } from './format';
+import { filterDepositsForRetry, resolveVerifyDepositInvokeResult } from './depositHelpers';
 
 const DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
 const DEMO_ACTION_ERROR = 'Open AUREVIX in Telegram to use this feature.';
@@ -675,9 +676,7 @@ export async function submitDeposit(
       body: { profileId, txHash, token, amount, receivingAddress, senderAddress: senderAddress ?? null, planId: planId ?? null, initData },
     });
 
-    if (fnError) return { error: null, status: 'pending' };
-    if (data && data.error) return { error: data.error, status: data.status || 'failed' };
-    return { error: null, status: data?.status || 'confirmed' };
+    return await resolveVerifyDepositInvokeResult(data, fnError);
   } catch {
     return { error: 'Deposit submission failed. Please try again.', status: 'failed' };
   }
@@ -889,13 +888,7 @@ export async function retryPendingDeposits(profileId: string, tgId: number): Pro
   if (!initData || isDemoMode()) return false;
 
   const deposits = await fetchDepositVerifications(profileId, tgId);
-  const pending = deposits.filter((deposit) => {
-    if (deposit.status === 'pending') return true;
-    if (deposit.status === 'failed' && deposit.failure_reason === 'record "v_referrer" is not assigned yet') return true;
-    return deposit.status === 'confirmed'
-      && Boolean(deposit.plan_id)
-      && Date.now() - new Date(deposit.created_at).getTime() < 24 * 60 * 60 * 1000;
-  });
+  const pending = filterDepositsForRetry(deposits);
   if (pending.length === 0) return false;
 
   let confirmed = false;

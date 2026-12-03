@@ -973,6 +973,7 @@ function OverviewTab({ stats, loading, onStatsRefresh }: { stats: AdminStats | n
 function StatusBadge({ status }: { status: string }) {
   const colors: Record<string, string> = {
     pending: 'bg-orange-500/10 text-orange-400 border-orange-500/20',
+    review: 'bg-amber-500/10 text-amber-300 border-amber-500/30',
     confirmed: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
     approved: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
     paid: 'bg-aurevix-electric/15 text-aurevix-sky border-aurevix-electric/30',
@@ -2392,7 +2393,7 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
     }
   };
 
-  const filters = ['all', 'pending', 'confirmed', 'failed'];
+  const filters = ['all', 'pending', 'review', 'confirmed', 'failed'];
 
   return (
     <div>
@@ -2402,7 +2403,7 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
           {depositNotice.message}
         </div>
       )}
-      <div className="flex gap-2 mb-4">
+      <div className="flex flex-wrap gap-2 mb-4">
         {filters.map(f => (
           <button
             key={f}
@@ -2472,7 +2473,7 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
                 {d.credited && <span className="text-emerald-400">Credited</span>}
                 {d.failure_reason && <span className="text-red-400/80">Reason: {d.failure_reason}</span>}
               </div>
-              {((d.status === 'pending' || d.status === 'failed') && !d.credited) && (
+              {((d.status === 'pending' || d.status === 'review' || d.status === 'failed') && !d.credited) && (
                 <div className="flex gap-2 mt-2">
                   <button
                     onClick={() => setConfirmDeposit(d)}
@@ -2481,7 +2482,7 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
                   >
                     Confirm Deposit
                   </button>
-                  {d.status === 'pending' && (
+                  {(d.status === 'pending' || d.status === 'review') && (
                     <button
                       onClick={() => setFailDepositId(d.id)}
                       disabled={actionLoading === d.id}
@@ -2556,9 +2557,11 @@ function ConfirmDepositModal({
             <p>This will manually credit <span className="text-emerald-400 font-bold">{formatBalance(deposit.amount)} {deposit.token}</span> to the user's account.</p>
             <p className="mt-1 text-gray-500">Use this when on-chain verification failed or was delayed, but you have confirmed the transaction on the TON blockchain yourself.</p>
           </div>
-          {deposit.status === 'failed' && (
+          {(deposit.status === 'failed' || deposit.status === 'review') && (
             <div className="text-[10px] text-yellow-400/80 bg-yellow-500/5 border border-yellow-500/10 rounded-lg p-2">
-              This deposit was marked as failed by the automatic verification. Confirming it will override that result and credit the user.
+              {deposit.status === 'review'
+                ? 'Automatic verification moved this deposit to review after repeated retries. Confirming it will manually credit the user.'
+                : 'This deposit was marked as failed by the automatic verification. Confirming it will override that result and credit the user.'}
             </div>
           )}
           <div>

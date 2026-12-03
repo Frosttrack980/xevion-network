@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import {
   buildCorsHeadersFromOrigin,
   constantTimeEqual,
+  crc16xmodem,
+  decodeTonAddress,
   escapeHtml,
   getEnvValue,
   isAdminSecretMatch,
@@ -10,18 +12,27 @@ import {
   isUuid,
   isValidTelegramBotTokenFormat,
   isValidTelegramWebhookSecret,
+  LEGACY_PLACEHOLDER_TON_ADDRESS,
+  normalizeTonAddress,
   parseAllowedOrigins,
   parsePublicCatalogRequest,
   PUBLIC_CATALOG_RESOURCES,
   PUBLIC_CATALOG_SELECT_FIELDS,
   resolveCorsOrigin,
+  resolveDepositRetrySender,
+  sameTonAddress,
   sanitizePostgrestSearch,
   validateAdminTaskCreatePayload,
   validateAdminTaskUpdatePayload,
+  validateMainnetTonAddress,
   validateSafeTaskActionUrl,
   verifyTelegramInitDataHmac,
   verifyTelegramInitDataHmacDetailed,
 } from '../supabase/functions/_shared/core.ts';
+import {
+  filterDepositsForRetry,
+  resolveVerifyDepositInvokeResult,
+} from '../src/lib/depositHelpers.ts';
 import {
   clearCachedInitData,
   getInitData,
@@ -1378,6 +1389,247 @@ describe('Public catalog Edge Function validation & column allowlists', () => {
     expect(isValidTelegramWebhookSecret('')).toBe(false);
   });
 });
+
+function buildUserFriendlyTonAddress(tag: number, workchain: number, hashByte: number): string {
+  const payload = new Uint8Array(36);
+  payload[0] = tag;
+  payload[1] = workchain < 0 ? 256 + workchain : workchain;
+  for (let i = 2; i < 34; i += 1) {
+    payload[i] = (hashByte + i) & 0xff;
+  }
+  const crc = crc16xmodem(payload.slice(0, 34));
+  payload[34] = crc[0];
+  payload[35] = crc[1];
+  const base64 = btoa(String.fromCharCode(...payload));
+  return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+describe('TON deposit fixes (validation, error classification, retries, and admin review)', () => {
+  test('submitDeposit HTTP error classification surfaces 400/401/403/429/500/503 errors instead of pending', async () => {
+    const httpCases: Array<{ status: number; body?: Record<string, unknown>; expectedError: string }> = [
+      { status: 400, body: { error: 'Invalid receiving address', status: 'failed' }, expectedError: 'Invalid receiving address' },
+      { status: 401, body: { error: 'Unauthorized' }, expectedError: 'Unauthorized' },
+      { status: 403, body: { error: 'Profile not found or access denied' }, expectedError: 'Profile not found or access denied' },
+      { status: 429, body: { error: 'Too many deposit attempts. Please wait a few minutes and try again.', status: 'failed' }, expectedError: 'Too many deposit attempts. Please wait a few minutes and try again.' },
+      { status: 500, body: { error: 'Internal error', status: 'failed' }, expectedError: 'Internal error' },
+      { status: 503, body: { error: 'Deposit receiving address is not configured', status: 'failed' }, expectedError: 'Deposit receiving address is not configured' },
+    ];
+
+    for (const testCase of httpCases) {
+      const response = new Response(JSON.stringify(testCase.body), {
+        status: testCase.status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const result = await resolveVerifyDepositInvokeResult(null, { context: response });
+      expect(result).toEqual({ error: testCase.expectedError, status: 'failed' });
+    }
+
+    // Non-JSON 503 and 500 HTTP responses must still fail with clear fallback messages, never pending.
+    const nonJson503 = new Response('Service Unavailable', { status: 503 });
+    expect(await resolveVerifyDepositInvokeResult(null, { context: nonJson503 })).toEqual({
+      error: 'Deposit verification service is temporarily unavailable. Please try again later.',
+      status: 'failed',
+    });
+
+    const nonJson429 = new Response('Rate limited', { status: 429 });
+    expect(await resolveVerifyDepositInvokeResult(null, { context: nonJson429 })).toEqual({
+      error: 'Too many deposit attempts. Please wait a few minutes and try again.',
+      status: 'failed',
+    });
+  });
+
+  test('submitDeposit only marks outcome as pending when request outcome is genuinely uncertain', async () => {
+    // Network / fetch drop without an HTTP Response context
+    expect(await resolveVerifyDepositInvokeResult(null, new Error('FunctionsFetchError'))).toEqual({
+      error: null,
+      status: 'pending',
+    });
+
+    // Gateway timeout (504 / 502) without structured JSON error body
+    const gateway504 = new Response('Gateway Timeout', { status: 504 });
+    expect(await resolveVerifyDepositInvokeResult(null, { context: gateway504 })).toEqual({
+      error: null,
+      status: 'pending',
+    });
+
+    const gateway502 = new Response('', { status: 502 });
+    expect(await resolveVerifyDepositInvokeResult(null, { context: gateway502 })).toEqual({
+      error: null,
+      status: 'pending',
+    });
+
+    // 200 OK responses behave accurately
+    expect(await resolveVerifyDepositInvokeResult({ status: 'confirmed', amount: 10 }, null)).toEqual({
+      error: null,
+      status: 'confirmed',
+    });
+    expect(await resolveVerifyDepositInvokeResult({ status: 'pending', message: 'Waiting' }, null)).toEqual({
+      error: null,
+      status: 'pending',
+    });
+  });
+
+  test('filterDepositsForRetry stops polling already-confirmed deposits and excludes review/failed rows', () => {
+    const nowIso = new Date().toISOString();
+    const deposits = [
+      {
+        id: 'dep-confirmed-plan',
+        profile_id: 'prof-1',
+        tx_hash: 'tx-1',
+        on_chain_tx_hash: 'chain-1',
+        token: 'TON' as const,
+        amount: 15,
+        status: 'confirmed' as const,
+        receiving_address: 'UQ...',
+        sender_address: '0:abc',
+        plan_id: '550e8400-e29b-41d4-a716-446655440000',
+        verified_at: nowIso,
+        credited: true,
+        failure_reason: null,
+        created_at: nowIso,
+      },
+      {
+        id: 'dep-pending',
+        profile_id: 'prof-1',
+        tx_hash: 'tx-2',
+        on_chain_tx_hash: null,
+        token: 'TON' as const,
+        amount: 5,
+        status: 'pending' as const,
+        receiving_address: 'UQ...',
+        sender_address: '0:abc',
+        plan_id: null,
+        verified_at: null,
+        credited: false,
+        failure_reason: null,
+        created_at: nowIso,
+      },
+      {
+        id: 'dep-review',
+        profile_id: 'prof-1',
+        tx_hash: 'tx-3',
+        on_chain_tx_hash: null,
+        token: 'TON' as const,
+        amount: 10,
+        status: 'review' as const,
+        receiving_address: 'UQ...',
+        sender_address: '0:abc',
+        plan_id: null,
+        verified_at: null,
+        credited: false,
+        failure_reason: null,
+        created_at: nowIso,
+      },
+      {
+        id: 'dep-failed',
+        profile_id: 'prof-1',
+        tx_hash: 'tx-4',
+        on_chain_tx_hash: null,
+        token: 'TON' as const,
+        amount: 5,
+        status: 'failed' as const,
+        receiving_address: 'UQ...',
+        sender_address: '0:abc',
+        plan_id: null,
+        verified_at: null,
+        credited: false,
+        failure_reason: 'record "v_referrer" is not assigned yet',
+        created_at: nowIso,
+      },
+    ];
+
+    const filtered = filterDepositsForRetry(deposits);
+    expect(filtered.map((d) => d.id)).toEqual(['dep-pending']);
+  });
+
+  test('validateMainnetTonAddress enforces CRC-16 checksum and rejects testnet and placeholder addresses', () => {
+    const mainnetNonBounce = buildUserFriendlyTonAddress(0x51, 0, 0x2a);
+    const mainnetBounce = buildUserFriendlyTonAddress(0x11, 0, 0x2a);
+    const testnetBounce = buildUserFriendlyTonAddress(0x91, 0, 0x2a);
+    const testnetNonBounce = buildUserFriendlyTonAddress(0xd1, 0, 0x2a);
+
+    const validNonBounce = validateMainnetTonAddress(mainnetNonBounce);
+    expect(validNonBounce.valid).toBe(true);
+
+    const validBounce = validateMainnetTonAddress(mainnetBounce);
+    expect(validBounce.valid).toBe(true);
+
+    // Corrupt a character to invalidate CRC-16 checksum
+    const lastChar = mainnetNonBounce.slice(-1);
+    const corruptedChar = lastChar === 'A' ? 'B' : 'A';
+    const badChecksum = mainnetNonBounce.slice(0, -1) + corruptedChar;
+    const checksumResult = validateMainnetTonAddress(badChecksum);
+    expect(checksumResult.valid).toBe(false);
+    if (!checksumResult.valid) {
+      expect(checksumResult.error).toContain('checksum');
+    }
+    expect(decodeTonAddress(badChecksum)).toBeNull();
+
+    // Testnet addresses with valid CRC-16 must still be rejected
+    const testnetResult1 = validateMainnetTonAddress(testnetBounce);
+    expect(testnetResult1.valid).toBe(false);
+    if (!testnetResult1.valid) {
+      expect(testnetResult1.error).toContain('Testnet');
+    }
+    const testnetResult2 = validateMainnetTonAddress(testnetNonBounce);
+    expect(testnetResult2.valid).toBe(false);
+
+    // Placeholder rejection
+    expect(validateMainnetTonAddress(LEGACY_PLACEHOLDER_TON_ADDRESS).valid).toBe(false);
+    expect(validateMainnetTonAddress('REPLACE_WITH_AUREVIX_TON_ADDRESS').valid).toBe(false);
+  });
+
+  test('sameTonAddress matches equivalent bounceable, non-bounceable, and raw mainnet formats', () => {
+    const mainnetNonBounce = buildUserFriendlyTonAddress(0x51, 0, 0x42);
+    const mainnetBounce = buildUserFriendlyTonAddress(0x11, 0, 0x42);
+    const otherMainnet = buildUserFriendlyTonAddress(0x51, 0, 0x77);
+    const testnetSameHash = buildUserFriendlyTonAddress(0x91, 0, 0x42);
+    const raw = normalizeTonAddress(mainnetNonBounce)!;
+
+    expect(raw.startsWith('0:')).toBe(true);
+    expect(sameTonAddress(mainnetNonBounce, mainnetBounce)).toBe(true);
+    expect(sameTonAddress(mainnetNonBounce, raw)).toBe(true);
+    expect(sameTonAddress(mainnetBounce, raw)).toBe(true);
+    expect(sameTonAddress(mainnetNonBounce, otherMainnet)).toBe(false);
+    expect(sameTonAddress(mainnetNonBounce, testnetSameHash)).toBe(false);
+  });
+
+  test('resolveDepositRetrySender uses stored deposit_verifications.sender_address before profile.wallet_address', () => {
+    expect(resolveDepositRetrySender('0:original_sender', '0:new_wallet')).toBe('0:original_sender');
+    expect(resolveDepositRetrySender('0:original_sender', null)).toBe('0:original_sender');
+    expect(resolveDepositRetrySender(null, '0:current_wallet')).toBe('0:current_wallet');
+    expect(resolveDepositRetrySender('   ', '0:current_wallet')).toBe('0:current_wallet');
+    expect(resolveDepositRetrySender(null, null)).toBeNull();
+  });
+
+  test('edge functions and AdminScreen enforce security & review invariants in source', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    const adminDepositActionSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/admin-deposit-action/index.ts'),
+      'utf8',
+    );
+    expect(adminDepositActionSrc).toContain('validateMainnetTonAddress(body.tonReceivingAddress)');
+    expect(adminDepositActionSrc).not.toContain('!isValidTonAddress(body.tonReceivingAddress)');
+
+    const verifyDepositSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/verify-deposit/index.ts'),
+      'utf8',
+    );
+    expect(verifyDepositSrc).toContain('sameTonAddress(receivingAddress, currentAddress)');
+    expect(verifyDepositSrc).not.toContain('receivingAddress !== currentAddress');
+    expect(verifyDepositSrc).toContain('resolveDepositRetrySender(existingRow?.sender_address, profile.wallet_address)');
+
+    const adminScreenSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/screens/AdminScreen.tsx'),
+      'utf8',
+    );
+    expect(adminScreenSrc).toContain("['all', 'pending', 'review', 'confirmed', 'failed']");
+    expect(adminScreenSrc).toContain("d.status === 'review'");
+  });
+});
+
 
 
 

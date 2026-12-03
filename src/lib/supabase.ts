@@ -222,7 +222,7 @@ export type DepositVerification = {
   on_chain_tx_hash: string | null;
   token: 'TON' | 'USDT';
   amount: number;
-  status: 'pending' | 'confirmed' | 'failed';
+  status: 'pending' | 'confirmed' | 'failed' | 'review';
   receiving_address: string;
   sender_address: string | null;
   plan_id: string | null;

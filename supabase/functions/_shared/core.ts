@@ -721,4 +721,145 @@ export async function fetchLiveTonMarketPrice(fetchImpl: typeof fetch = fetch): 
   return null;
 }
 
+export const LEGACY_PLACEHOLDER_TON_ADDRESS = 'UQC7glmir0F6g6CTttN3SrPpHLmY6bP3VBY0JqtiRpeZYB0E';
+
+export type DecodedTonAddress = {
+  workchain: number;
+  hash: string;
+  isBounceable: boolean;
+  isTestnet: boolean;
+};
+
+export type MainnetTonValidationResult =
+  | {
+    valid: true;
+    normalized: string;
+    details: {
+      workchain: number;
+      isBounceable: boolean;
+      isTestnet: boolean;
+      raw: string;
+    };
+  }
+  | {
+    valid: false;
+    error: string;
+  };
+
+export function crc16xmodem(data: Uint8Array): Uint8Array {
+  let crc = 0;
+  for (const byte of data) {
+    crc ^= byte << 8;
+    for (let i = 0; i < 8; i++) {
+      if (crc & 0x8000) {
+        crc = (crc << 1) ^ 0x1021;
+      } else {
+        crc <<= 1;
+      }
+      crc &= 0xffff;
+    }
+  }
+  return new Uint8Array([(crc >> 8) & 0xff, crc & 0xff]);
+}
+
+export function decodeTonAddress(address: string): DecodedTonAddress | null {
+  const trimmed = address.trim();
+  if (!/^[A-Za-z0-9_-]{48}$/.test(trimmed)) return null;
+
+  let base64 = trimmed.replace(/-/g, '+').replace(/_/g, '/');
+  base64 += '='.repeat((4 - (base64.length % 4)) % 4);
+
+  let bytes: Uint8Array;
+  try {
+    const binary = atob(base64);
+    bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  } catch {
+    return null;
+  }
+
+  if (bytes.length !== 36) return null;
+
+  const data = bytes.slice(0, 34);
+  const crc = bytes.slice(34, 36);
+  const computedCrc = crc16xmodem(data);
+  if (computedCrc[0] !== crc[0] || computedCrc[1] !== crc[1]) return null;
+
+  const tag = bytes[0];
+  const isBounceable = (tag & 0x40) === 0;
+  const isTestnet = (tag & 0x80) !== 0;
+  const workchain = bytes[1] >= 128 ? bytes[1] - 256 : bytes[1];
+  const hash = Array.from(bytes.slice(2, 34)).map((b) => b.toString(16).padStart(2, '0')).join('');
+
+  return { workchain, hash, isBounceable, isTestnet };
+}
+
+export function validateMainnetTonAddress(address: unknown): MainnetTonValidationResult {
+  if (typeof address !== 'string' || !address.trim()) {
+    return { valid: false, error: 'Address cannot be empty.' };
+  }
+  const trimmed = address.trim();
+  if (isPlaceholderValue(trimmed) || trimmed === LEGACY_PLACEHOLDER_TON_ADDRESS) {
+    return { valid: false, error: 'Invalid TON address. Placeholder addresses are not allowed.' };
+  }
+  if (!/^[A-Za-z0-9_-]{48}$/.test(trimmed)) {
+    return { valid: false, error: 'Address must be exactly 48 characters in base64url format.' };
+  }
+  if (!/^[UEk0]/i.test(trimmed)) {
+    return { valid: false, error: 'Address must start with U, E, k, or 0.' };
+  }
+
+  const decoded = decodeTonAddress(trimmed);
+  if (!decoded) {
+    return { valid: false, error: 'Address failed checksum verification. The address may be corrupted or invalid.' };
+  }
+  if (decoded.isTestnet) {
+    return { valid: false, error: 'Testnet addresses are not supported. Use a TON mainnet address.' };
+  }
+  if (decoded.workchain !== 0 && decoded.workchain !== -1) {
+    return { valid: false, error: 'Unsupported TON workchain in address.' };
+  }
+
+  return {
+    valid: true,
+    normalized: trimmed,
+    details: {
+      workchain: decoded.workchain,
+      isBounceable: decoded.isBounceable,
+      isTestnet: decoded.isTestnet,
+      raw: `${decoded.workchain}:${decoded.hash}`,
+    },
+  };
+}
+
+export function normalizeTonAddress(address: string): string | null {
+  if (typeof address !== 'string') return null;
+  const value = address.trim();
+  const rawMatch = value.toLowerCase().match(/^(-?1|0):([0-9a-f]{64})$/);
+  if (rawMatch) return `${rawMatch[1]}:${rawMatch[2]}`;
+
+  const decoded = decodeTonAddress(value);
+  if (!decoded || decoded.isTestnet) return null;
+  return `${decoded.workchain}:${decoded.hash}`;
+}
+
+export function sameTonAddress(a: string, b: string): boolean {
+  const normalizedA = normalizeTonAddress(a);
+  const normalizedB = normalizeTonAddress(b);
+  return normalizedA !== null && normalizedA === normalizedB;
+}
+
+export function resolveDepositRetrySender(
+  storedSenderAddress: string | null | undefined,
+  profileWalletAddress: string | null | undefined,
+): string | null {
+  const stored = typeof storedSenderAddress === 'string' ? storedSenderAddress.trim() : '';
+  if (stored && !isPlaceholderValue(stored)) return stored;
+
+  const current = typeof profileWalletAddress === 'string' ? profileWalletAddress.trim() : '';
+  if (current && !isPlaceholderValue(current)) return current;
+
+  return null;
+}
+
+
 
