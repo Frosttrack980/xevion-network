@@ -148,9 +148,20 @@ Deno.serve(async (req: Request) => {
         if (!target) return response({ error: 'Target user not found' }, 404);
         recipients = [target];
       } else {
-        const { data: profiles, error } = await supabase.from('profiles').select('id, tg_id');
-        if (error) return response({ error: 'Could not load recipients' }, 500);
-        recipients = (profiles ?? []) as NotificationRecipient[];
+        const PAGE_SIZE = 1000;
+        let offset = 0;
+        while (true) {
+          const { data: profiles, error } = await supabase
+            .from('profiles')
+            .select('id, tg_id')
+            .order('id', { ascending: true })
+            .range(offset, offset + PAGE_SIZE - 1);
+          if (error) return response({ error: 'Could not load recipients' }, 500);
+          const batch = (profiles ?? []) as NotificationRecipient[];
+          recipients.push(...batch);
+          if (batch.length < PAGE_SIZE) break;
+          offset += PAGE_SIZE;
+        }
       }
       const profileIds = recipients.map((recipient) => recipient.id);
 
@@ -171,15 +182,18 @@ Deno.serve(async (req: Request) => {
       if (campaignError || !campaign) return response({ error: 'Could not save notification' }, 500);
 
       const rows = profileIds.map((profileId) => ({ profile_id: profileId, title: announcement.title, message: announcement.message, type: announcement.type, campaign_id: campaign.id, delivery_channel: announcement.deliveryChannel }));
-      let notificationRows: { id: string; profile_id: string }[] = [];
-      if (rows.length > 0) {
+      const notificationRows: { id: string; profile_id: string }[] = [];
+      const INSERT_BATCH_SIZE = 500;
+      for (let i = 0; i < rows.length; i += INSERT_BATCH_SIZE) {
+        const chunk = rows.slice(i, i + INSERT_BATCH_SIZE);
         const { data: insertedNotifications, error: insertError } = await supabase
           .from('notifications')
-          .insert(rows)
+          .insert(chunk)
           .select('id, profile_id');
         if (insertError) return response({ error: 'Could not deliver notification' }, 500);
-        notificationRows = insertedNotifications ?? [];
+        if (insertedNotifications) notificationRows.push(...insertedNotifications);
       }
+      const notificationIdByProfileId = new Map(notificationRows.map((row) => [row.profile_id, row.id]));
 
       let telegramSentCount = 0;
       let telegramFailureCount = 0;
@@ -208,10 +222,10 @@ Deno.serve(async (req: Request) => {
           const telegramData = await telegramResponse.json().catch(() => null);
           if (telegramData?.ok) {
             telegramSentCount += 1;
-            const notification = notificationRows.find((row) => row.profile_id === recipient.id);
+            const notificationId = notificationIdByProfileId.get(recipient.id);
             const telegramMessageId = telegramData.result?.message_id;
-            if (notification && typeof telegramMessageId === 'number') {
-              await supabase.from('notifications').update({ telegram_message_id: telegramMessageId }).eq('id', notification.id);
+            if (notificationId && typeof telegramMessageId === 'number') {
+              await supabase.from('notifications').update({ telegram_message_id: telegramMessageId }).eq('id', notificationId);
             }
           } else telegramFailureCount += 1;
         }

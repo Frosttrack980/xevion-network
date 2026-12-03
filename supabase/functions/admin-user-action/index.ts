@@ -6,6 +6,7 @@ import {
   isAdminAuthorized,
   isUuid,
 } from '../_shared/config.ts';
+import { dispatchVerifiedDepositTelegramNotifications } from '../_shared/depositNotifications.ts';
 
 const GRANT_BATCH_SIZE = 250;
 const TELEGRAM_PACE_SIZE = 25;
@@ -15,6 +16,7 @@ function sanitizeConfirmDepositError(rawMessage: string): string {
   if (rawMessage.includes('ALREADY_CREDITED')) return 'Deposit is already credited.';
   if (rawMessage.includes('DEPOSIT_BELOW_MINIMUM')) return 'Deposit amount is below the required minimum.';
   if (rawMessage.includes('PLAN_AMOUNT_TOO_LOW')) return 'Deposit amount does not cover the selected mining plan.';
+  if (rawMessage.includes('PLAN_DOWNGRADE_BLOCKED')) return 'You can only upgrade to a higher mining plan.';
   return 'Could not confirm deposit';
 }
 
@@ -231,6 +233,7 @@ Deno.serve(async (req: Request) => {
         const msg = String(creditError?.message || creditResult?.error || 'Credit failed');
         return response({ error: sanitizeConfirmDepositError(msg) }, 400);
       }
+      await dispatchVerifiedDepositTelegramNotifications(supabase, creditResult, Number(deposit.amount));
       return response({ success: true, data: creditResult });
     }
 

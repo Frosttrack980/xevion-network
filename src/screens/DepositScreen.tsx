@@ -46,6 +46,7 @@ const planColors: Record<string, { text: string; bg: string; border: string }> =
 function statusBadge(status: DepositVerification['status'], t: ReturnType<typeof useLanguage>['t']) {
   if (status === 'confirmed') return <span className="flex items-center gap-1 text-[10px] text-emerald-400 font-bold"><Check size={10} /> {t.confirmed}</span>;
   if (status === 'failed') return <span className="flex items-center gap-1 text-[10px] text-red-400 font-bold"><XCircle size={10} /> {t.failed}</span>;
+  if (status === 'review') return <span className="flex items-center gap-1 text-[10px] text-sky-400 font-bold"><AlertCircle size={10} /> {t.status_review}</span>;
   return <span className="flex items-center gap-1 text-[10px] text-amber-400 font-bold"><Clock size={10} /> {t.pending}</span>;
 }
 

@@ -1,4 +1,4 @@
-import { getOfficialChannelHandle } from '@/lib/config';
+import { getOfficialChannelHandle } from './config';
 
 export type LangCode = 'en' | 'ru' | 'es';
 
@@ -121,6 +121,7 @@ export type Translations = {
   confirmed: string;
   failed: string;
   pending: string;
+  status_review: string;
   tx_already_submitted: string;
   tx_cancelled: string;
   tx_failed: string;
@@ -476,6 +477,7 @@ const en: Translations = {
   confirmed: 'Confirmed',
   failed: 'Failed',
   pending: 'Pending',
+  status_review: 'Under Review',
   tx_already_submitted: 'This transaction was already submitted.',
   tx_cancelled: 'Transaction cancelled or failed. Please try again.',
   tx_failed: 'Transaction failed. Please try again.',
@@ -816,6 +818,7 @@ const ru: Translations = {
   confirmed: 'Подтверждено',
   failed: 'Ошибка',
   pending: 'В ожидании',
+  status_review: 'На проверке',
   tx_already_submitted: 'Эта транзакция уже была отправлена.',
   tx_cancelled: 'Транзакция отменена или не удалась. Попробуйте снова.',
   tx_failed: 'Транзакция не удалась. Попробуйте снова.',
@@ -1156,6 +1159,7 @@ const es: Translations = {
   confirmed: 'Confirmado',
   failed: 'Fallido',
   pending: 'Pendiente',
+  status_review: 'En revisión',
   tx_already_submitted: 'Esta transacción ya fue enviada.',
   tx_cancelled: 'Transacción cancelada o fallida. Inténtalo de nuevo.',
   tx_failed: 'Transacción fallida. Inténtalo de nuevo.',

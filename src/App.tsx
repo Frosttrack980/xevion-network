@@ -106,11 +106,11 @@ function AppContent() {
     if (!profileId || pendingDepositCheckRef.current) return;
     pendingDepositCheckRef.current = true;
     try {
-      if (await retryPendingDeposits(profileId, profile?.tg_id ?? 0)) await refresh();
+      if (await retryPendingDeposits(profileId, telegramId ?? 0)) await refresh();
     } finally {
       pendingDepositCheckRef.current = false;
     }
-  }, [profileId, refresh]);
+  }, [profileId, telegramId, refresh]);
 
   useEffect(() => {
     pendingDepositCheckRef.current = false;
@@ -134,7 +134,8 @@ function AppContent() {
     const hash = window.location.hash;
     const match = hash.match(/bonus-grant=([0-9a-fA-F-]{36})/);
     if (match) {
-      navigate('spin');
+      setVisitedScreens((visited) => (visited.includes('spin') ? visited : [...visited, 'spin']));
+      setScreen('spin');
     }
   }, []);
 

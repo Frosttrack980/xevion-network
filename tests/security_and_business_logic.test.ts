@@ -9,6 +9,7 @@ import {
   isAdminSecretMatch,
   isPlaceholderValue,
   isTelegramAuthDateValid,
+  isTerminalDepositCreditError,
   isUuid,
   isValidTelegramBotTokenFormat,
   isValidTelegramWebhookSecret,
@@ -16,10 +17,12 @@ import {
   normalizeTonAddress,
   parseAllowedOrigins,
   parsePublicCatalogRequest,
+  parseRetryAfterMs,
   PUBLIC_CATALOG_RESOURCES,
   PUBLIC_CATALOG_SELECT_FIELDS,
   resolveCorsOrigin,
   resolveDepositRetrySender,
+  runWithConcurrency,
   sameTonAddress,
   sanitizePostgrestSearch,
   validateAdminTaskCreatePayload,
@@ -33,6 +36,10 @@ import {
   filterDepositsForRetry,
   resolveVerifyDepositInvokeResult,
 } from '../src/lib/depositHelpers.ts';
+import {
+  faqTranslations,
+  translations,
+} from '../src/lib/i18n.ts';
 import {
   clearCachedInitData,
   getInitData,
@@ -1630,6 +1637,151 @@ describe('TON deposit fixes (validation, error classification, retries, and admi
   });
 });
 
+describe('Pre-launch remediation invariants & regression suite', () => {
+  test('public/tonconnect-manifest.json preserves https://aurevix.app identity and Cloudflare Pages iconUrl', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const raw = fs.readFileSync(path.join(process.cwd(), 'public/tonconnect-manifest.json'), 'utf8');
+    const manifest = JSON.parse(raw) as { url?: string; name?: string; iconUrl?: string };
 
+    expect(manifest.url).toBe('https://aurevix.app');
+    expect(manifest.name).toBe('AUREVIX');
+    expect(manifest.iconUrl).toBe('https://aurevix-app.pages.dev/tonconnect-icon.png');
+  });
 
+  test('migration 20261206000000 accrues mining before plan upgrade, enforces upgrade-only tier check, and preserves idempotency', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const migrationsDir = path.join(process.cwd(), 'supabase/migrations');
+    const migrationFiles = fs.readdirSync(migrationsDir).filter((name) => name.endsWith('.sql')).sort();
+    const timestamps = migrationFiles.map((name) => name.split('_')[0]);
+    expect(new Set(timestamps).size).toBe(timestamps.length);
 
+    const migrationSql = fs.readFileSync(
+      path.join(migrationsDir, '20261206000000_prelaunch_mining_and_upgrade_integrity.sql'),
+      'utf8',
+    );
+
+    const purchaseBlockStart = migrationSql.indexOf('CREATE OR REPLACE FUNCTION public.purchase_plan');
+    const creditBlockStart = migrationSql.indexOf('CREATE OR REPLACE FUNCTION public.credit_verified_deposit');
+    expect(purchaseBlockStart).toBeGreaterThanOrEqual(0);
+    expect(creditBlockStart).toBeGreaterThan(purchaseBlockStart);
+
+    const purchaseBlock = migrationSql.slice(purchaseBlockStart, creditBlockStart);
+    expect(purchaseBlock).toContain('PERFORM public.accrue_mining_earnings(p_profile_id);');
+    expect(purchaseBlock.indexOf('PERFORM public.accrue_mining_earnings(p_profile_id);')).toBeLessThan(
+      purchaseBlock.indexOf('plan_id = p_plan_id'),
+    );
+    expect(purchaseBlock).toContain('REVOKE ALL ON FUNCTION public.purchase_plan');
+    expect(purchaseBlock).toContain('TO service_role');
+
+    const creditBlock = migrationSql.slice(creditBlockStart);
+    expect(creditBlock).toContain('ALREADY_CREDITED');
+    expect(creditBlock).toContain('PLAN_DOWNGRADE_BLOCKED');
+    expect(creditBlock).toContain('v_plan.price <= v_current_plan.price');
+    // Idempotency checks must precede plan downgrade rejection so replayed confirmed transactions still return ALREADY_CREDITED
+    expect(creditBlock.indexOf("RETURN jsonb_build_object('error', 'ALREADY_CREDITED'")).toBeLessThan(
+      creditBlock.indexOf('PLAN_DOWNGRADE_BLOCKED'),
+    );
+    expect(creditBlock).toContain('PERFORM public.accrue_mining_earnings(p_profile_id);');
+    expect(creditBlock.indexOf('PERFORM public.accrue_mining_earnings(p_profile_id);')).toBeLessThan(
+      creditBlock.lastIndexOf('plan_id = p_plan_id'),
+    );
+    expect(creditBlock).toContain('REVOKE ALL ON FUNCTION public.credit_verified_deposit');
+    expect(creditBlock).toContain('TO service_role');
+  });
+
+  test('isTerminalDepositCreditError, parseRetryAfterMs, and runWithConcurrency behave safely', async () => {
+    expect(isTerminalDepositCreditError('DEPOSIT_BELOW_MINIMUM')).toBe(true);
+    expect(isTerminalDepositCreditError('PLAN_AMOUNT_TOO_LOW')).toBe(true);
+    expect(isTerminalDepositCreditError('PLAN_DOWNGRADE_BLOCKED')).toBe(true);
+    expect(isTerminalDepositCreditError('ALREADY_CREDITED')).toBe(false);
+    expect(isTerminalDepositCreditError('connection timeout')).toBe(false);
+
+    expect(parseRetryAfterMs(null, 3000)).toBe(3000);
+    expect(parseRetryAfterMs('invalid', 3000)).toBe(3000);
+    expect(parseRetryAfterMs('0', 3000)).toBe(3000);
+    expect(parseRetryAfterMs('0.2', 3000)).toBe(1000);
+    expect(parseRetryAfterMs('4', 3000)).toBe(4000);
+    expect(parseRetryAfterMs('30', 3000)).toBe(10000);
+
+    let active = 0;
+    let maxObserved = 0;
+    const input = [1, 2, 3, 4, 5, 6, 7];
+    const results = await runWithConcurrency(input, 3, async (item) => {
+      active += 1;
+      maxObserved = Math.max(maxObserved, active);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      active -= 1;
+      return item * 10;
+    });
+    expect(maxObserved).toBeLessThanOrEqual(3);
+    expect(results).toEqual([10, 20, 30, 40, 50, 60, 70]);
+    expect(await runWithConcurrency([], 3, async () => 1)).toEqual([]);
+  });
+
+  test('Edge Functions implement timeouts, concurrency bounds, paginated stats, DB-level filters, and Telegram notification parity', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    const verifyDepositSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/verify-deposit/index.ts'),
+      'utf8',
+    );
+    expect(verifyDepositSrc).toContain('TONAPI_REQUEST_TIMEOUT_MS');
+    expect(verifyDepositSrc).toContain('controller.abort()');
+    expect(verifyDepositSrc).toContain("kind: 'rate_limited'");
+    expect(verifyDepositSrc).toContain('isTerminalDepositCreditError');
+    expect(verifyDepositSrc).toContain('dispatchVerifiedDepositTelegramNotifications');
+    expect(verifyDepositSrc).toContain('syncAlreadyConfirmedDepositNotification');
+    expect(verifyDepositSrc).toContain("status: 'pending'");
+
+    const adminUserActionSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/admin-user-action/index.ts'),
+      'utf8',
+    );
+    expect(adminUserActionSrc).toContain('dispatchVerifiedDepositTelegramNotifications');
+    expect(adminUserActionSrc).toContain('PLAN_DOWNGRADE_BLOCKED');
+
+    const adminReadSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/admin-read/index.ts'),
+      'utf8',
+    );
+    expect(adminReadSrc).toContain('runWithConcurrency');
+    expect(adminReadSrc).toContain('sumPaginatedProfilesTotals');
+    expect(adminReadSrc).toContain('sumPaginatedPaidWithdrawals');
+    expect(adminReadSrc).toContain(".in('status', ['pending', 'review'])");
+    expect(adminReadSrc).toContain(".select('id', { count: 'exact', head: true })");
+    expect(adminReadSrc).toContain("if (status && status !== 'all') query = query.eq('status', status);");
+    expect(adminReadSrc).not.toContain('rows.filter((row) => (row as { status?: string }).status === status)');
+
+    const manageNotificationsSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/manage-notifications/index.ts'),
+      'utf8',
+    );
+    expect(manageNotificationsSrc).toContain('PAGE_SIZE = 1000');
+    expect(manageNotificationsSrc).toContain('INSERT_BATCH_SIZE = 500');
+    expect(manageNotificationsSrc).toContain('notificationIdByProfileId');
+  });
+
+  test('EN, RU, and ES i18n dictionaries maintain 100% key parity, non-empty values, and matching FAQ counts', async () => {
+    const enKeys = Object.keys(translations.en).sort();
+    const ruKeys = Object.keys(translations.ru).sort();
+    const esKeys = Object.keys(translations.es).sort();
+
+    expect(ruKeys).toEqual(enKeys);
+    expect(esKeys).toEqual(enKeys);
+    expect(enKeys).toContain('status_review');
+
+    for (const lang of ['en', 'ru', 'es'] as const) {
+      for (const key of enKeys) {
+        const value = translations[lang][key as keyof typeof translations.en];
+        expect(typeof value).toBe('string');
+        expect(value.trim().length).toBeGreaterThan(0);
+      }
+    }
+
+    expect(faqTranslations.ru.length).toBe(faqTranslations.en.length);
+    expect(faqTranslations.es.length).toBe(faqTranslations.en.length);
+  });
+});

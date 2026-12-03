@@ -4,23 +4,30 @@ import {
   corsPreflightResponse,
   createJsonResponder,
   getFallbackTonAddress,
-  getMiniAppButtonUrl,
   isAdminAuthorized,
   isPlaceholderValue,
+  isTerminalDepositCreditError,
   isUuid,
+  parseRetryAfterMs,
   resolveDepositRetrySender,
   sameTonAddress,
   verifyTelegramInitDataHmac,
 } from '../_shared/config.ts';
+import {
+  dispatchVerifiedDepositTelegramNotifications,
+  syncAlreadyConfirmedDepositNotification,
+} from '../_shared/depositNotifications.ts';
 
 const RATE_LIMIT_RECHECK_SECONDS = 30;
 const RATE_LIMIT_NEW_SUBMITS_WINDOW_SECONDS = 300;
 const RATE_LIMIT_NEW_SUBMITS_MAX = 5;
+const TONAPI_REQUEST_TIMEOUT_MS = 8000;
 
 function sanitizeCreditFailureReason(rawMessage: string): string {
   if (rawMessage.includes('ALREADY_CREDITED')) return 'ALREADY_CREDITED';
   if (rawMessage.includes('DEPOSIT_BELOW_MINIMUM')) return 'Deposit amount is below the required minimum.';
   if (rawMessage.includes('PLAN_AMOUNT_TOO_LOW')) return 'Deposit amount does not cover the selected mining plan.';
+  if (rawMessage.includes('PLAN_DOWNGRADE_BLOCKED')) return 'You can only upgrade to a higher mining plan.';
   return 'Deposit processing error';
 }
 
@@ -83,49 +90,65 @@ type VerifiedTransaction = {
   onChainTxHash: string;
 };
 
+type TonApiLookupResult =
+  | { kind: 'verified'; tx: VerifiedTransaction }
+  | { kind: 'not_found' }
+  | { kind: 'rate_limited'; retryAfterMs: number }
+  | { kind: 'transient_error' }
+  | { kind: 'verification_mismatch' };
+
 // Look up the exact on-chain transaction by its normalized external-in message
 // hash using TonAPI. Verifies: successful execution, sender wallet matches the
 // user's connected wallet, an outgoing internal message to the configured
 // receiving address, exact TON amount in integer nanotons, and mainnet
-// (workchain 0). Returns null if the transaction has not been indexed yet, the
-// API is unavailable, or any verification check fails.
+// (workchain 0). Distinguishes indexing delays / transient API failures from
+// deterministic verification mismatches.
 async function lookupAndVerifyTransaction(
   msgHash: string,
   expectedReceivingAddress: string,
   declaredAmount: number,
   expectedSenderAddress: string,
   tonApiKey?: string,
-): Promise<VerifiedTransaction | null> {
+): Promise<TonApiLookupResult> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), TONAPI_REQUEST_TIMEOUT_MS);
   try {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (tonApiKey) headers['Authorization'] = `Bearer ${tonApiKey}`;
     const resp = await fetch(`https://tonapi.io/v2/blockchain/messages/${msgHash}/transaction`, {
       headers,
+      signal: controller.signal,
     });
     if (!resp.ok) {
-      if (resp.status !== 404) console.error('TonAPI message-hash lookup failed:', resp.status);
-      return null;
+      if (resp.status === 404) return { kind: 'not_found' };
+      if (resp.status === 429) {
+        const retryAfterMs = parseRetryAfterMs(resp.headers.get('Retry-After'), 3000);
+        console.warn('TonAPI rate limited request; retry after ms:', retryAfterMs);
+        return { kind: 'rate_limited', retryAfterMs };
+      }
+      console.error('TonAPI message-hash lookup failed:', resp.status);
+      return { kind: 'transient_error' };
     }
     const data = await resp.json().catch(() => null) as TonApiTransaction | null;
-    if (!data?.hash) return null;
+    if (!data?.hash) return { kind: 'not_found' };
 
     // 1. Transaction must have executed successfully.
     if (data.success !== true) {
       console.error('TonAPI transaction not successful:', data.hash);
-      return null;
+      return { kind: 'verification_mismatch' };
     }
 
     // 2. Must be on mainnet (workchain 0).
     if (data.block?.workchain !== undefined && data.block.workchain !== 0) {
       console.error('TonAPI transaction on wrong workchain:', data.block.workchain);
-      return null;
+      return { kind: 'verification_mismatch' };
     }
 
     // TonAPI exposes the external sender as the transaction account and addresses as objects.
     const transactionSender = getTonAddress(data.in_msg?.source) ?? data.account?.address ?? null;
     if (!transactionSender || !sameTonAddress(transactionSender, expectedSenderAddress)) {
       console.error('TonAPI transaction sender does not match connected wallet:', data.hash);
-      return null;
+      return { kind: 'verification_mismatch' };
     }
 
     // 4. One of the outgoing internal messages must go to the configured
@@ -144,15 +167,17 @@ async function lookupAndVerifyTransaction(
       const tonValue = Number(nanoValue) / 1e9;
       if (!Number.isFinite(tonValue) || tonValue <= 0) continue;
 
-      return { tonValue, onChainTxHash: data.hash };
+      return { kind: 'verified', tx: { tonValue, onChainTxHash: data.hash } };
     }
 
     // No matching outgoing internal message found.
     console.error('TonAPI transaction has no out_msg matching receiving address + amount:', data.hash);
-    return null;
+    return { kind: 'verification_mismatch' };
   } catch (err) {
     console.error('TonAPI message-hash lookup error:', err);
-    return null;
+    return { kind: 'transient_error' };
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -170,17 +195,23 @@ async function waitForVerifiedTransaction(
   const delaysMs = isAdminRetry
     ? [0]
     : [0, 3000, 4000, 4000, 4000, 4000, 4000, 4000, 4000, 4000, 4000, 4000];
+  let rateLimitSleeps = 0;
 
   for (const delayMs of delaysMs) {
     if (delayMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
-    const verifiedTx = await lookupAndVerifyTransaction(
+    const result = await lookupAndVerifyTransaction(
       msgHash,
       expectedReceivingAddress,
       declaredAmount,
       expectedSenderAddress,
       tonApiKey,
     );
-    if (verifiedTx) return verifiedTx;
+    if (result.kind === 'verified') return result.tx;
+    if (result.kind === 'verification_mismatch') return null;
+    if (result.kind === 'rate_limited' && !isAdminRetry && rateLimitSleeps < 2) {
+      rateLimitSleeps += 1;
+      await new Promise<void>((resolve) => setTimeout(resolve, result.retryAfterMs));
+    }
   }
 
   return null;
@@ -190,89 +221,6 @@ async function verifyTelegramInitData(initData: string): Promise<{ id: number } 
   const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
   if (!botToken || !initData) return null;
   return verifyTelegramInitDataHmac(initData, botToken);
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
-async function sendBotNotification(
-  botToken: string,
-  chatId: number,
-  title: string,
-  message: string,
-  buttonLabel?: string,
-  destination?: 'dashboard' | 'mining' | 'referrals',
-): Promise<{ messageId: number } | null> {
-  try {
-    const buttonUrl = buttonLabel ? getMiniAppButtonUrl(`/${destination ?? 'dashboard'}`) : null;
-    const resp = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: `<b>${escapeHtml(title)}</b>\n\n${escapeHtml(message)}`,
-        parse_mode: 'HTML',
-        ...(buttonLabel && buttonUrl ? {
-          reply_markup: {
-            inline_keyboard: [[
-              { text: `Open ${buttonLabel}`, web_app: { url: buttonUrl } },
-            ]],
-          },
-        } : {}),
-      }),
-    });
-    const data = await resp.json().catch(() => null);
-    if (data?.ok && typeof data.result?.message_id === 'number') {
-      return { messageId: data.result.message_id };
-    }
-    console.error('Telegram sendMessage failed:', data?.description ?? 'unknown');
-    return null;
-  } catch (err) {
-    console.error('Telegram sendMessage error:', err);
-    return null;
-  }
-}
-
-async function editBotNotification(
-  botToken: string,
-  chatId: number,
-  messageId: number,
-  title: string,
-  message: string,
-  buttonLabel?: string,
-  destination?: 'dashboard' | 'mining' | 'referrals',
-): Promise<boolean> {
-  try {
-    const buttonUrl = buttonLabel ? getMiniAppButtonUrl(`/${destination ?? 'dashboard'}`) : null;
-    const resp = await fetch(`https://api.telegram.org/bot${botToken}/editMessageText`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        message_id: messageId,
-        text: `<b>${escapeHtml(title)}</b>\n\n${escapeHtml(message)}`,
-        parse_mode: 'HTML',
-        ...(buttonLabel && buttonUrl ? {
-          reply_markup: {
-            inline_keyboard: [[
-              { text: `Open ${buttonLabel}`, web_app: { url: buttonUrl } },
-            ]],
-          },
-        } : { inline_keyboard: [] }),
-      }),
-    });
-    const data = await resp.json().catch(() => null);
-    if (data?.ok) return true;
-    console.error('Telegram editMessageText failed:', data?.description ?? 'unknown');
-    return false;
-  } catch (err) {
-    console.error('Telegram editMessageText error:', err);
-    return false;
-  }
 }
 
 Deno.serve(async (req: Request) => {
@@ -434,69 +382,24 @@ Deno.serve(async (req: Request) => {
       });
 
       if (creditError || (creditResult && creditResult.error)) {
-        const msg = creditError?.message || creditResult?.error || 'Credit failed';
+        const msg = String(creditError?.message || creditResult?.error || 'Credit failed');
         if (msg.includes('ALREADY_CREDITED')) {
           return jsonResponse({ status: 'confirmed', message: 'Already credited' });
         }
-        await supabase
-          .from('deposit_verifications')
-          .update({ status: 'failed', verified_at: new Date().toISOString(), credited: false, failure_reason: sanitizeCreditFailureReason(msg) })
-          .eq('profile_id', profileId)
-          .eq('tx_hash', txHash)
-          .eq('status', 'pending');
-        return jsonResponse({ error: 'Deposit processing failed', status: 'failed' }, 500);
+        if (isTerminalDepositCreditError(msg)) {
+          await supabase
+            .from('deposit_verifications')
+            .update({ status: 'failed', verified_at: new Date().toISOString(), credited: false, failure_reason: sanitizeCreditFailureReason(msg) })
+            .eq('profile_id', profileId)
+            .eq('tx_hash', txHash)
+            .eq('status', 'pending');
+          return jsonResponse({ error: sanitizeCreditFailureReason(msg), status: 'failed' }, 400);
+        }
+        console.error('verify-deposit transient credit error (admin retry):', msg);
+        return jsonResponse({ error: 'Deposit processing temporarily unavailable', status: 'pending' }, 500);
       }
 
-      // Send Telegram notifications for admin-retry credits (same logic as user path).
-      const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
-      if (botToken && creditResult) {
-        const depositEventKey = creditResult.deposit_event_key as string | undefined;
-        const depositorTgId = creditResult.notification_tg_id as number | undefined;
-        const depositTitle = creditResult.deposit_title as string | undefined;
-        const planName = typeof creditResult.plan === 'string' ? creditResult.plan : null;
-        const depositMessage = depositTitle === 'Mining Plan Activated' && planName
-          ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn AVX, and grow your rewards with AUREVIX!`
-          : `💎 Your deposit of ${Number(creditResult.amount ?? onChainAmount).toFixed(4)} TON has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your AUREVIX account.`;
-        const telegramTitle = depositTitle === 'Mining Plan Activated' ? '🎉 Mining Plan Activated!' : '🎉 Deposit Confirmed!';
-
-        if (depositEventKey && depositorTgId && depositTitle && depositMessage) {
-          const { data: depNotif } = await supabase
-            .from('notifications')
-            .select('id, telegram_message_id')
-            .eq('event_key', depositEventKey)
-            .maybeSingle();
-          if (depNotif && !depNotif.telegram_message_id) {
-            const tgResp = await sendBotNotification(botToken, depositorTgId, telegramTitle, depositMessage,
-              depositTitle === 'Mining Plan Activated' ? 'Mine' : 'AUREVIX',
-              depositTitle === 'Mining Plan Activated' ? 'mining' : 'dashboard');
-            if (tgResp?.messageId) {
-              await supabase.from('notifications').update({ telegram_message_id: tgResp.messageId }).eq('id', depNotif.id);
-            }
-          } else if (depNotif && typeof depNotif.telegram_message_id === 'number' && depositTitle === 'Mining Plan Activated') {
-            await editBotNotification(botToken, depositorTgId, depNotif.telegram_message_id, telegramTitle, depositMessage, 'Mine', 'mining');
-          }
-        }
-
-        const referralEventKey = creditResult.referral_event_key as string | undefined;
-        const referrerTgId = creditResult.notification_referrer_tg_id as number | undefined;
-        const referralMessage = creditResult.referral_message as string | undefined;
-        const referralTelegramMessage = referralMessage
-          ? `👥 ${referralMessage.replace(' made an eligible deposit and', ' made an eligible deposit, and')}\n\n🚀 Keep inviting friends and earn more rewards with AUREVIX!`
-          : undefined;
-        if (referralEventKey && referrerTgId && referralTelegramMessage) {
-          const { data: refNotif } = await supabase
-            .from('notifications')
-            .select('id, telegram_message_id')
-            .eq('event_key', referralEventKey)
-            .maybeSingle();
-          if (refNotif && !refNotif.telegram_message_id) {
-            const tgResp = await sendBotNotification(botToken, referrerTgId, '🎉 Referral Reward Credited!', referralTelegramMessage, 'Referrals', 'referrals');
-            if (tgResp?.messageId) {
-              await supabase.from('notifications').update({ telegram_message_id: tgResp.messageId }).eq('id', refNotif.id);
-            }
-          }
-        }
-      }
+      await dispatchVerifiedDepositTelegramNotifications(supabase, creditResult, onChainAmount);
 
       return jsonResponse({ status: 'confirmed', amount: onChainAmount });
     }
@@ -560,35 +463,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (isAlreadyConfirmed) {
-      const existingBotToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
-      if (existingBotToken) {
-        const { data: existingNotification } = await supabase
-          .from('notifications')
-          .select('title, message, telegram_message_id')
-          .eq('event_key', `deposit:${txHash}:confirmed`)
-          .maybeSingle();
-        if (existingNotification && typeof existingNotification.telegram_message_id === 'number') {
-          const planName = existingNotification.message.match(/the ["']([^"']+)["'] mining plan is now active/i)?.[1]
-            ?? existingNotification.message.match(/Your (.+?) mining plan is active/i)?.[1];
-          const isPlan = existingNotification.title === 'Mining Plan Activated' && Boolean(planName);
-          const telegramTitle = isPlan ? '🎉 Mining Plan Activated!' : '🎉 Deposit Confirmed!';
-          const telegramMessage = isPlan
-            ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn AVX, and grow your rewards with AUREVIX!`
-            : existingNotification.message.replace(
-              /^Your deposit of (.+?) has been verified on the TON blockchain and credited to your balance\.$/,
-              '💎 Your deposit of $1 has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your AUREVIX account.',
-            );
-          await editBotNotification(
-            existingBotToken,
-            profile.tg_id,
-            existingNotification.telegram_message_id,
-            telegramTitle,
-            telegramMessage,
-            isPlan ? 'Mine' : 'AUREVIX',
-            isPlan ? 'mining' : 'dashboard',
-          );
-        }
-      }
+      await syncAlreadyConfirmedDepositNotification(supabase, profile.tg_id, txHash);
       return jsonResponse({ status: 'confirmed', message: 'Already credited' });
     }
 
@@ -634,138 +509,30 @@ Deno.serve(async (req: Request) => {
     });
 
     if (creditError || (creditResult && creditResult.error)) {
-      const msg = creditError?.message || creditResult?.error || 'Credit failed';
-      await supabase
-        .from('deposit_verifications')
-        .update({ status: 'failed', verified_at: new Date().toISOString(), credited: false, failure_reason: sanitizeCreditFailureReason(msg) })
-        .eq('profile_id', profileId)
-        .eq('tx_hash', txHash)
-        .eq('status', 'pending');
+      const msg = String(creditError?.message || creditResult?.error || 'Credit failed');
       if (msg.includes('ALREADY_CREDITED')) {
-        const { data: existingNotification } = await supabase
-          .from('notifications')
-          .select('id, title, message, telegram_message_id')
-          .eq('event_key', `deposit:${txHash}:confirmed`)
-          .maybeSingle();
-        const existingBotToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
-        if (
-          existingBotToken &&
-          existingNotification &&
-          typeof existingNotification.telegram_message_id === 'number'
-        ) {
-          const planName = existingNotification.message.match(/the ["']([^"']+)["'] mining plan is now active/i)?.[1]
-            ?? existingNotification.message.match(/Your (.+?) mining plan is active/i)?.[1];
-          const isPlan = existingNotification.title === 'Mining Plan Activated' && Boolean(planName);
-          const telegramTitle = isPlan ? '🎉 Mining Plan Activated!' : '🎉 Deposit Confirmed!';
-          const telegramMessage = isPlan
-            ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn AVX, and grow your rewards with AUREVIX!`
-            : existingNotification.message.replace(
-              /^Your deposit of (.+?) has been verified on the TON blockchain and credited to your balance\.$/,
-              '💎 Your deposit of $1 has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your AUREVIX account.',
-            );
-          await editBotNotification(
-            existingBotToken,
-            profile.tg_id,
-            existingNotification.telegram_message_id,
-            telegramTitle,
-            telegramMessage,
-            isPlan ? 'Mine' : 'AUREVIX',
-            isPlan ? 'mining' : 'dashboard',
-          );
-        }
+        await syncAlreadyConfirmedDepositNotification(supabase, profile.tg_id, txHash);
         return jsonResponse({ status: 'confirmed', message: 'Already credited' });
       }
-      if (msg.includes('DEPOSIT_BELOW_MINIMUM')) {
-        return jsonResponse({ error: creditResult?.message || 'Deposit amount is below the required minimum.', status: 'failed' });
+      if (isTerminalDepositCreditError(msg)) {
+        await supabase
+          .from('deposit_verifications')
+          .update({ status: 'failed', verified_at: new Date().toISOString(), credited: false, failure_reason: sanitizeCreditFailureReason(msg) })
+          .eq('profile_id', profileId)
+          .eq('tx_hash', txHash)
+          .eq('status', 'pending');
+        const terminalMessage =
+          typeof creditResult?.message === 'string' && creditResult.message.trim()
+            ? creditResult.message.trim()
+            : sanitizeCreditFailureReason(msg);
+        return jsonResponse({ error: terminalMessage, status: 'failed' }, 400);
       }
-      if (msg.includes('PLAN_AMOUNT_TOO_LOW')) {
-        return jsonResponse({ error: creditResult?.message || 'Deposit amount does not cover the selected mining plan.', status: 'failed' });
-      }
-      return jsonResponse({ error: 'Deposit processing failed', status: 'failed' }, 500);
+      console.error('verify-deposit transient credit error:', msg);
+      return jsonResponse({ error: 'Deposit processing temporarily unavailable', status: 'pending' }, 500);
     }
 
     // Send Telegram bot notifications for deposit-confirmed and referral-reward.
-    const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
-    if (botToken && creditResult) {
-      const depositEventKey = creditResult.deposit_event_key as string | undefined;
-      const depositorTgId = creditResult.notification_tg_id as number | undefined;
-      const depositTitle = creditResult.deposit_title as string | undefined;
-      const planName = typeof creditResult.plan === 'string' ? creditResult.plan : null;
-      const depositMessage = depositTitle === 'Mining Plan Activated' && planName
-        ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn AVX, and grow your rewards with AUREVIX!`
-        : `💎 Your deposit of ${Number(creditResult.amount ?? onChainAmount).toFixed(4)} TON has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your AUREVIX account.`;
-      const telegramTitle = depositTitle === 'Mining Plan Activated'
-        ? '🎉 Mining Plan Activated!'
-        : '🎉 Deposit Confirmed!';
-
-      if (depositEventKey && depositorTgId && depositTitle && depositMessage) {
-        const { data: depNotif } = await supabase
-          .from('notifications')
-          .select('id, telegram_message_id')
-          .eq('event_key', depositEventKey)
-          .maybeSingle();
-
-        if (depNotif && depositTitle === 'Mining Plan Activated' && typeof depNotif.telegram_message_id === 'number') {
-          await editBotNotification(
-            botToken,
-            depositorTgId,
-            depNotif.telegram_message_id,
-            telegramTitle,
-            depositMessage,
-            'Mine',
-            'mining',
-          );
-        } else if (depNotif && !depNotif.telegram_message_id) {
-          const tgResp = await sendBotNotification(
-            botToken,
-            depositorTgId,
-            telegramTitle,
-            depositMessage,
-            depositTitle === 'Mining Plan Activated' ? 'Mine' : 'AUREVIX',
-            depositTitle === 'Mining Plan Activated' ? 'mining' : 'dashboard',
-          );
-          if (tgResp?.messageId) {
-            await supabase
-              .from('notifications')
-              .update({ telegram_message_id: tgResp.messageId })
-              .eq('id', depNotif.id);
-          }
-        }
-      }
-
-      const referralEventKey = creditResult.referral_event_key as string | undefined;
-      const referrerTgId = creditResult.notification_referrer_tg_id as number | undefined;
-      const referralTitle = creditResult.referral_title as string | undefined;
-      const referralMessage = creditResult.referral_message as string | undefined;
-      const referralTelegramMessage = referralMessage
-        ? `👥 ${referralMessage.replace(' made an eligible deposit and', ' made an eligible deposit, and')}\n\n🚀 Keep inviting friends and earn more rewards with AUREVIX!`
-        : undefined;
-
-      if (referralEventKey && referrerTgId && referralTitle && referralTelegramMessage) {
-        const { data: refNotif } = await supabase
-          .from('notifications')
-          .select('id, telegram_message_id')
-          .eq('event_key', referralEventKey)
-          .maybeSingle();
-
-        if (refNotif && !refNotif.telegram_message_id) {
-          const tgResp = await sendBotNotification(
-            botToken,
-            referrerTgId,
-            '🎉 Referral Reward Credited!',
-            referralTelegramMessage,
-            'Referrals',
-            'referrals',
-          );
-          if (tgResp?.messageId) {
-            await supabase
-              .from('notifications')
-              .update({ telegram_message_id: tgResp.messageId })
-              .eq('id', refNotif.id);
-          }
-        }
-      }
-    }
+    await dispatchVerifiedDepositTelegramNotifications(supabase, creditResult, onChainAmount);
 
     return jsonResponse({ status: 'confirmed', amount: onChainAmount });
 

@@ -686,39 +686,67 @@ async function fetchJsonWithTimeout(
   }
 }
 
+const TON_PRICE_CACHE_TTL_MS = 15_000;
+let cachedTonPrice: { value: number; expiresAt: number } | null = null;
+
 export async function fetchLiveTonMarketPrice(fetchImpl: typeof fetch = fetch): Promise<number | null> {
+  const useCache = fetchImpl === fetch;
+  if (useCache && cachedTonPrice && Date.now() < cachedTonPrice.expiresAt) {
+    return cachedTonPrice.value;
+  }
+
+  let resolvedPrice: number | null = null;
+
   const coingecko = await fetchJsonWithTimeout(
     fetchImpl,
     'https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd',
   ) as { ['the-open-network']?: { usd?: unknown } } | null;
   const cgPrice = coingecko?.['the-open-network']?.usd;
-  if (isValidTonUsdPrice(cgPrice)) return cgPrice;
+  if (isValidTonUsdPrice(cgPrice)) {
+    resolvedPrice = cgPrice;
+  }
 
-  const tonapi = await fetchJsonWithTimeout(
-    fetchImpl,
-    'https://tonapi.io/v2/rates?tokens=ton&currencies=usd',
-  ) as { rates?: { TON?: { prices?: { USD?: unknown } } } } | null;
-  const tonapiPrice = tonapi?.rates?.TON?.prices?.USD;
-  if (isValidTonUsdPrice(tonapiPrice)) return tonapiPrice;
+  if (resolvedPrice === null) {
+    const tonapi = await fetchJsonWithTimeout(
+      fetchImpl,
+      'https://tonapi.io/v2/rates?tokens=ton&currencies=usd',
+    ) as { rates?: { TON?: { prices?: { USD?: unknown } } } } | null;
+    const tonapiPrice = tonapi?.rates?.TON?.prices?.USD;
+    if (isValidTonUsdPrice(tonapiPrice)) {
+      resolvedPrice = tonapiPrice;
+    }
+  }
 
-  const binance = await fetchJsonWithTimeout(
-    fetchImpl,
-    'https://api.binance.com/api/v3/ticker/price?symbol=TONUSDT',
-  ) as { price?: unknown } | null;
-  const binancePrice = typeof binance?.price === 'string' || typeof binance?.price === 'number'
-    ? Number(binance.price)
-    : NaN;
-  if (isValidTonUsdPrice(binancePrice)) return binancePrice;
+  if (resolvedPrice === null) {
+    const binance = await fetchJsonWithTimeout(
+      fetchImpl,
+      'https://api.binance.com/api/v3/ticker/price?symbol=TONUSDT',
+    ) as { price?: unknown } | null;
+    const binancePrice = typeof binance?.price === 'string' || typeof binance?.price === 'number'
+      ? Number(binance.price)
+      : NaN;
+    if (isValidTonUsdPrice(binancePrice)) {
+      resolvedPrice = binancePrice;
+    }
+  }
 
-  const okx = await fetchJsonWithTimeout(
-    fetchImpl,
-    'https://www.okx.com/api/v5/market/ticker?instId=TON-USDT',
-  ) as { data?: Array<{ last?: unknown }> } | null;
-  const okxRaw = okx?.data?.[0]?.last;
-  const okxPrice = typeof okxRaw === 'string' || typeof okxRaw === 'number' ? Number(okxRaw) : NaN;
-  if (isValidTonUsdPrice(okxPrice)) return okxPrice;
+  if (resolvedPrice === null) {
+    const okx = await fetchJsonWithTimeout(
+      fetchImpl,
+      'https://www.okx.com/api/v5/market/ticker?instId=TON-USDT',
+    ) as { data?: Array<{ last?: unknown }> } | null;
+    const okxRaw = okx?.data?.[0]?.last;
+    const okxPrice = typeof okxRaw === 'string' || typeof okxRaw === 'number' ? Number(okxRaw) : NaN;
+    if (isValidTonUsdPrice(okxPrice)) {
+      resolvedPrice = okxPrice;
+    }
+  }
 
-  return null;
+  if (resolvedPrice !== null && useCache) {
+    cachedTonPrice = { value: resolvedPrice, expiresAt: Date.now() + TON_PRICE_CACHE_TTL_MS };
+  }
+
+  return resolvedPrice;
 }
 
 export const LEGACY_PLACEHOLDER_TON_ADDRESS = 'UQC7glmir0F6g6CTttN3SrPpHLmY6bP3VBY0JqtiRpeZYB0E';
@@ -860,6 +888,43 @@ export function resolveDepositRetrySender(
 
   return null;
 }
+
+export function isTerminalDepositCreditError(rawMessage: string): boolean {
+  return (
+    rawMessage.includes('DEPOSIT_BELOW_MINIMUM')
+    || rawMessage.includes('PLAN_AMOUNT_TOO_LOW')
+    || rawMessage.includes('PLAN_DOWNGRADE_BLOCKED')
+  );
+}
+
+export function parseRetryAfterMs(headerValue: string | null | undefined, fallbackMs = 3000): number {
+  const seconds = typeof headerValue === 'string' ? Number(headerValue.trim()) : NaN;
+  if (!Number.isFinite(seconds) || seconds <= 0) return fallbackMs;
+  return Math.min(Math.max(Math.round(seconds * 1000), 1000), 10_000);
+}
+
+export async function runWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const workerCount = Math.max(1, Math.min(Math.floor(concurrency), items.length));
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  const runWorker = async () => {
+    while (nextIndex < items.length) {
+      const current = nextIndex;
+      nextIndex += 1;
+      results[current] = await worker(items[current], current);
+    }
+  };
+
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  return results;
+}
+
 
 
 
