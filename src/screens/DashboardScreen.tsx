@@ -156,15 +156,15 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: Screen) => voi
   return (
     <PageShell>
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <AurevixLogo size={44} />
-          <div>
+      <div className="flex items-center justify-between gap-3 mb-6">
+        <div className="flex items-center gap-3 min-w-0">
+          <AurevixLogo size={44} className="shrink-0" />
+          <div className="min-w-0">
             <h1 className="text-xl font-bold gradient-text leading-tight">AUREVIX</h1>
-            <p className="text-[11px] text-gray-400">{profile.username ? `@${profile.username}` : profile.first_name}</p>
+            <p className="text-[11px] text-gray-400 truncate">{profile.username ? `@${profile.username}` : profile.first_name}</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={() => { haptic('light'); play('tap'); onNavigate('notifications'); }}
             className="relative p-2.5 rounded-xl glass-card btn-press"
@@ -192,39 +192,41 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: Screen) => voi
       <div className="glass-card-cyan rounded-3xl p-5 mb-5 lg:col-span-3 relative overflow-hidden">
         <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-aurevix-electric/15 blur-3xl pointer-events-none" />
         <div className="relative">
-          <div className="flex items-center justify-between mb-1">
-            <p className="text-xs font-medium text-gray-400">{t.total_balance}</p>
-            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-aurevix-silver/70">Mine. Earn. Ascend.</span>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-2">
+            <p className="text-xs font-medium text-gray-400 min-w-0">{t.total_balance}</p>
+            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-aurevix-silver/70 shrink-0">Mine. Earn. Ascend.</span>
           </div>
-          <div className="mb-3 inline-flex items-baseline gap-2">
-            <span className="numeric-display font-display text-4xl font-bold text-white glow-aurevix tabular-nums">{formatBalance(displayBalance)}</span>
+          <div className="mb-3.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 max-w-full">
+            <span className="numeric-display font-display text-[clamp(1.75rem,8vw,2.25rem)] leading-tight font-bold text-white glow-aurevix tabular-nums break-all">{formatBalance(displayBalance)}</span>
             <span className="text-sm font-bold tracking-wider text-aurevix-sky flex-shrink-0">AVX</span>
           </div>
-          <div className="flex items-center gap-2 mb-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
             {connected ? (
               <>
-                <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span className="text-xs text-gray-400 tabular-nums">{t.auto_mining_at} {formatMiningRate(miningRate)} AVX/hr</span>
-                <span className="text-[10px] px-2.5 py-0.5 rounded-md bg-aurevix-electric/15 border border-aurevix-electric/30 text-aurevix-sky font-semibold ml-auto">{getPlanName(planName, lang)}</span>
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                  <span className="text-xs text-gray-400 tabular-nums leading-snug">{t.auto_mining_at} {formatMiningRate(miningRate)} AVX/hr</span>
+                </div>
+                <span className="text-[10px] px-2.5 py-0.5 rounded-md bg-aurevix-electric/15 border border-aurevix-electric/30 text-aurevix-sky font-semibold shrink-0">{getPlanName(planName, lang)}</span>
               </>
             ) : (
               <button
                 onClick={() => { haptic('medium'); play('tap'); connect(); }}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl btn-aurevix-primary font-semibold text-xs btn-press"
+                className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl btn-aurevix-primary font-semibold text-xs text-center leading-snug btn-press"
               >
-                <Wallet size={14} />
-                {t.connect_wallet_to_mine}
+                <Wallet size={14} className="shrink-0" />
+                <span className="min-w-0">{t.connect_wallet_to_mine}</span>
               </button>
             )}
           </div>
           {walletError && (
             <div className="flex items-center gap-2 mb-3 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
               <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
-              <p className="text-xs text-red-400">{walletError}</p>
+              <p className="text-xs text-red-400 min-w-0 break-words">{walletError}</p>
             </div>
           )}
 
-          <div className="mb-3.5 flex items-center justify-between rounded-xl border border-aurevix-silver/20 bg-navy-200/70 px-3.5 py-2.5">
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-aurevix-silver/20 bg-navy-200/70 px-3.5 py-2.5">
             <span className="text-xs text-gray-400">{t.ton_balance}</span>
             <span className="text-sm font-bold text-aurevix-sky tabular-nums">{formatBalance(profile.ton_balance)} TON</span>
           </div>
@@ -232,62 +234,62 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: Screen) => voi
           <div className="grid grid-cols-3 gap-2">
             <button
               onClick={() => { haptic('medium'); play('tap'); onNavigate('deposit'); }}
-              className="flex items-center justify-center gap-1.5 rounded-xl btn-aurevix-primary py-2.5 text-xs font-semibold btn-press"
+              className="min-w-0 flex items-center justify-center gap-1.5 rounded-xl btn-aurevix-primary px-2 py-2.5 text-xs font-semibold btn-press"
             >
-              <ArrowDownToLine size={15} />
-              {t.deposit}
+              <ArrowDownToLine size={15} className="shrink-0" />
+              <span className="truncate">{t.deposit}</span>
             </button>
             <button
               onClick={() => { haptic('medium'); play('tap'); onNavigate('swap'); }}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-aurevix-silver/25 bg-navy-100/70 py-2.5 text-xs font-semibold text-aurevix-silver hover:border-aurevix-electric/40 btn-press"
+              className="min-w-0 flex items-center justify-center gap-1.5 rounded-xl border border-aurevix-silver/25 bg-navy-100/70 px-2 py-2.5 text-xs font-semibold text-aurevix-silver hover:border-aurevix-electric/40 btn-press"
             >
-              <ArrowDownUp size={15} />
-              {t.swap_mnx_ton}
+              <ArrowDownUp size={15} className="shrink-0" />
+              <span className="truncate">{t.swap_mnx_ton}</span>
             </button>
             <button
               onClick={() => { haptic('medium'); play('tap'); onNavigate('withdraw'); }}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-aurevix-electric/35 bg-aurevix-electric/10 py-2.5 text-xs font-semibold text-aurevix-sky hover:bg-aurevix-electric/15 btn-press"
+              className="min-w-0 flex items-center justify-center gap-1.5 rounded-xl border border-aurevix-electric/35 bg-aurevix-electric/10 px-2 py-2.5 text-xs font-semibold text-aurevix-sky hover:bg-aurevix-electric/15 btn-press"
             >
-              <ArrowUpFromLine size={15} />
-              {t.withdraw}
+              <ArrowUpFromLine size={15} className="shrink-0" />
+              <span className="truncate">{t.withdraw}</span>
             </button>
           </div>
         </div>
       </div>
 
       {/* Stats Row */}
-      <div className="grid grid-cols-3 gap-3 mb-5 lg:col-span-2 lg:self-start">
-        <div className="glass-card rounded-2xl p-3.5 text-center">
+      <div className="grid grid-cols-3 gap-2.5 sm:gap-3 mb-5 lg:col-span-2 lg:self-start">
+        <div className="glass-card rounded-2xl px-2.5 py-3.5 sm:p-3.5 text-center min-w-0 overflow-hidden">
           <Pickaxe size={18} className="text-aurevix-electric mx-auto mb-1.5" />
-          <p className="numeric-display text-sm font-bold text-white tabular-nums">{formatBalance(displayMined)}</p>
-          <p className="text-[10px] text-gray-500 mt-0.5">{t.mined}</p>
+          <p className="numeric-display text-xs sm:text-sm font-bold text-white tabular-nums truncate">{formatBalance(displayMined)}</p>
+          <p className="text-[10px] text-gray-500 mt-0.5 truncate">{t.mined}</p>
         </div>
-        <div className="glass-card-cyan rounded-2xl p-3.5 text-center">
+        <div className="glass-card-cyan rounded-2xl px-2.5 py-3.5 sm:p-3.5 text-center min-w-0 overflow-hidden">
           <Flame size={18} className="text-amber-400 mx-auto mb-1.5" />
-          <p className="numeric-display text-sm font-bold text-white tabular-nums">{profile.daily_streak}</p>
-          <p className="text-[10px] text-gray-500 mt-0.5">{t.streak}</p>
+          <p className="numeric-display text-xs sm:text-sm font-bold text-white tabular-nums truncate">{profile.daily_streak}</p>
+          <p className="text-[10px] text-gray-500 mt-0.5 truncate">{t.streak}</p>
         </div>
-        <div className="glass-card rounded-2xl p-3.5 text-center">
+        <div className="glass-card rounded-2xl px-2.5 py-3.5 sm:p-3.5 text-center min-w-0 overflow-hidden">
           <Crown size={18} className="text-aurevix-silver mx-auto mb-1.5" />
-          <p className="text-sm font-bold text-white">{profile.total_deposited > 0 ? t.paid_member : t.free_member}</p>
-          <p className="text-[10px] text-gray-500 mt-0.5">{t.membership}</p>
+          <p className="text-xs sm:text-sm font-bold text-white leading-tight break-words">{profile.total_deposited > 0 ? t.paid_member : t.free_member}</p>
+          <p className="text-[10px] text-gray-500 mt-0.5 truncate">{t.membership}</p>
         </div>
       </div>
       </div>
 
       {/* Quick Actions */}
       <h2 className="text-sm font-semibold text-gray-300 mb-3">{t.quick_actions}</h2>
-      <div className="grid grid-cols-3 gap-3 mb-6 lg:grid-cols-6">
+      <div className="grid grid-cols-3 gap-2.5 sm:gap-3 mb-6 lg:grid-cols-6">
         {quickActions.map((action) => {
           const Icon = action.icon;
           return (
             <button
               key={action.label}
               onClick={() => { haptic('light'); play('tap'); onNavigate(action.screen); }}
-              className="glass-card rounded-2xl p-4 flex flex-col items-center gap-2 btn-press hover:border-aurevix-electric/40 transition-all"
+              className="min-w-0 glass-card rounded-2xl p-3 sm:p-4 flex flex-col items-center justify-center gap-2 btn-press hover:border-aurevix-electric/40 transition-all"
             >
-              <Icon size={22} className={action.color} />
-              <span className="text-xs font-medium text-gray-300">{action.label}</span>
+              <Icon size={22} className={`${action.color} shrink-0`} />
+              <span className="text-xs font-medium text-gray-300 text-center leading-tight break-words w-full">{action.label}</span>
             </button>
           );
         })}
@@ -296,9 +298,9 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: Screen) => voi
       <div className="lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start">
       <div className="min-w-0">
       {/* Recent Activity */}
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-sm font-semibold text-gray-300">{t.recent_activity}</h2>
-        <button onClick={() => { haptic('light'); play('tap'); onNavigate('earnings'); }} className="text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric">
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <h2 className="text-sm font-semibold text-gray-300 min-w-0 truncate">{t.recent_activity}</h2>
+        <button onClick={() => { haptic('light'); play('tap'); onNavigate('earnings'); }} className="text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric shrink-0">
           {t.view_all}
         </button>
       </div>

@@ -177,15 +177,15 @@ export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 gap-3 mb-4">
-        <div className="glass-card rounded-2xl p-4">
+        <div className="glass-card rounded-2xl p-4 min-w-0 overflow-hidden">
           <ArrowDownToLine size={20} className="text-emerald-400 mb-2" />
-          <p className="text-lg font-bold text-white tabular-nums">{totalEarnings === null ? '…' : `${formatBalance(totalEarnings)} AVX`}</p>
-          <p className="text-[11px] text-gray-500">{t.total_earned}</p>
+          <p className="text-base sm:text-lg font-bold text-white tabular-nums break-words">{totalEarnings === null ? '…' : `${formatBalance(totalEarnings)} AVX`}</p>
+          <p className="text-[11px] text-gray-500 truncate">{t.total_earned}</p>
         </div>
-        <div className="glass-card-cyan rounded-2xl p-4">
+        <div className="glass-card-cyan rounded-2xl p-4 min-w-0 overflow-hidden">
           <ArrowUpFromLine size={20} className="text-aurevix-sky mb-2" />
-          <p className="text-lg font-bold text-white tabular-nums">{totalWithdrawals === null ? '…' : `${formatBalance(totalWithdrawals)} TON`}</p>
-          <p className="text-[11px] text-gray-500">{t.withdrawn}</p>
+          <p className="text-base sm:text-lg font-bold text-white tabular-nums break-words">{totalWithdrawals === null ? '…' : `${formatBalance(totalWithdrawals)} TON`}</p>
+          <p className="text-[11px] text-gray-500 truncate">{t.withdrawn}</p>
         </div>
       </div>
 
@@ -193,15 +193,15 @@ export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void
       <div className="grid grid-cols-2 gap-3 mb-6">
         <button
           onClick={() => { haptic('medium'); play('tap'); onNavigate('deposit'); }}
-          className="py-3 rounded-xl btn-aurevix-primary font-semibold text-sm btn-press flex items-center justify-center gap-2"
+          className="min-w-0 px-3 py-3 rounded-xl btn-aurevix-primary font-semibold text-sm btn-press flex items-center justify-center gap-2"
         >
-          <ArrowDownToLine size={16} /> {t.deposit}
+          <ArrowDownToLine size={16} className="shrink-0" /> <span className="truncate">{t.deposit}</span>
         </button>
         <button
           onClick={() => { haptic('medium'); play('tap'); onNavigate('withdraw'); }}
-          className="py-3 rounded-xl bg-aurevix-electric/10 border border-aurevix-electric/35 text-aurevix-sky font-semibold text-sm btn-press flex items-center justify-center gap-2"
+          className="min-w-0 px-3 py-3 rounded-xl bg-aurevix-electric/10 border border-aurevix-electric/35 text-aurevix-sky font-semibold text-sm btn-press flex items-center justify-center gap-2"
         >
-          <ArrowUpFromLine size={16} /> {t.withdraw}
+          <ArrowUpFromLine size={16} className="shrink-0" /> <span className="truncate">{t.withdraw}</span>
         </button>
       </div>
 
@@ -259,12 +259,12 @@ export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-white">Swap</p>
-                  <div className="mt-1 inline-grid w-fit max-w-full min-w-0 grid-cols-[max-content_14px_max-content] items-center text-[11px] font-semibold tabular-nums sm:grid-cols-[max-content_18px_max-content] sm:text-[12px]">
-                    <span className={`min-w-0 overflow-hidden text-ellipsis whitespace-nowrap ${fromColor}`}>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 text-[11px] font-semibold tabular-nums sm:text-[12px]">
+                    <span className={`min-w-0 truncate ${fromColor}`}>
                       {formatBalance(Number(swap.amount_in))} {fromToken}
                     </span>
-                    <span className="flex items-center justify-center text-white" aria-hidden="true">→</span>
-                    <span className={`min-w-0 overflow-hidden text-ellipsis whitespace-nowrap ${toColor}`}>
+                    <span className="shrink-0 text-white" aria-hidden="true">→</span>
+                    <span className={`min-w-0 truncate ${toColor}`}>
                       {formatBalance(Number(swap.amount_out))} {toToken}
                     </span>
                   </div>
@@ -282,7 +282,7 @@ export function EarningsScreen({ onNavigate }: { onNavigate: (s: Screen) => void
 
           return (
             <div key={tx.id} className="glass-card rounded-xl p-3 flex items-center justify-between gap-3 min-w-0">
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div className="w-10 h-10 rounded-xl bg-navy-100/80 border border-aurevix-silver/15 flex items-center justify-center shrink-0">
                   <Icon size={18} className={color} />
                 </div>

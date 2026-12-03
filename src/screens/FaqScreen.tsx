@@ -43,9 +43,9 @@ export function FaqScreen({ onBack }: { onBack: () => void }) {
                   play('tap');
                   setExpanded(isOpen ? null : i);
                 }}
-                className="w-full p-4 flex items-center justify-between text-left btn-press"
+                className="w-full p-4 flex items-center justify-between gap-3 text-left btn-press"
               >
-                <span className="text-sm font-medium text-white pr-3">{faq.q}</span>
+                <span className="text-sm font-medium text-white min-w-0 flex-1 break-words">{faq.q}</span>
                 <ChevronDown
                   size={18}
                   className={`flex-shrink-0 transition-transform ${isOpen ? 'rotate-180 text-aurevix-sky' : 'text-gray-400'}`}

@@ -125,14 +125,14 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
           disabled={!getOfficialChannelUrl()}
           className="w-full glass-card-cyan rounded-2xl p-4 flex items-center gap-3 btn-press disabled:opacity-50"
         >
-          <div className="w-12 h-12 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/25 flex items-center justify-center">
+          <div className="w-12 h-12 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/25 flex items-center justify-center shrink-0">
             <Send size={22} className="text-aurevix-sky" />
           </div>
-          <div className="flex-1 text-left">
-            <p className="text-sm font-semibold text-white">{t.official_channel}</p>
-            <p className="text-xs text-gray-500">{getOfficialChannelHandle()}</p>
+          <div className="flex-1 min-w-0 text-left">
+            <p className="text-sm font-semibold text-white truncate">{t.official_channel}</p>
+            <p className="text-xs text-gray-500 truncate">{getOfficialChannelHandle()}</p>
           </div>
-          <ExternalLink size={16} className="text-gray-600" />
+          <ExternalLink size={16} className="text-gray-600 shrink-0" />
         </button>
 
       </div>
@@ -196,9 +196,9 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
                 ref={msg.id === focusMessageId ? focusedMessageRef : undefined}
                 className={`glass-card rounded-xl p-4 ${msg.id === focusMessageId ? 'border border-aurevix-electric/50 shadow-aurevix' : ''}`}
               >
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-sm font-medium text-white">{msg.subject}</p>
-                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded ${
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <p className="text-sm font-medium text-white min-w-0 flex-1 break-words">{msg.subject}</p>
+                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded shrink-0 ${
                     msg.status === 'answered' ? 'bg-emerald-500/10 text-emerald-400' :
                     msg.status === 'closed' ? 'bg-gray-500/10 text-gray-400' :
                     'bg-amber-500/10 text-amber-400'
@@ -208,16 +208,16 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
                      t.status_waiting}
                   </span>
                 </div>
-                <p className="text-xs text-gray-400 mb-2">{msg.message}</p>
+                <p className="text-xs text-gray-400 mb-2 break-words [overflow-wrap:anywhere]">{msg.message}</p>
                 <p className="text-[10px] text-gray-600">{formatDateTime(msg.created_at)}</p>
 
                 {msg.admin_reply && (
                   <div className="mt-3 pt-3 border-t border-white/5">
                     <div className="flex items-center gap-1.5 mb-1">
-                      <CornerDownRight size={12} className="text-aurevix-sky" />
+                      <CornerDownRight size={12} className="text-aurevix-sky shrink-0" />
                       <span className="text-[10px] font-semibold text-aurevix-sky">{t.support_reply}</span>
                     </div>
-                    <p className="text-xs text-gray-300 ml-4 whitespace-pre-wrap">{msg.admin_reply.replace(/\\n/g, '\n')}</p>
+                    <p className="text-xs text-gray-300 ml-4 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{msg.admin_reply.replace(/\\n/g, '\n')}</p>
                     <p className="text-[10px] text-gray-600 mt-1 ml-4">
                       {msg.replied_at ? formatDateTime(msg.replied_at) : ''}
                     </p>

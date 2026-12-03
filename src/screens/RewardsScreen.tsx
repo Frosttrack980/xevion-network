@@ -119,7 +119,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
           return (
             <div
               key={i}
-              className={`min-w-0 overflow-hidden rounded-xl p-1.5 text-center border sm:p-2 ${
+              className={`min-w-0 overflow-hidden rounded-xl px-0.5 py-1.5 text-center border sm:p-2 ${
                 isClaimed
                   ? 'glass-card border-emerald-400/35'
                   : isToday
@@ -183,7 +183,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
       </div>
 
       <section className="mt-6">
-        <div className="flex items-center justify-between mb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h2 className="text-base font-bold text-white">{t.rewards_history}</h2>
           <span className="text-[10px] text-gray-500">{t.rewards_latest_claims}</span>
         </div>

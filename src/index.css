@@ -177,13 +177,11 @@ html:not(.light) .border-white\/10 {
 .tabular-nums {
   font-variant-numeric: tabular-nums lining-nums;
   font-feature-settings: 'tnum' 1, 'lnum' 1;
-  white-space: nowrap;
-  min-width: max-content;
 }
 
 .balance-value {
   display: inline-block;
-  min-width: 10ch;
+  max-width: 100%;
   text-align: left;
 }
 

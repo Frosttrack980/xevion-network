@@ -315,7 +315,7 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
       {/* Balance Card */}
       <div className="glass-card-cyan mb-4 rounded-2xl p-4">
         <p className="text-[11px] text-gray-500">{t.ton_balance}</p>
-        <p className="numeric-display balance-value text-2xl font-bold text-aurevix-sky glow-aurevix">{formatBalance(tonBalance)} TON</p>
+        <p className="numeric-display balance-value text-xl sm:text-2xl font-bold text-aurevix-sky glow-aurevix break-words">{formatBalance(tonBalance)} TON</p>
         <p className="mt-1 text-[11px] text-gray-500">Only TON can be withdrawn to your connected wallet.</p>
       </div>
 
@@ -325,18 +325,18 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
           onClick={() => { haptic('medium'); connect(); }}
           className="w-full py-3 rounded-xl mb-4 btn-aurevix-primary font-semibold text-sm btn-press flex items-center justify-center gap-2"
         >
-          <Wallet size={16} /> {t.connect_ton_wallet}
+          <Wallet size={16} className="shrink-0" /> {t.connect_ton_wallet}
         </button>
       ) : (
-        <div className="glass-card rounded-xl p-3 mb-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+        <div className="glass-card rounded-xl p-3 mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
             <p className="text-xs text-gray-300">{t.wallet_connected_label}</p>
           </div>
           <button
             type="button"
             onClick={() => void handleCopyWallet()}
-            className="flex items-center gap-1.5 text-[10px] text-aurevix-sky font-mono btn-press"
+            className="flex items-center gap-1.5 text-[10px] text-aurevix-sky font-mono btn-press shrink-0"
             title={walletCopied ? t.copied : t.copy}
           >
             <span>{walletAddress?.slice(0, 8)}...{walletAddress?.slice(-6)}</span>
@@ -367,8 +367,8 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
           <span className="shrink-0 pl-1 text-sm font-bold text-aurevix-sky">TON</span>
         </div>
       </div>
-      <div className="flex items-center justify-between mb-4">
-        <span className={`text-[11px] ${minWithdrawal === null ? 'text-red-400' : 'text-gray-600'}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <span className={`text-[11px] min-w-0 ${minWithdrawal === null ? 'text-red-400' : 'text-gray-600'}`}>
           {minWithdrawal === undefined
             ? t.loading_dots
             : minWithdrawal === null
@@ -377,7 +377,7 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
         </span>
         <button
           onClick={() => { haptic('light'); setAmount(formatBalance(withdrawableLimit)); }}
-          className="text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric"
+          className="text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric shrink-0"
         >
           {t.withdraw_max.replace('{amount}', formatBalance(withdrawableLimit))}
         </button>
@@ -397,10 +397,10 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
 
       {/* Summary */}
       {amountNum > 0 && (
-        <div className="glass-card rounded-xl p-3 mb-4 space-y-1">
-          <div className="flex justify-between text-xs"><span className="text-gray-500">{t.amount}</span><span className="text-white">{formatBalance(amountNum)} TON</span></div>
-          <div className="flex justify-between text-xs"><span className="text-gray-500">{t.processing}</span><span className="text-amber-400">{t.manual_24h}</span></div>
-          <div className="flex justify-between text-xs"><span className="text-gray-500">{t.network}</span><span className="text-white">TON</span></div>
+        <div className="glass-card rounded-xl p-3 mb-4 space-y-1.5">
+          <div className="flex justify-between gap-3 text-xs"><span className="text-gray-500 shrink-0">{t.amount}</span><span className="text-white text-right tabular-nums">{formatBalance(amountNum)} TON</span></div>
+          <div className="flex justify-between gap-3 text-xs"><span className="text-gray-500 shrink-0">{t.processing}</span><span className="text-amber-400 text-right">{t.manual_24h}</span></div>
+          <div className="flex justify-between gap-3 text-xs"><span className="text-gray-500 shrink-0">{t.network}</span><span className="text-white text-right">TON</span></div>
         </div>
       )}
 
@@ -440,13 +440,13 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
           <div className="space-y-2">
             {requests.map((req) => (
               <div key={req.id} id={`withdrawal-${req.id}`} className={`glass-card rounded-xl p-3 transition-all ${focusRequestId === req.id ? 'ring-2 ring-aurevix-electric/50 border-aurevix-electric/40' : ''}`}>
-                <div className="flex items-center justify-between mb-1">
-                  <p className="numeric-display text-xs font-bold text-white">{formatBalance(req.amount)} TON</p>
-                  {statusBadge(req.status, t)}
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <p className="numeric-display text-xs font-bold text-white min-w-0 truncate">{formatBalance(req.amount)} TON</p>
+                  <div className="shrink-0">{statusBadge(req.status, t)}</div>
                 </div>
-                <div className="flex items-center justify-between">
-                  <p className="text-[10px] text-gray-500 font-mono">{(() => { const a = toUserFriendlyAddress(req.wallet_address, false); return a.slice(0, 10) + '...' + a.slice(-6); })()}</p>
-                  <p className="text-[10px] text-gray-600">{new Date(req.created_at).toLocaleDateString()}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10px] text-gray-500 font-mono min-w-0 truncate">{(() => { const a = toUserFriendlyAddress(req.wallet_address, false); return a.slice(0, 10) + '...' + a.slice(-6); })()}</p>
+                  <p className="text-[10px] text-gray-600 shrink-0">{new Date(req.created_at).toLocaleDateString()}</p>
                 </div>
                 {req.admin_note && (
                   <p className="text-[10px] text-gray-400 mt-1 italic">{req.admin_note}</p>

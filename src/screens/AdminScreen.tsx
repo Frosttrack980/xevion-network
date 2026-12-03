@@ -936,7 +936,7 @@ function OverviewTab({ stats, loading, onStatsRefresh }: { stats: AdminStats | n
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-white truncate">{user.username ? `@${user.username}` : user.first_name ?? 'Unknown'}</p>
                       <p className="text-[10px] text-gray-500 mt-0.5">TG: {user.tg_id} · Joined {formatDateTime(user.created_at)}</p>
-                      <div className="flex items-center gap-3 mt-1 text-[10px] text-gray-500">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[10px] text-gray-500">
                         <span>Balance: <span className="numeric-display">{formatBalance(user.balance)}</span></span>
                         <span>Deposited: <span className="numeric-display">{formatBalance(user.total_deposited)}</span></span>
                       </div>
@@ -1126,10 +1126,10 @@ function UsersTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
                       <button type="button" onClick={() => onUserOpen(u.id)} className="text-white font-medium hover:text-aurevix-sky transition-colors text-left">{u.username ? `@${u.username}` : u.first_name || 'Unknown'}</button>
                       <p className="text-[10px] text-gray-600">TG: {u.tg_id}</p>
                     </td>
-                    <td className="numeric-display p-3 text-emerald-400 font-mono">{formatBalance(u.balance)}</td>
-                    <td className="numeric-display p-3 text-white font-mono">{formatBalance(u.ton_balance)}</td>
-                    <td className="numeric-display p-3 text-aurevix-sky font-mono">{formatBalance(u.withdrawable_balance)}</td>
-                    <td className="numeric-display p-3 text-white font-mono">{formatBalance(u.total_deposited)}</td>
+                    <td className="numeric-display whitespace-nowrap p-3 text-emerald-400 font-mono">{formatBalance(u.balance)}</td>
+                    <td className="numeric-display whitespace-nowrap p-3 text-white font-mono">{formatBalance(u.ton_balance)}</td>
+                    <td className="numeric-display whitespace-nowrap p-3 text-aurevix-sky font-mono">{formatBalance(u.withdrawable_balance)}</td>
+                    <td className="numeric-display whitespace-nowrap p-3 text-white font-mono">{formatBalance(u.total_deposited)}</td>
                     <td className="p-3">
                       {u.plan_name ? (
                         <span className="text-xs px-2 py-0.5 rounded bg-aurevix-electric/15 text-aurevix-sky">{u.plan_name}</span>
@@ -1158,11 +1158,11 @@ function UsersTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
                 onClick={() => onUserOpen(u.id)}
                 className="w-full glass-card rounded-xl p-3 text-left btn-press"
               >
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-sm font-medium text-white">{u.username ? `@${u.username}` : u.first_name}</span>
-                  <span className="numeric-display text-xs text-emerald-400 font-mono">{formatBalance(u.balance)}</span>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="text-sm font-medium text-white min-w-0 truncate">{u.username ? `@${u.username}` : u.first_name}</span>
+                  <span className="numeric-display text-xs text-emerald-400 font-mono shrink-0">{formatBalance(u.balance)}</span>
                 </div>
-                <div className="flex items-center gap-2 text-[10px] text-gray-500">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-gray-500">
                   <span>TON: {formatBalance(u.ton_balance)}</span>
                   <span>Deposited: {formatBalance(u.total_deposited)}</span>
                   <span>Refs: {u.referral_count}</span>
@@ -2322,7 +2322,7 @@ function BonusSpinsSection({ profileId, balance, grants, onChanged }: { profileI
 }
 
 function DetailStat({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-xl border border-white/5 bg-navy-50/60 p-3"><p className="text-[10px] text-gray-500">{label}</p><p className="numeric-display text-sm font-semibold text-white mt-1">{value}</p></div>;
+  return <div className="rounded-xl border border-white/5 bg-navy-50/60 p-3 min-w-0"><p className="text-[10px] text-gray-500 truncate">{label}</p><p className="numeric-display text-sm font-semibold text-white mt-1 break-words">{value}</p></div>;
 }
 
 function HistoryList({ title, empty, items }: { title: string; empty: string; items: { id: string; label: string; meta: string }[] }) {

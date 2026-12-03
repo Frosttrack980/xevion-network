@@ -150,12 +150,12 @@ export function MiningScreen() {
         <div className="absolute -top-12 -right-12 w-36 h-36 rounded-full bg-aurevix-electric/15 blur-3xl pointer-events-none" />
         <div className="relative text-center">
           <p className="text-xs text-gray-400 mb-1">{t.total_mined}</p>
-          <div className="inline-flex items-baseline justify-center gap-2">
-            <span className="numeric-display font-display text-4xl font-bold text-white glow-aurevix tabular-nums">{formatBalance(displayMined)}</span>
+          <div className="inline-flex flex-wrap items-baseline justify-center gap-x-2 gap-y-0.5 max-w-full">
+            <span className="numeric-display font-display text-[clamp(1.75rem,8vw,2.25rem)] leading-tight font-bold text-white glow-aurevix tabular-nums break-all">{formatBalance(displayMined)}</span>
             <span className="text-sm text-aurevix-sky font-bold tracking-wider flex-shrink-0">AVX</span>
           </div>
-          <div className="flex items-center justify-center gap-2 mt-3">
-            <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
+            <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
             <span className="numeric-display text-[11px] text-gray-400 tabular-nums">
               {t.mining_at} {formatMiningRate(miningRate)} AVX/hr
             </span>
@@ -165,12 +165,12 @@ export function MiningScreen() {
 
       {/* Current plan + stats */}
       <div className="grid grid-cols-2 gap-3 w-full mb-4">
-        <div className="glass-card-cyan rounded-2xl p-3.5 text-center">
+        <div className="glass-card-cyan rounded-2xl p-3.5 text-center min-w-0 overflow-hidden">
           <Zap size={18} className="text-aurevix-electric mx-auto mb-1" />
-          <p className="numeric-display text-xs font-bold text-white tabular-nums">{formatMiningRate(miningRate)}</p>
-          <p className="text-[10px] text-gray-500 mt-0.5">{t.mnx_per_hour}</p>
+          <p className="numeric-display text-xs font-bold text-white tabular-nums truncate">{formatMiningRate(miningRate)}</p>
+          <p className="text-[10px] text-gray-500 mt-0.5 truncate">{t.mnx_per_hour}</p>
         </div>
-        <div className="glass-card rounded-2xl p-3.5 text-center">
+        <div className="glass-card rounded-2xl p-3.5 text-center min-w-0 overflow-hidden">
           <Crown size={18} className="text-amber-400 mx-auto mb-1" />
           <p className="text-xs font-bold text-white truncate">
             {currentPlan
@@ -181,7 +181,7 @@ export function MiningScreen() {
                   ? '—'
                   : t.free}
           </p>
-          <p className="text-[10px] text-gray-500 mt-0.5">{t.plan}</p>
+          <p className="text-[10px] text-gray-500 mt-0.5 truncate">{t.plan}</p>
         </div>
       </div>
 
@@ -211,7 +211,7 @@ export function MiningScreen() {
 
       {/* Investment Plans */}
       <div className="w-full mt-2">
-        <div className="flex items-center justify-between mb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h2 className="text-sm font-semibold text-gray-300">{t.mining_plans}</h2>
           <span className="text-[10px] text-gray-500">{t.upgrade_faster}</span>
         </div>
@@ -266,7 +266,7 @@ export function MiningScreen() {
             return (
               <div
                 key={plan.id}
-                className={`rounded-2xl p-3.5 flex items-center justify-between border transition-all ${
+                className={`rounded-2xl p-3.5 flex items-center justify-between gap-2 border transition-all ${
                   isCurrent
                     ? 'glass-card-cyan border-aurevix-electric/50 shadow-aurevix'
                     : isLowerOrEqualTier
@@ -278,22 +278,22 @@ export function MiningScreen() {
                   <div className={`w-11 h-11 rounded-xl ${colors.bg} flex items-center justify-center flex-shrink-0`}>
                     <Icon size={20} className={colors.text} />
                   </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <p className="text-sm font-semibold text-white truncate">{getPlanName(plan.name, lang)}</p>
                       {isCurrent && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-bold flex items-center gap-0.5">
+                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-bold flex items-center gap-0.5 shrink-0">
                           <Check size={10} /> {t.active}
                         </span>
                       )}
                       {isLowerOrEqualTier && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-600/20 text-gray-500 font-bold flex items-center gap-0.5">
+                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-600/20 text-gray-500 font-bold flex items-center gap-0.5 shrink-0">
                           <Lock size={10} /> {t.locked}
                         </span>
                       )}
                     </div>
                     <p className="text-[10px] text-gray-500 truncate">{plan.description}</p>
-                    <div className="flex items-center gap-3 mt-0.5">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
                       <span className="numeric-display text-[10px] text-aurevix-sky font-mono tabular-nums">{formatMiningRate(plan.mining_rate * 24)} AVX/daily</span>
                       {plan.daily_roi > 0 && (
                         <span className="numeric-display text-[10px] text-amber-400 tabular-nums">{plan.daily_roi}% {t.daily_roi}</span>
@@ -305,7 +305,7 @@ export function MiningScreen() {
                 <button
                   onClick={() => handlePurchasePlan(plan)}
                   disabled={isCurrent || isPurchasing || isLowerOrEqualTier || (!canAfford && plan.price > 0)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold btn-press flex-shrink-0 ml-2 ${
+                  className={`px-3 py-2 rounded-xl text-xs font-bold btn-press flex-shrink-0 ${
                     isCurrent
                       ? 'bg-emerald-500/15 text-emerald-400'
                       : isLowerOrEqualTier

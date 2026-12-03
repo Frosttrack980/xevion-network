@@ -226,25 +226,25 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
 
     <div className="glass-card-cyan mb-4 rounded-2xl border border-aurevix-electric/25 p-4">
       <div className="grid grid-cols-2 gap-4">
-        <div>
-          <p className="mb-1 text-xs font-medium text-gray-500">{t.swap_ton_balance}</p>
-          <p className="tabular-nums text-2xl font-bold tracking-tight text-aurevix-sky">{formatBalance(tonBalance)}</p>
+        <div className="min-w-0">
+          <p className="mb-1 text-xs font-medium text-gray-500 truncate">{t.swap_ton_balance}</p>
+          <p className="tabular-nums text-xl sm:text-2xl font-bold tracking-tight text-aurevix-sky break-all">{formatBalance(tonBalance)}</p>
           <p className="mt-1 text-sm font-semibold text-aurevix-sky/80">TON</p>
         </div>
-        <div className="text-right">
-          <p className="mb-1 text-xs font-medium text-gray-500">{t.swap_mnx_balance}</p>
-          <p className="tabular-nums text-2xl font-bold tracking-tight text-white">{formatBalance(mnxBalance)}</p>
+        <div className="min-w-0 text-right">
+          <p className="mb-1 text-xs font-medium text-gray-500 truncate">{t.swap_mnx_balance}</p>
+          <p className="tabular-nums text-xl sm:text-2xl font-bold tracking-tight text-white break-all">{formatBalance(mnxBalance)}</p>
           <p className="mt-1 text-sm font-semibold text-aurevix-silver">AVX</p>
         </div>
       </div>
     </div>
 
     <div className="glass-card rounded-2xl border border-aurevix-electric/30 p-3 sm:p-4">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold text-gray-300">{t.swap_you_pay}</h2>
-        <div className="flex items-center gap-3 text-sm text-aurevix-sky">
-          <span className="text-xs">{t.swap_available.replace('{amount}', formatBalance(available)).replace('{token}', fromToken)}</span>
-          <button onClick={handleMax} disabled={maxAmount <= 0} className="font-bold text-aurevix-electric underline underline-offset-2 transition-colors hover:text-aurevix-sky disabled:opacity-40">{t.swap_max_btn}</button>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h2 className="text-base font-semibold text-gray-300 shrink-0">{t.swap_you_pay}</h2>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-sm text-aurevix-sky min-w-0">
+          <span className="text-xs break-words">{t.swap_available.replace('{amount}', formatBalance(available)).replace('{token}', fromToken)}</span>
+          <button onClick={handleMax} disabled={maxAmount <= 0} className="font-bold text-aurevix-electric underline underline-offset-2 transition-colors hover:text-aurevix-sky disabled:opacity-40 shrink-0">{t.swap_max_btn}</button>
         </div>
       </div>
       <div className="min-w-0 rounded-2xl border border-aurevix-silver/20 bg-navy-200/70 p-3">
@@ -316,7 +316,7 @@ export function SwapScreen({ onBack }: { onBack: () => void }) {
                   </div>
                   <SwapStatusBadge status={item.status} t={t} />
                 </div>
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <DirectionLabel from={itemFrom} to={itemTo} className="text-[10px] font-semibold text-aurevix-sky" />
                   <p className="text-[10px] text-gray-600">{formatDateTime(item.created_at)}</p>
                 </div>
@@ -336,7 +336,7 @@ function SwapStatusBadge({ status, t }: { status: 'completed' | 'failed'; t: Ret
   return <span className="flex items-center gap-1 text-[10px] font-bold text-red-400"><XCircle size={10} /> {t.swap_status_failed}</span>;
 }
 
-function Header({ title, subtitle, onBack, showSwapIcon = false }: { title: ReactNode; subtitle?: string; onBack?: () => void; showSwapIcon?: boolean }) { return <div className="mb-6 flex items-center gap-3">{onBack && <button onClick={onBack} className="rounded-xl p-2 glass-card btn-press"><ArrowLeft size={20} className="text-aurevix-sky" /></button>}{showSwapIcon && <ArrowLeftRight size={36} strokeWidth={2.2} className="shrink-0 text-aurevix-sky" /> }<div className="min-w-0"><h1 className="text-2xl font-bold leading-tight gradient-text">{title}</h1>{subtitle && <p className="text-aurevix-silver/80 mt-1 text-xs font-medium tracking-wide">{subtitle}</p>}</div></div>; }
-function Summary({ label, value, tone = 'white' }: { label: string; value: string; tone?: 'white' | 'green' | 'yellow' | 'cyan' }) { const colors = { white: 'text-white', green: 'text-emerald-400', yellow: 'text-amber-400', cyan: 'text-aurevix-sky' }; return <div className="flex justify-between"><span className="text-sm text-gray-500">{label}</span><span className={`numeric-display tabular-nums font-bold ${colors[tone]}`}>{value}</span></div>; }
-function Info({ label, value, tone, icon }: { label: string; value: string; tone: 'cyan' | 'yellow' | 'green' | 'muted'; icon?: ReactNode }) { const colors = { cyan: 'text-aurevix-sky', yellow: 'text-amber-400', green: 'text-emerald-400', muted: 'text-gray-400' }; return <div className="flex items-center justify-between text-[11px]"><span className="flex items-center gap-1 text-gray-500">{icon}{label}</span><span className={`numeric-display tabular-nums font-medium ${colors[tone]}`}>{value}</span></div>; }
+function Header({ title, subtitle, onBack, showSwapIcon = false }: { title: ReactNode; subtitle?: string; onBack?: () => void; showSwapIcon?: boolean }) { return <div className="mb-6 flex items-center gap-3">{onBack && <button onClick={onBack} className="rounded-xl p-2 glass-card btn-press shrink-0"><ArrowLeft size={20} className="text-aurevix-sky" /></button>}{showSwapIcon && <ArrowLeftRight size={36} strokeWidth={2.2} className="shrink-0 text-aurevix-sky" /> }<div className="min-w-0 flex-1"><h1 className="text-2xl font-bold leading-tight gradient-text">{title}</h1>{subtitle && <p className="text-aurevix-silver/80 mt-1 text-xs font-medium tracking-wide">{subtitle}</p>}</div></div>; }
+function Summary({ label, value, tone = 'white' }: { label: string; value: string; tone?: 'white' | 'green' | 'yellow' | 'cyan' }) { const colors = { white: 'text-white', green: 'text-emerald-400', yellow: 'text-amber-400', cyan: 'text-aurevix-sky' }; return <div className="flex justify-between gap-3"><span className="text-sm text-gray-500 shrink-0">{label}</span><span className={`numeric-display tabular-nums font-bold text-right break-words ${colors[tone]}`}>{value}</span></div>; }
+function Info({ label, value, tone, icon }: { label: string; value: string; tone: 'cyan' | 'yellow' | 'green' | 'muted'; icon?: ReactNode }) { const colors = { cyan: 'text-aurevix-sky', yellow: 'text-amber-400', green: 'text-emerald-400', muted: 'text-gray-400' }; return <div className="flex items-center justify-between gap-3 text-[11px]"><span className="flex items-center gap-1 text-gray-500 min-w-0">{icon}{label}</span><span className={`numeric-display tabular-nums font-medium text-right shrink-0 ${colors[tone]}`}>{value}</span></div>; }
 function ErrorMessage({ message }: { message: string }) { return <div className="mb-3 flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-red-400"><AlertCircle size={15} className="mt-0.5 shrink-0" /><p className="text-sm">{message}</p></div>; }

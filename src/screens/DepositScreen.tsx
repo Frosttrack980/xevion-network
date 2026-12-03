@@ -323,16 +323,16 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
 
       {/* Balance — live mining counter */}
       <div className="glass-card-cyan rounded-2xl p-4 mb-4">
-        <div className="flex items-center justify-between">
-          <div>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
             <p className="text-[11px] text-gray-500">{t.current_balance}</p>
-            <p className="numeric-display balance-value text-2xl font-bold text-white glow-aurevix">{formatBalance(displayBalance)} <span className="text-sm text-aurevix-sky">AVX</span></p>
-            <div className="flex items-center gap-1.5 mt-1">
-              <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-[10px] text-gray-500">{t.mining_at} {formatMiningRate(miningRate)} AVX/hr</span>
+            <p className="numeric-display balance-value text-xl sm:text-2xl font-bold text-white glow-aurevix break-words">{formatBalance(displayBalance)} <span className="text-sm text-aurevix-sky whitespace-nowrap">AVX</span></p>
+            <div className="flex items-center gap-1.5 mt-1 min-w-0">
+              <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+              <span className="text-[10px] text-gray-500 leading-snug">{t.mining_at} {formatMiningRate(miningRate)} AVX/hr</span>
             </div>
           </div>
-          <div className="text-right">
+          <div className="text-right shrink-0">
             <p className="text-[11px] text-gray-500">{t.status}</p>
             <p className={`text-sm font-bold ${profile.verified_deposit ? 'text-emerald-400' : 'text-amber-400'}`}>
               {profile.verified_deposit ? t.status_paid : t.status_free}
@@ -347,20 +347,20 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
           onClick={() => { haptic('medium'); connect(); }}
           className="w-full py-3 rounded-xl mb-4 btn-aurevix-primary font-semibold text-sm btn-press flex items-center justify-center gap-2"
         >
-          <Wallet size={18} />
+          <Wallet size={18} className="shrink-0" />
           {t.connect_wallet_deposit}
         </button>
       ) : (
         <div className="glass-card rounded-xl p-3 mb-4">
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
               <p className="text-xs text-gray-300">{t.wallet_connected_label}</p>
             </div>
             <button
               type="button"
               onClick={() => void handleCopyWallet()}
-              className="flex items-center gap-1.5 text-[10px] text-aurevix-sky font-mono btn-press"
+              className="flex items-center gap-1.5 text-[10px] text-aurevix-sky font-mono btn-press shrink-0"
               title={walletCopied ? t.copied : t.copy}
             >
               <span>{walletAddress?.slice(0, 8)}...{walletAddress?.slice(-6)}</span>
@@ -387,13 +387,13 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
       <div className="flex gap-2 mb-4">
         <button
           onClick={() => { haptic('light'); setMode('plans'); setSelectedPlan(null); setAmount(''); }}
-          className={`flex-1 py-2.5 rounded-xl text-xs font-bold btn-press border ${mode === 'plans' ? 'bg-aurevix-electric/20 text-aurevix-sky border-aurevix-electric/45' : 'bg-navy-100/70 text-gray-400 border-aurevix-silver/10'}`}
+          className={`flex-1 min-w-0 px-2 py-2.5 rounded-xl text-xs font-bold btn-press border truncate ${mode === 'plans' ? 'bg-aurevix-electric/20 text-aurevix-sky border-aurevix-electric/45' : 'bg-navy-100/70 text-gray-400 border-aurevix-silver/10'}`}
         >
           {t.mining_plans_tab}
         </button>
         <button
           onClick={() => { haptic('light'); setMode('custom'); setSelectedPlan(null); setAmount(''); }}
-          className={`flex-1 py-2.5 rounded-xl text-xs font-bold btn-press border ${mode === 'custom' ? 'bg-aurevix-electric/20 text-aurevix-sky border-aurevix-electric/45' : 'bg-navy-100/70 text-gray-400 border-aurevix-silver/10'}`}
+          className={`flex-1 min-w-0 px-2 py-2.5 rounded-xl text-xs font-bold btn-press border truncate ${mode === 'custom' ? 'bg-aurevix-electric/20 text-aurevix-sky border-aurevix-electric/45' : 'bg-navy-100/70 text-gray-400 border-aurevix-silver/10'}`}
         >
           {t.custom_amount_tab}
         </button>
@@ -453,7 +453,7 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
                 key={plan.id}
                 onClick={() => handleSelectPlan(plan)}
                 disabled={isCurrent || isLowerOrEqualTier}
-                className={`w-full rounded-2xl p-3.5 flex items-center justify-between btn-press border text-left transition-all ${
+                className={`w-full rounded-2xl p-3.5 flex items-center justify-between gap-2 btn-press border text-left transition-all ${
                   isSelected ? 'glass-card-cyan border-aurevix-electric/60 shadow-aurevix'
                   : isCurrent ? 'glass-card border-emerald-500/25 opacity-85'
                   : isLowerOrEqualTier ? 'glass-card border-gray-700/30 opacity-80'
@@ -464,20 +464,20 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
                   <div className={`w-10 h-10 rounded-xl ${colors.bg} flex items-center justify-center flex-shrink-0`}>
                     <Icon size={18} className={colors.text} />
                   </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-semibold text-white">{getPlanName(plan.name, lang)}</p>
-                      {isCurrent && <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-bold flex items-center gap-0.5"><Check size={10} /> {t.active}</span>}
-                      {isLowerOrEqualTier && <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-600/20 text-gray-500 font-bold">{t.locked}</span>}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="text-sm font-semibold text-white truncate">{getPlanName(plan.name, lang)}</p>
+                      {isCurrent && <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-bold flex items-center gap-0.5 shrink-0"><Check size={10} /> {t.active}</span>}
+                      {isLowerOrEqualTier && <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-600/20 text-gray-500 font-bold shrink-0">{t.locked}</span>}
                     </div>
-                    <div className="flex items-center gap-3 mt-0.5">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
                       <span className="numeric-display text-[10px] text-aurevix-sky">{formatMiningRate(plan.mining_rate)} AVX/hr</span>
                       <span className="text-[10px] text-amber-400">{plan.daily_roi}% {t.daily_roi}</span>
                     </div>
                   </div>
                 </div>
-                <div className="text-right flex-shrink-0 ml-2">
-                  <p className="numeric-display text-sm font-bold text-aurevix-sky">{plan.price} TON</p>
+                <div className="text-right flex-shrink-0">
+                  <p className="numeric-display text-sm font-bold text-aurevix-sky whitespace-nowrap">{plan.price} TON</p>
                 </div>
               </button>
             );
@@ -513,11 +513,11 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
 
       {/* Summary */}
       {amountNum > 0 && (
-        <div className="glass-card rounded-xl p-3 mb-4 space-y-1">
-          {selectedPlan && <div className="flex justify-between text-xs"><span className="text-gray-500">{t.plan}</span><span className="text-white">{getPlanName(selectedPlan.name, lang)}</span></div>}
-          <div className="flex justify-between text-xs"><span className="text-gray-500">{t.amount}</span><span className="text-white">{formatBalance(amountNum)} TON</span></div>
-          <div className="flex justify-between text-xs"><span className="text-gray-500">{t.network}</span><span className="text-white">{t.ton_blockchain}</span></div>
-          <div className="flex justify-between text-xs"><span className="text-gray-500">{t.verification}</span><span className="text-emerald-400">{t.on_chain_auto}</span></div>
+        <div className="glass-card rounded-xl p-3 mb-4 space-y-1.5">
+          {selectedPlan && <div className="flex justify-between gap-3 text-xs"><span className="text-gray-500 shrink-0">{t.plan}</span><span className="text-white text-right break-words">{getPlanName(selectedPlan.name, lang)}</span></div>}
+          <div className="flex justify-between gap-3 text-xs"><span className="text-gray-500 shrink-0">{t.amount}</span><span className="text-white text-right tabular-nums">{formatBalance(amountNum)} TON</span></div>
+          <div className="flex justify-between gap-3 text-xs"><span className="text-gray-500 shrink-0">{t.network}</span><span className="text-white text-right">{t.ton_blockchain}</span></div>
+          <div className="flex justify-between gap-3 text-xs"><span className="text-gray-500 shrink-0">{t.verification}</span><span className="text-emerald-400 text-right">{t.on_chain_auto}</span></div>
         </div>
       )}
 
@@ -575,12 +575,12 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
         ) : (
           <div className="space-y-2">
             {history.map((dv) => (
-              <div key={dv.id} className="glass-card rounded-xl p-3 flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-medium text-white">{formatBalance(dv.amount)} {dv.token}</p>
+              <div key={dv.id} className="glass-card rounded-xl p-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-white tabular-nums">{formatBalance(dv.amount)} {dv.token}</p>
                   <p className="text-[10px] text-gray-500">{formatDateTime(dv.verified_at ?? dv.created_at)}</p>
                 </div>
-                {statusBadge(dv.status, t)}
+                <div className="shrink-0">{statusBadge(dv.status, t)}</div>
               </div>
             ))}
           </div>

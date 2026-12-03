@@ -143,13 +143,13 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
     return (
     <div
       key={label}
-      className={`w-full p-4 flex items-center justify-between transition-colors ${
+      className={`w-full p-4 flex items-center justify-between gap-3 transition-colors ${
         !isLast ? 'border-b border-aurevix-silver/15' : ''
       }`}
     >
-      <div className="flex items-center gap-3">
-        <TIcon size={18} className={color} />
-        <span className="text-sm font-medium text-gray-200">{label}</span>
+      <div className="flex items-center gap-3 min-w-0 flex-1">
+        <TIcon size={18} className={`${color} shrink-0`} />
+        <span className="text-sm font-medium text-gray-200 break-words">{label}</span>
       </div>
       <button
         onClick={onToggle}
@@ -241,12 +241,12 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
       {/* Wallet Connection */}
       {connected && (
         <div className="glass-card rounded-2xl p-4 mb-6">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
               <p className="text-sm font-medium text-white">{t.wallet_connected}</p>
             </div>
-            <p className="text-[10px] text-aurevix-sky font-mono">{walletAddress?.slice(0, 8)}...{walletAddress?.slice(-6)}</p>
+            <p className="text-[10px] text-aurevix-sky font-mono shrink-0">{walletAddress?.slice(0, 8)}...{walletAddress?.slice(-6)}</p>
           </div>
           <button
             onClick={() => { haptic('medium'); play('tap'); disconnect(); }}
@@ -279,17 +279,17 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
               const Icon = item.icon;
               const rowContent = (
                 <>
-                  <div className="flex items-center gap-3">
-                    <Icon size={18} className={item.color || 'text-gray-400'} />
-                    <span className="text-sm font-medium text-gray-200">{item.label}</span>
+                  <div className="flex items-center gap-3 min-w-0 flex-1 text-left">
+                    <Icon size={18} className={`${item.color || 'text-gray-400'} shrink-0`} />
+                    <span className="text-sm font-medium text-gray-200 break-words">{item.label}</span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {item.value && <span className="text-xs text-gray-500">{item.value}</span>}
-                    {item.action && <ChevronRight size={16} className="text-gray-600" />}
+                  <div className="flex items-center justify-end gap-2 min-w-0 max-w-[55%] shrink-0">
+                    {item.value && <span className="text-xs text-gray-500 truncate text-right">{item.value}</span>}
+                    {item.action && <ChevronRight size={16} className="text-gray-600 shrink-0" />}
                   </div>
                 </>
               );
-              const rowClassName = `w-full p-4 flex items-center justify-between ${
+              const rowClassName = `w-full p-4 flex items-center justify-between gap-3 ${
                 item.action ? 'btn-press hover:bg-navy-50/50 transition-colors' : ''
               } ${i !== group.items.length - 1 ? 'border-b border-aurevix-silver/15' : ''}`;
 

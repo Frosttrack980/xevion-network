@@ -100,17 +100,17 @@ export function ReferralsScreen() {
         <div className="glass-card rounded-2xl p-3 text-center min-w-0 overflow-hidden">
           <Users size={20} className="text-aurevix-electric mx-auto mb-1" />
           <p className="font-display text-xl font-bold text-white tabular-nums">{stats.total_referrals}</p>
-          <p className="text-[10px] text-gray-500">{t.total_referrals}</p>
+          <p className="text-[10px] text-gray-500 leading-tight break-words mt-0.5">{t.total_referrals}</p>
         </div>
         <div className="glass-card-cyan rounded-2xl p-3 text-center min-w-0 overflow-hidden">
           <TrendingUp size={20} className="text-aurevix-sky mx-auto mb-1" />
           <p className="font-display text-xl font-bold text-aurevix-sky tabular-nums">{stats.active_referrals}</p>
-          <p className="text-[10px] text-gray-500">{t.active_referrals}</p>
+          <p className="text-[10px] text-gray-500 leading-tight break-words mt-0.5">{t.active_referrals}</p>
         </div>
         <div className="glass-card rounded-2xl p-3 text-center min-w-0 overflow-hidden">
           <Gift size={20} className="text-emerald-400 mx-auto mb-1" />
           <p className="font-display text-[clamp(0.9rem,5vw,1.25rem)] leading-tight font-bold text-emerald-400 tabular-nums break-all">{formatBalance(stats.total_earnings)}</p>
-          <p className="text-[10px] text-gray-500">{t.referral_earnings}</p>
+          <p className="text-[10px] text-gray-500 leading-tight break-words mt-0.5">{t.referral_earnings}</p>
         </div>
       </div>
 
@@ -140,17 +140,17 @@ export function ReferralsScreen() {
           <button
             onClick={() => handleCopy()}
             disabled={!refLink}
-            className="py-2.5 rounded-xl btn-aurevix-primary font-semibold text-sm btn-press flex items-center justify-center gap-2 disabled:opacity-40"
+            className="min-w-0 px-3 py-2.5 rounded-xl btn-aurevix-primary font-semibold text-sm btn-press flex items-center justify-center gap-2 disabled:opacity-40"
           >
-            {copied ? <Check size={16} /> : <Copy size={16} />}
-            {copied ? t.copied : t.copy}
+            {copied ? <Check size={16} className="shrink-0" /> : <Copy size={16} className="shrink-0" />}
+            <span className="truncate">{copied ? t.copied : t.copy}</span>
           </button>
           <button
             onClick={handleShare}
             disabled={!refLink}
-            className="py-2.5 rounded-xl bg-aurevix-electric/10 border border-aurevix-electric/35 text-aurevix-sky font-semibold text-sm btn-press flex items-center justify-center gap-2 disabled:opacity-40"
+            className="min-w-0 px-3 py-2.5 rounded-xl bg-aurevix-electric/10 border border-aurevix-electric/35 text-aurevix-sky font-semibold text-sm btn-press flex items-center justify-center gap-2 disabled:opacity-40"
           >
-            <Share2 size={16} /> {t.share}
+            <Share2 size={16} className="shrink-0" /> <span className="truncate">{t.share}</span>
           </button>
         </div>
       </div>
@@ -186,11 +186,11 @@ export function ReferralsScreen() {
           const isActive = ref.referred_has_confirmed_deposit;
           return (
             <div key={ref.id} className="glass-card rounded-xl p-3 flex items-center justify-between gap-3 min-w-0">
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div className="w-10 h-10 rounded-full bg-aurevix-electric/15 border border-aurevix-electric/25 flex items-center justify-center shrink-0">
                   <Users size={16} className="text-aurevix-sky" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm font-medium text-white truncate">{name}</p>
                   <p className="text-[10px] text-gray-500">{formatDate(ref.created_at)}</p>
                 </div>

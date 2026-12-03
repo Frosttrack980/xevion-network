@@ -247,21 +247,22 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
 
   return (
     <PageShell centered>
-      <div className="relative w-full mb-4">
-        <button onClick={onBack} className="absolute left-0 top-1/2 -translate-y-1/2 p-2 rounded-xl glass-card btn-press">
+      <div className="grid grid-cols-[40px_minmax(0,1fr)_40px] items-center gap-2 w-full mb-4">
+        <button onClick={onBack} className="justify-self-start p-2 rounded-xl glass-card btn-press">
           <ArrowLeft size={20} className="text-aurevix-sky" />
         </button>
-        <h1 className="text-3xl sm:text-4xl font-extrabold gradient-text text-center">{t.spin_title}</h1>
+        <h1 className="text-2xl sm:text-4xl font-extrabold gradient-text text-center leading-tight break-words">{t.spin_title}</h1>
+        <div />
       </div>
       <p className="text-sm sm:text-base text-gray-300 mb-5 text-center">{t.one_free_spin}</p>
 
-      <div className="glass-card-cyan rounded-xl px-5 py-2.5 mb-6 border border-aurevix-electric/30 flex items-center gap-4">
-        <div>
+      <div className="glass-card-cyan rounded-xl px-5 py-2.5 mb-6 border border-aurevix-electric/30 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
+        <div className="inline-flex items-center gap-1.5">
           <span className="text-xs text-gray-300">{t.total_spins}</span>
           <span className="numeric-display text-sm font-bold text-aurevix-sky">{totalSpins}</span>
         </div>
         {bonusSpins > 0 && (
-          <div className="border-l border-aurevix-electric/30 pl-4">
+          <div className="inline-flex items-center gap-1.5 sm:border-l sm:border-aurevix-electric/30 sm:pl-4">
             <span className="text-xs text-gray-300">{t.bonus_spins}</span>
             <span className="numeric-display text-sm font-bold text-emerald-400">{bonusSpins}</span>
           </div>
@@ -380,10 +381,14 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
           {wheelSegments.map((prize, index) => (
             <div
               key={prize.id}
-              className="possible-prize-card min-w-0 rounded-lg px-1 py-2 sm:rounded-xl sm:px-2 sm:py-3 text-center border border-white/20 shadow-lg"
+              className="possible-prize-card min-w-0 overflow-hidden rounded-lg px-1 py-2 sm:rounded-xl sm:px-2 sm:py-3 text-center border border-white/20 shadow-lg"
               style={{ background: `linear-gradient(145deg, ${WHEEL_COLORS[index]} 0%, #101B30 125%)` }}
+              aria-label={formatPrizeLabel(prize.prize_value)}
             >
-              <p className="numeric-display text-[8px] sm:text-xs font-extrabold whitespace-nowrap" style={{ color: '#FFFFFF', textShadow: '0 1px 2px rgba(16, 27, 48, 0.85)' }}>{formatPrizeLabel(prize.prize_value)}</p>
+              <p className="numeric-display text-[10px] sm:text-xs leading-tight font-extrabold" style={{ color: '#FFFFFF', textShadow: '0 1px 2px rgba(16, 27, 48, 0.85)' }}>
+                {formatPrize(prize.prize_value)}
+                <span className="block text-[8px] sm:text-[10px] font-bold opacity-85">AVX</span>
+              </p>
             </div>
           ))}
         </div>

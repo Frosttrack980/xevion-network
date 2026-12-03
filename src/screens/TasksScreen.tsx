@@ -308,12 +308,12 @@ export function TasksScreen() {
       <p className="text-sm text-gray-400 mb-6">{t.tasks_desc}</p>
 
       {/* Total earned from tasks */}
-      <div className="glass-card-cyan rounded-2xl p-4 mb-6 flex items-center justify-between">
-        <div>
+      <div className="glass-card-cyan rounded-2xl p-4 mb-6 flex items-center justify-between gap-4">
+        <div className="min-w-0">
           <p className="text-[11px] text-gray-500">{t.tasks_completed}</p>
           <p className="font-display text-2xl font-bold text-emerald-400 tabular-nums">{completions.length}</p>
         </div>
-        <div className="text-right">
+        <div className="text-right min-w-0">
           <p className="text-[11px] text-gray-500">{t.available}</p>
           <p className="font-display text-2xl font-bold text-white tabular-nums">{availableTaskCount}</p>
         </div>
@@ -393,12 +393,12 @@ export function TasksScreen() {
                   <Icon size={22} className="text-aurevix-sky" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-white">{task.title}</p>
+                  <p className="text-sm font-semibold text-white break-words">{task.title}</p>
                   {task.description && (
-                    <p className="text-[11px] text-gray-500">{task.description}</p>
+                    <p className="text-[11px] text-gray-500 break-words">{task.description}</p>
                   )}
                   {reqProgress && (
-                    <p className={`text-[11px] mt-1 ${isRequirementMet && !isDone ? 'text-emerald-400' : 'text-amber-400/90'}`}>
+                    <p className={`text-[11px] mt-1 break-words ${isRequirementMet && !isDone ? 'text-emerald-400' : 'text-amber-400/90'}`}>
                       {getRequirementLabel(reqProgress)}
                     </p>
                   )}
@@ -412,7 +412,7 @@ export function TasksScreen() {
                     </p>
                   )}
                   <div className="flex items-center gap-1 mt-1">
-                    <Trophy size={12} className="text-amber-400" />
+                    <Trophy size={12} className="text-amber-400 shrink-0" />
                     <span className="text-xs font-bold text-emerald-400 tabular-nums">+{formatBalance(completionReward ?? task.reward)} AVX</span>
                   </div>
                 </div>
@@ -421,7 +421,7 @@ export function TasksScreen() {
                 type="button"
                 onClick={() => void handleComplete(task)}
                 disabled={isDone || isCompleting || isLocked}
-                className={`px-4 py-2 rounded-xl text-xs font-bold btn-press flex items-center gap-1 shrink-0 ${
+                className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold btn-press flex items-center gap-1 shrink-0 ${
                   isDone || isLocked
                     ? 'bg-navy-100/80 text-gray-500 border border-aurevix-silver/15 cursor-not-allowed'
                     : 'btn-aurevix-primary'

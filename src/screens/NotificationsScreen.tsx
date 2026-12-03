@@ -307,18 +307,18 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
   return (
     <PageShell>
       <div className="flex items-center gap-3 mb-6">
-        <button onClick={onBack} className="p-2 rounded-xl glass-card btn-press">
+        <button onClick={onBack} className="p-2 rounded-xl glass-card btn-press shrink-0">
           <ArrowLeft size={20} className="text-aurevix-sky" />
         </button>
-        <div className="flex-1">
-          <h1 className="text-2xl font-bold gradient-text">{t.notifications}</h1>
+        <div className="flex-1 min-w-0">
+          <h1 className="text-2xl font-bold gradient-text break-words">{t.notifications}</h1>
           <p className="text-xs text-gray-500 mt-1">{t.notifications_desc}</p>
         </div>
         {unreadCount > 0 && (
           <button
             onClick={() => void handleMarkAllRead()}
             disabled={markingAll}
-            className="text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric flex items-center gap-1 disabled:opacity-50"
+            className="text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric flex items-center gap-1 shrink-0 disabled:opacity-50"
           >
             {markingAll ? <Loader2 size={13} className="animate-spin" /> : <CheckCheck size={13} />}
             {t.mark_all_read}
@@ -379,7 +379,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-3">
-                      <p className={`notification-title text-sm font-bold ${notification.read_at ? 'text-gray-300' : 'text-white'}`}>{displayTitle}</p>
+                      <p className={`notification-title min-w-0 break-words text-sm font-bold ${notification.read_at ? 'text-gray-300' : 'text-white'}`}>{displayTitle}</p>
                       <div className="flex items-center gap-2 flex-shrink-0">
                         {statusLabel && <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${withdrawalStatusClass(status as WithdrawalRequest['status'])}`}>{statusLabel}</span>}
                         {!notification.read_at && <span className="w-2 h-2 rounded-full bg-aurevix-electric" />}
@@ -501,7 +501,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
               <p className="text-xs text-red-400 mt-2 text-center">{claimError}</p>
             )}
 
-            <div className="flex gap-2 mt-4">
+            <div className="flex flex-wrap gap-2 mt-4">
               {detailIsSupport ? (
                 <button
                   onClick={() => {
