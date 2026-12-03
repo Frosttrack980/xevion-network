@@ -627,7 +627,7 @@ export const PUBLIC_CATALOG_SELECT_FIELDS: Record<PublicCatalogResource, string>
   tasks: 'id, title, description, reward, action_url, icon, is_active, verification_type, verification_channel_id, verification_channel_username, verification_requirement, sort_order',
   spin_prizes: 'id, prize_value, label, prize_order, color, is_active',
   deposit_settings: 'id, ton_receiving_address, updated_at',
-  swap_settings: 'mnx_to_ton_rate, swap_fee_mnx, swap_fee_ton',
+  swap_settings: 'mnx_to_ton_rate, ton_to_mnx_rate, rate_mode, swap_fee_mnx, swap_fee_ton, fee_type, fee_percentage, min_swap_amount, max_swap_amount, swaps_enabled',
 };
 
 export function parsePublicCatalogRequest(
@@ -1041,6 +1041,206 @@ export async function runWithConcurrency<T, R>(
   await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
   return results;
 }
+
+export type SwapRateMode = 'market' | 'fixed';
+export type SwapFeeType = 'fixed' | 'percentage';
+export type SwapDirection = 'mnx_to_ton' | 'ton_to_mnx';
+
+export type SwapSettingsConfig = {
+  swaps_enabled: boolean;
+  rate_mode: SwapRateMode;
+  mnx_to_ton_rate: number;
+  ton_to_mnx_rate: number;
+  fee_type: SwapFeeType;
+  swap_fee_mnx: number;
+  swap_fee_ton: number;
+  fee_percentage: number;
+  min_swap_amount: number;
+  max_swap_amount: number | null;
+};
+
+export function roundSwapAmount(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const sign = value < 0 ? -1 : 1;
+  return (sign * Math.round(Math.abs(value) * 1_000_000 + 1e-9)) / 1_000_000;
+}
+
+function parseFiniteSwapNumber(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value.trim());
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+export function validateSwapSettingsPayload(
+  body: Record<string, unknown>,
+  current?: Partial<SwapSettingsConfig> | null,
+): { ok: true; record: SwapSettingsConfig } | { ok: false; error: string } {
+  const swapsEnabledRaw = body.swapsEnabled !== undefined ? body.swapsEnabled : (current?.swaps_enabled ?? true);
+  if (typeof swapsEnabledRaw !== 'boolean') {
+    return { ok: false, error: 'Swaps enabled flag must be true or false.' };
+  }
+
+  const rateModeRaw = body.rateMode !== undefined ? body.rateMode : (current?.rate_mode ?? 'market');
+  if (rateModeRaw !== 'market' && rateModeRaw !== 'fixed') {
+    return { ok: false, error: 'Rate mode must be either market or fixed.' };
+  }
+
+  const mnxToTonRaw = body.mnxToTonRate !== undefined ? body.mnxToTonRate : (current?.mnx_to_ton_rate ?? 1);
+  const mnxToTonRate = parseFiniteSwapNumber(mnxToTonRaw);
+  if (mnxToTonRate === null || mnxToTonRate < 0.000001 || mnxToTonRate > 1_000_000) {
+    return { ok: false, error: 'AVX to TON exchange rate must be between 0.000001 and 1,000,000.' };
+  }
+
+  const tonToMnxRaw = body.tonToMnxRate !== undefined ? body.tonToMnxRate : (current?.ton_to_mnx_rate ?? 1);
+  const tonToMnxRate = parseFiniteSwapNumber(tonToMnxRaw);
+  if (tonToMnxRate === null || tonToMnxRate < 0.000001 || tonToMnxRate > 1_000_000) {
+    return { ok: false, error: 'TON to AVX exchange rate must be between 0.000001 and 1,000,000.' };
+  }
+
+  const feeTypeRaw = body.feeType !== undefined ? body.feeType : (current?.fee_type ?? 'fixed');
+  if (feeTypeRaw !== 'fixed' && feeTypeRaw !== 'percentage') {
+    return { ok: false, error: 'Swap fee type must be either fixed or percentage.' };
+  }
+
+  const feeMnxRaw = body.swapFeeMnx !== undefined ? body.swapFeeMnx : (current?.swap_fee_mnx ?? 0.1);
+  const swapFeeMnx = parseFiniteSwapNumber(feeMnxRaw);
+  if (swapFeeMnx === null || swapFeeMnx < 0 || swapFeeMnx > 100_000) {
+    return { ok: false, error: 'AVX swap fee must be between 0 and 100,000.' };
+  }
+
+  const feeTonRaw = body.swapFeeTon !== undefined ? body.swapFeeTon : (current?.swap_fee_ton ?? 0.1);
+  const swapFeeTon = parseFiniteSwapNumber(feeTonRaw);
+  if (swapFeeTon === null || swapFeeTon < 0 || swapFeeTon > 100_000) {
+    return { ok: false, error: 'TON swap fee must be between 0 and 100,000.' };
+  }
+
+  const feePctRaw = body.feePercentage !== undefined ? body.feePercentage : (current?.fee_percentage ?? 0);
+  const feePercentage = parseFiniteSwapNumber(feePctRaw);
+  if (feePercentage === null || feePercentage < 0 || feePercentage >= 100) {
+    return { ok: false, error: 'Percentage swap fee must be at least 0% and less than 100%.' };
+  }
+
+  const minSwapRaw = body.minSwapAmount !== undefined ? body.minSwapAmount : (current?.min_swap_amount ?? 1);
+  const minSwapAmount = parseFiniteSwapNumber(minSwapRaw);
+  if (minSwapAmount === null || minSwapAmount < 0.000001 || minSwapAmount > 1_000_000) {
+    return { ok: false, error: 'Minimum swap amount must be between 0.000001 and 1,000,000.' };
+  }
+
+  const maxSwapRaw = body.maxSwapAmount !== undefined ? body.maxSwapAmount : (current?.max_swap_amount ?? null);
+  let maxSwapAmount: number | null = null;
+  if (maxSwapRaw !== null && maxSwapRaw !== '' && maxSwapRaw !== undefined) {
+    const parsedMax = parseFiniteSwapNumber(maxSwapRaw);
+    if (parsedMax === null || parsedMax <= 0 || parsedMax > 1_000_000_000) {
+      return { ok: false, error: 'Maximum swap amount must be greater than 0 and up to 1,000,000,000.' };
+    }
+    if (parsedMax < minSwapAmount) {
+      return { ok: false, error: 'Maximum swap amount must be greater than or equal to the minimum swap amount.' };
+    }
+    maxSwapAmount = roundSwapAmount(parsedMax);
+  }
+
+  return {
+    ok: true,
+    record: {
+      swaps_enabled: swapsEnabledRaw,
+      rate_mode: rateModeRaw,
+      mnx_to_ton_rate: roundSwapAmount(mnxToTonRate),
+      ton_to_mnx_rate: roundSwapAmount(tonToMnxRate),
+      fee_type: feeTypeRaw,
+      swap_fee_mnx: roundSwapAmount(swapFeeMnx),
+      swap_fee_ton: roundSwapAmount(swapFeeTon),
+      fee_percentage: roundSwapAmount(feePercentage),
+      min_swap_amount: roundSwapAmount(minSwapAmount),
+      max_swap_amount: maxSwapAmount,
+    },
+  };
+}
+
+export type SwapQuoteResult =
+  | {
+    ok: true;
+    direction: SwapDirection;
+    rateMode: SwapRateMode;
+    feeType: SwapFeeType;
+    rate: number;
+    displayRate: number;
+    fee: number;
+    feeToken: 'AVX' | 'TON';
+    amountOut: number;
+    totalDeduct: number;
+  }
+  | {
+    ok: false;
+    error: string;
+    message: string;
+  };
+
+export function computeSwapQuote(input: {
+  direction: SwapDirection;
+  amountIn: number;
+  settings: SwapSettingsConfig;
+  tonMarketPriceUsd?: number | null;
+}): SwapQuoteResult {
+  const { direction, amountIn, settings, tonMarketPriceUsd } = input;
+  if (!settings.swaps_enabled) {
+    return { ok: false, error: 'SWAPS_DISABLED', message: 'Swaps are temporarily disabled.' };
+  }
+  if (!Number.isFinite(amountIn) || amountIn <= 0) {
+    return { ok: false, error: 'AMOUNT_INVALID', message: 'Amount must be positive' };
+  }
+  if (amountIn < settings.min_swap_amount) {
+    return { ok: false, error: 'MINIMUM_AMOUNT', message: `Minimum swap amount is ${settings.min_swap_amount}` };
+  }
+  if (settings.max_swap_amount !== null && amountIn > settings.max_swap_amount) {
+    return { ok: false, error: 'MAXIMUM_AMOUNT', message: `Maximum swap amount is ${settings.max_swap_amount}` };
+  }
+
+  let rate: number;
+  let displayRate: number;
+  let outputMultiplier: number;
+  if (settings.rate_mode === 'fixed') {
+    const dirRate = direction === 'mnx_to_ton' ? settings.mnx_to_ton_rate : settings.ton_to_mnx_rate;
+    if (!Number.isFinite(dirRate) || dirRate <= 0 || dirRate > 1_000_000) {
+      return { ok: false, error: 'INVALID_RATE', message: 'Configured swap rate is invalid' };
+    }
+    rate = dirRate;
+    displayRate = dirRate;
+    outputMultiplier = dirRate;
+  } else {
+    if (!isValidTonUsdPrice(tonMarketPriceUsd)) {
+      return { ok: false, error: 'PRICE_UNAVAILABLE', message: 'Live TON market price is invalid or unavailable' };
+    }
+    rate = 1 / tonMarketPriceUsd;
+    displayRate = direction === 'mnx_to_ton' ? rate : tonMarketPriceUsd;
+    outputMultiplier = displayRate;
+  }
+
+  const fee = settings.fee_type === 'percentage'
+    ? roundSwapAmount(amountIn * (settings.fee_percentage / 100))
+    : roundSwapAmount(direction === 'mnx_to_ton' ? settings.swap_fee_mnx : settings.swap_fee_ton);
+
+  const amountOut = roundSwapAmount(amountIn * outputMultiplier);
+  if (amountOut <= 0) {
+    return { ok: false, error: 'AMOUNT_TOO_SMALL', message: 'Swap amount too small' };
+  }
+
+  return {
+    ok: true,
+    direction,
+    rateMode: settings.rate_mode,
+    feeType: settings.fee_type,
+    rate,
+    displayRate,
+    fee,
+    feeToken: direction === 'mnx_to_ton' ? 'AVX' : 'TON',
+    amountOut,
+    totalDeduct: roundSwapAmount(amountIn + fee),
+  };
+}
+
 
 
 

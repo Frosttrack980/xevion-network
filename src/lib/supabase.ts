@@ -29,7 +29,19 @@ function createMockSupabaseClient(): SupabaseClient {
     investment_plans: demoPlans,
     tasks: demoTasks,
     spin_prizes: [],
-    swap_settings: [{ id: 1, mnx_to_ton_rate: 1, swap_fee_mnx: 0.1, swap_fee_ton: 0.1 }],
+    swap_settings: [{
+      id: 1,
+      swaps_enabled: true,
+      rate_mode: 'market',
+      mnx_to_ton_rate: 1,
+      ton_to_mnx_rate: 1,
+      fee_type: 'fixed',
+      swap_fee_mnx: 0.1,
+      swap_fee_ton: 0.1,
+      fee_percentage: 0,
+      min_swap_amount: 1,
+      max_swap_amount: null,
+    }],
     deposit_settings: [{ id: 1, ton_receiving_address: 'REPLACE_WITH_AUREVIX_TON_ADDRESS' }],
   };
 
@@ -277,8 +289,19 @@ export type SwapTransaction = {
   created_at: string;
 };
 
+export type SwapRateMode = 'market' | 'fixed';
+export type SwapFeeType = 'fixed' | 'percentage';
+export type SwapDirection = 'mnx_to_ton' | 'ton_to_mnx';
+
 export type SwapSettings = {
+  swaps_enabled: boolean;
+  rate_mode: SwapRateMode;
   mnx_to_ton_rate: number;
+  ton_to_mnx_rate: number;
+  fee_type: SwapFeeType;
   swap_fee_mnx: number;
   swap_fee_ton: number;
+  fee_percentage: number;
+  min_swap_amount: number;
+  max_swap_amount: number | null;
 };

@@ -112,7 +112,7 @@ Deno.serve(async (req: Request) => {
         throw new Error(`Could not load swap settings.:${error.code ?? 'unknown'}`);
       }
       return { resource: parsed.resource, item: data ?? null };
-    });
+    }, parsed.resource === 'swap_settings');
 
     return response(payload);
   } catch (err) {

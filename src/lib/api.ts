@@ -5,6 +5,7 @@ import { getTGUser, getStartParam, getInitData, initTelegram, clearCachedInitDat
 import { isValidTonAddress } from './format';
 import { filterDepositsForRetry, resolveVerifyDepositInvokeResult } from './depositHelpers';
 import { createAsyncCoalescer, createTrailingCooldown, promiseWithTimeout } from './requestCache';
+import { computeSwapQuote, DEFAULT_SWAP_SETTINGS, normalizeSwapSettings } from './swapHelpers';
 
 const DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
 const DEMO_ACTION_ERROR = 'Open AUREVIX in Telegram to use this feature.';
@@ -91,12 +92,6 @@ export type DepositSettings = {
   updated_at?: string | null;
 };
 
-const DEFAULT_SWAP_SETTINGS: SwapSettings = {
-  mnx_to_ton_rate: 1,
-  swap_fee_mnx: 0.1,
-  swap_fee_ton: 0.1,
-};
-
 function getDemoPlans(): InvestmentPlan[] {
   const now = new Date().toISOString();
   return [
@@ -119,6 +114,7 @@ async function invokePublicCatalog<T extends Record<string, unknown>>(
   resource: PublicCatalogResource,
   extra?: { planId?: string },
   fallbackError = 'Could not load catalog data. Please try again.',
+  bypassCache = false,
 ): Promise<{ data: T | null; error: string | null }> {
   const initData = getInitData();
   if (!initData) {
@@ -151,7 +147,7 @@ async function invokePublicCatalog<T extends Record<string, unknown>>(
         return { data: null, error: fallbackError };
       }
     },
-    { shouldCache: (res) => res.error === null && res.data !== null },
+    { bypassCache, shouldCache: (res) => res.error === null && res.data !== null },
   );
   return { data: result.data as T | null, error: result.error };
 }
@@ -1199,13 +1195,14 @@ export async function fetchSpinHistory(
 
 export async function fetchSwapSettingsResult(): Promise<{ data: SwapSettings; error: string | null }> {
   if (isDemoMode()) return { data: DEFAULT_SWAP_SETTINGS, error: null };
-  const { data, error } = await invokePublicCatalog<{ item?: SwapSettings | null }>(
+  const { data, error } = await invokePublicCatalog<{ item?: Partial<SwapSettings> | null }>(
     'swap_settings',
     undefined,
     'Could not load swap settings.',
+    true,
   );
   if (error || !data?.item) return { data: DEFAULT_SWAP_SETTINGS, error };
-  return { data: data.item, error: null };
+  return { data: normalizeSwapSettings(data.item), error: null };
 }
 
 export async function fetchSwapSettings(): Promise<SwapSettings> {
@@ -1278,14 +1275,17 @@ export async function executeSwap(
   tonMarketPrice: number,
 ): Promise<{ error: string | null; data?: Record<string, unknown> }> {
   if (isDemoMode() || profileId === DEMO_PROFILE_ID) {
-    if (amountIn < 1) return { error: 'Minimum swap amount is 1.' };
-    const fee = 0.1;
-    const rate = tonMarketPrice > 0 ? tonMarketPrice : 1;
-    const amountOut = direction === 'mnx_to_ton' ? amountIn / rate : amountIn * rate;
+    const quote = computeSwapQuote({
+      direction,
+      amountIn,
+      settings: DEFAULT_SWAP_SETTINGS,
+      tonMarketPriceUsd: tonMarketPrice > 0 ? tonMarketPrice : 1,
+    });
+    if (!quote.ok) return { error: quote.message };
     const balances = readDemoBalances();
     const nextBalances = direction === 'mnx_to_ton'
-      ? { balance: balances.balance - amountIn - fee, ton_balance: balances.ton_balance + amountOut }
-      : { balance: balances.balance + amountOut, ton_balance: balances.ton_balance - amountIn - fee };
+      ? { balance: balances.balance - quote.totalDeduct, ton_balance: balances.ton_balance + quote.amountOut }
+      : { balance: balances.balance + quote.amountOut, ton_balance: balances.ton_balance - quote.totalDeduct };
     if (nextBalances.balance < 0 || nextBalances.ton_balance < 0) return { error: 'Insufficient demo balance.' };
     sessionStorage.setItem(DEMO_BALANCES_KEY, JSON.stringify(nextBalances));
     const transaction: SwapTransaction = {
@@ -1293,9 +1293,9 @@ export async function executeSwap(
       profile_id: profileId,
       direction,
       amount_in: amountIn,
-      amount_out: amountOut,
-      fee,
-      rate,
+      amount_out: quote.amountOut,
+      fee: quote.fee,
+      rate: quote.rate,
       status: 'completed',
       created_at: new Date().toISOString(),
     };

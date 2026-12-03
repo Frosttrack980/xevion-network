@@ -58,3 +58,5 @@ verify_jwt = false
 [functions.public-catalog]
 verify_jwt = false
 
+[functions.admin-swap-action]
+verify_jwt = false

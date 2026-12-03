@@ -350,6 +350,8 @@ export type Translations = {
   swap_loading_rate: string;
   swap_loading: string;
   swap_min_error: string;
+  swap_max_error: string;
+  swap_disabled_notice: string;
   swap_price_error: string;
   free_user_withdraw_blocked: string;
   rewards_history: string;
@@ -697,6 +699,8 @@ const en: Translations = {
   swap_loading_rate: 'Loading live rate…',
   swap_loading: 'Loading…',
   swap_min_error: 'Minimum swap amount is {amount} {token}.',
+  swap_max_error: 'Maximum swap amount is {amount} {token}.',
+  swap_disabled_notice: 'Swaps are temporarily paused by an administrator.',
   swap_price_error: 'Live TON market price is unavailable. Please try again.',
   free_user_withdraw_blocked: 'Deposit required to unlock withdrawals. Make your first deposit to withdraw TON.',
   rewards_history: 'Rewards History',
@@ -1038,6 +1042,8 @@ const ru: Translations = {
   swap_loading_rate: 'Загрузка курса…',
   swap_loading: 'Загрузка…',
   swap_min_error: 'Минимальная сумма обмена — {amount} {token}.',
+  swap_max_error: 'Максимальная сумма обмена — {amount} {token}.',
+  swap_disabled_notice: 'Обмен временно приостановлен администратором.',
   swap_price_error: 'Рыночная цена TON недоступна. Попробуйте снова.',
   free_user_withdraw_blocked: 'Для вывода требуется депозит. Сделайте первый депозит для вывода TON.',
   rewards_history: 'История наград',
@@ -1379,6 +1385,8 @@ const es: Translations = {
   swap_loading_rate: 'Cargando tasa en vivo…',
   swap_loading: 'Cargando…',
   swap_min_error: 'El monto mínimo de intercambio es {amount} {token}.',
+  swap_max_error: 'El monto máximo de intercambio es {amount} {token}.',
+  swap_disabled_notice: 'Los intercambios están temporalmente pausados por el administrador.',
   swap_price_error: 'El precio de mercado de TON no está disponible. Inténtalo de nuevo.',
   free_user_withdraw_blocked: 'Se requiere un depósito para desbloquear los retiros. Haz tu primer depósito para retirar TON.',
   rewards_history: 'Historial de recompensas',

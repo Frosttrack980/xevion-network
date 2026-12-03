@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   buildCorsHeadersFromOrigin,
+  computeSwapQuote as computeBackendSwapQuote,
   constantTimeEqual,
   crc16xmodem,
   createTtlCoalescer,
@@ -24,6 +25,7 @@ import {
   PUBLIC_CATALOG_SELECT_FIELDS,
   resolveCorsOrigin,
   resolveDepositRetrySender,
+  roundSwapAmount as roundBackendSwapAmount,
   runWithConcurrency,
   sameTonAddress,
   sanitizePostgrestSearch,
@@ -31,9 +33,18 @@ import {
   validateAdminTaskUpdatePayload,
   validateMainnetTonAddress,
   validateSafeTaskActionUrl,
+  validateSwapSettingsPayload,
   verifyTelegramInitDataHmac,
   verifyTelegramInitDataHmacDetailed,
 } from '../supabase/functions/_shared/core.ts';
+import {
+  computeMaxSwapInput,
+  computeSwapPreview,
+  computeSwapQuote as computeFrontendSwapQuote,
+  DEFAULT_SWAP_SETTINGS,
+  normalizeSwapSettings,
+  validateAdminSwapSettingsForm,
+} from '../src/lib/swapHelpers.ts';
 import {
   createAsyncCoalescer,
   createTrailingCooldown,
@@ -2000,3 +2011,224 @@ describe('High-traffic concurrency, coalescing, caching & timeout resilience', (
   });
 });
 
+describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
+  test('validateSwapSettingsPayload and validateAdminSwapSettingsForm accept valid configs and reject invalid or unreasonable inputs', () => {
+    const validFixed = validateSwapSettingsPayload({
+      swapsEnabled: true,
+      rateMode: 'fixed',
+      mnxToTonRate: 1.25,
+      tonToMnxRate: 0.9,
+      feeType: 'percentage',
+      swapFeeMnx: 0.1,
+      swapFeeTon: 0.1,
+      feePercentage: 2.5,
+      minSwapAmount: 0.5,
+      maxSwapAmount: 500,
+    });
+    expect(validFixed.ok).toBe(true);
+    if (validFixed.ok) {
+      expect(validFixed.record).toEqual({
+        swaps_enabled: true,
+        rate_mode: 'fixed',
+        mnx_to_ton_rate: 1.25,
+        ton_to_mnx_rate: 0.9,
+        fee_type: 'percentage',
+        swap_fee_mnx: 0.1,
+        swap_fee_ton: 0.1,
+        fee_percentage: 2.5,
+        min_swap_amount: 0.5,
+        max_swap_amount: 500,
+      });
+    }
+
+    const unlimitedMax = validateSwapSettingsPayload({
+      swapsEnabled: false,
+      rateMode: 'market',
+      mnxToTonRate: 1,
+      tonToMnxRate: 1,
+      feeType: 'fixed',
+      swapFeeMnx: 0.1,
+      swapFeeTon: 0.1,
+      feePercentage: 0,
+      minSwapAmount: 1,
+      maxSwapAmount: null,
+    });
+    expect(unlimitedMax.ok).toBe(true);
+    if (unlimitedMax.ok) {
+      expect(unlimitedMax.record.max_swap_amount).toBeNull();
+      expect(unlimitedMax.record.swaps_enabled).toBe(false);
+    }
+
+    expect(validateSwapSettingsPayload({ mnxToTonRate: 0 }).ok).toBe(false);
+    expect(validateSwapSettingsPayload({ mnxToTonRate: -1 }).ok).toBe(false);
+    expect(validateSwapSettingsPayload({ tonToMnxRate: 2_000_000 }).ok).toBe(false);
+    expect(validateSwapSettingsPayload({ swapFeeMnx: -0.01 }).ok).toBe(false);
+    expect(validateSwapSettingsPayload({ swapFeeTon: 100_001 }).ok).toBe(false);
+    expect(validateSwapSettingsPayload({ feePercentage: -1 }).ok).toBe(false);
+    expect(validateSwapSettingsPayload({ feePercentage: 100 }).ok).toBe(false);
+    expect(validateSwapSettingsPayload({ minSwapAmount: 0 }).ok).toBe(false);
+    expect(validateSwapSettingsPayload({ minSwapAmount: 10, maxSwapAmount: 5 }).ok).toBe(false);
+    expect(validateSwapSettingsPayload({ rateMode: 'oracle' }).ok).toBe(false);
+    expect(validateSwapSettingsPayload({ feeType: 'tiered' }).ok).toBe(false);
+    expect(validateSwapSettingsPayload({ swapsEnabled: 'yes' }).ok).toBe(false);
+    expect(validateSwapSettingsPayload({ mnxToTonRate: Number.NaN }).ok).toBe(false);
+
+    const invalidForm = validateAdminSwapSettingsForm({
+      swapsEnabled: true,
+      rateMode: 'fixed',
+      mnxToTonRate: '-2',
+      tonToMnxRate: '1',
+      feeType: 'fixed',
+      swapFeeMnx: '0.1',
+      swapFeeTon: '0.1',
+      feePercentage: '0',
+      minSwapAmount: '1',
+      maxSwapAmount: '',
+    });
+    expect(invalidForm.ok).toBe(false);
+  });
+
+  test('Frontend and backend swap quotes match across live market, fixed independent rates, fixed/percentage fees, limits, and disable switch', () => {
+    expect(normalizeSwapSettings(null)).toEqual(DEFAULT_SWAP_SETTINGS);
+
+    // 1. Live market defaults match screenshot rate math (1 / 0.864664 = 1.156519 TON) & 0.100000 fee
+    const marketBackend = computeBackendSwapQuote({
+      direction: 'mnx_to_ton',
+      amountIn: 2,
+      settings: DEFAULT_SWAP_SETTINGS,
+      tonMarketPriceUsd: 0.864664,
+    });
+    const marketFrontend = computeFrontendSwapQuote({
+      direction: 'mnx_to_ton',
+      amountIn: 2,
+      settings: DEFAULT_SWAP_SETTINGS,
+      tonMarketPriceUsd: 0.864664,
+    });
+    expect(marketBackend).toEqual(marketFrontend);
+    expect(marketBackend.ok).toBe(true);
+    if (marketBackend.ok) {
+      expect(roundBackendSwapAmount(marketBackend.displayRate)).toBe(1.156519);
+      expect(marketBackend.fee).toBe(0.1);
+      expect(marketBackend.amountOut).toBe(roundBackendSwapAmount(2 * (1 / 0.864664)));
+      expect(marketBackend.totalDeduct).toBe(2.1);
+    }
+
+    // 2. Custom independent fixed rates + percentage fee + rounding parity
+    const fixedSettings = normalizeSwapSettings({
+      swaps_enabled: true,
+      rate_mode: 'fixed',
+      mnx_to_ton_rate: 0.75,
+      ton_to_mnx_rate: 1.6,
+      fee_type: 'percentage',
+      swap_fee_mnx: 0.1,
+      swap_fee_ton: 0.1,
+      fee_percentage: 2.5,
+      min_swap_amount: 0.5,
+      max_swap_amount: 100,
+    });
+
+    const mnxToTonBack = computeBackendSwapQuote({ direction: 'mnx_to_ton', amountIn: 10, settings: fixedSettings });
+    const mnxToTonFront = computeFrontendSwapQuote({ direction: 'mnx_to_ton', amountIn: 10, settings: fixedSettings });
+    const mnxPreview = computeSwapPreview({ direction: 'mnx_to_ton', amountIn: 10, settings: fixedSettings });
+    expect(mnxToTonBack).toEqual(mnxToTonFront);
+    expect(mnxToTonBack.ok).toBe(true);
+    if (mnxToTonBack.ok) {
+      expect(mnxToTonBack.displayRate).toBe(0.75);
+      expect(mnxToTonBack.fee).toBe(0.25);
+      expect(mnxToTonBack.amountOut).toBe(7.5);
+      expect(mnxToTonBack.totalDeduct).toBe(10.25);
+      expect(mnxPreview).toEqual({
+        displayRate: mnxToTonBack.displayRate,
+        fee: mnxToTonBack.fee,
+        amountOut: mnxToTonBack.amountOut,
+        totalDeduct: mnxToTonBack.totalDeduct,
+      });
+    }
+
+    const tonToMnxBack = computeBackendSwapQuote({ direction: 'ton_to_mnx', amountIn: 10, settings: fixedSettings });
+    const tonToMnxFront = computeFrontendSwapQuote({ direction: 'ton_to_mnx', amountIn: 10, settings: fixedSettings });
+    expect(tonToMnxBack).toEqual(tonToMnxFront);
+    expect(tonToMnxBack.ok).toBe(true);
+    if (tonToMnxBack.ok) {
+      expect(tonToMnxBack.displayRate).toBe(1.6);
+      expect(tonToMnxBack.fee).toBe(0.25);
+      expect(tonToMnxBack.amountOut).toBe(16);
+      expect(tonToMnxBack.totalDeduct).toBe(10.25);
+    }
+
+    // 3. computeMaxSwapInput guarantees max + fee <= available for both percentage & fixed fees and respects max_swap_amount
+    const maxPct = computeMaxSwapInput(10.25, 'mnx_to_ton', fixedSettings);
+    const maxPctQuote = computeFrontendSwapQuote({ direction: 'mnx_to_ton', amountIn: maxPct, settings: fixedSettings });
+    expect(maxPctQuote.ok).toBe(true);
+    if (maxPctQuote.ok) {
+      expect(maxPctQuote.totalDeduct).toBeLessThanOrEqual(10.25);
+    }
+    expect(computeMaxSwapInput(500, 'mnx_to_ton', fixedSettings)).toBe(100);
+
+    // 4. Min, max, and disabled switches match between frontend and backend
+    expect(computeBackendSwapQuote({ direction: 'mnx_to_ton', amountIn: 0.4, settings: fixedSettings })).toMatchObject({ ok: false, error: 'MINIMUM_AMOUNT' });
+    expect(computeFrontendSwapQuote({ direction: 'mnx_to_ton', amountIn: 0.4, settings: fixedSettings })).toMatchObject({ ok: false, error: 'MINIMUM_AMOUNT' });
+    expect(computeBackendSwapQuote({ direction: 'mnx_to_ton', amountIn: 101, settings: fixedSettings })).toMatchObject({ ok: false, error: 'MAXIMUM_AMOUNT' });
+    expect(computeFrontendSwapQuote({ direction: 'mnx_to_ton', amountIn: 101, settings: fixedSettings })).toMatchObject({ ok: false, error: 'MAXIMUM_AMOUNT' });
+
+    const disabledSettings = { ...fixedSettings, swaps_enabled: false };
+    expect(computeBackendSwapQuote({ direction: 'mnx_to_ton', amountIn: 10, settings: disabledSettings })).toMatchObject({ ok: false, error: 'SWAPS_DISABLED' });
+    expect(computeFrontendSwapQuote({ direction: 'mnx_to_ton', amountIn: 10, settings: disabledSettings })).toMatchObject({ ok: false, error: 'SWAPS_DISABLED' });
+  });
+
+  test('Backend Edge Functions, UI screens, and migration preserve ADMIN_SECRET auth, authoritative backend pricing, audit log, and balance safety', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    const adminSwapSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/admin-swap-action/index.ts'), 'utf8');
+    expect(adminSwapSrc).toContain('isAdminAuthorized(req)');
+    expect(adminSwapSrc).toContain("return response({ error: 'Unauthorized' }, 401);");
+    expect(adminSwapSrc).toContain('validateSwapSettingsPayload');
+    expect(adminSwapSrc).toContain("from('swap_settings_audit_log')");
+    expect(isAdminSecretMatch(null, 'super-secret')).toBe(false);
+    expect(isAdminSecretMatch('wrong-secret', 'super-secret')).toBe(false);
+    expect(isAdminSecretMatch('super-secret', 'super-secret')).toBe(true);
+
+    const rpcSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/rpc/index.ts'), 'utf8');
+    expect(rpcSrc).toContain("rpc === 'swap_mnx_ton'");
+    expect(rpcSrc).toContain('delete params.p_ton_market_price');
+    expect(rpcSrc).toContain("from('swap_settings')");
+    expect(rpcSrc).toContain("(swapSettings.rate_mode ?? 'market') !== 'fixed'");
+    expect(rpcSrc).toContain('p_ton_market_price: resolvedMarketPrice');
+
+    const catalogSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/public-catalog/index.ts'), 'utf8');
+    expect(catalogSrc).toContain("parsed.resource === 'swap_settings'");
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.swap_settings).not.toContain('updated_by');
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.swap_settings).toContain('swaps_enabled');
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.swap_settings).toContain('rate_mode');
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.swap_settings).toContain('fee_type');
+
+    const adminReadSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/admin-read/index.ts'), 'utf8');
+    expect(adminReadSrc).toContain("resource === 'swap-settings'");
+    expect(adminReadSrc).toContain("resource === 'swap-settings-audit-log'");
+
+    const swapScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/SwapScreen.tsx'), 'utf8');
+    expect(swapScreenSrc).toContain('computeSwapPreview');
+    expect(swapScreenSrc).toContain('computeMaxSwapInput');
+    expect(swapScreenSrc).toContain('t.swap_disabled_notice');
+    expect(swapScreenSrc).not.toContain('REQUIRED_SWAP_FEE');
+
+    const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+    expect(adminScreenSrc).toContain('title="Swap Settings"');
+    expect(adminScreenSrc).toContain('handleSaveSwapSettings');
+    expect(adminScreenSrc).toContain('handleCancelSwapSettings');
+    expect(adminScreenSrc).toContain('Swap Settings Change History');
+
+    const migrationSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/migrations/20261207000000_configurable_swap_settings.sql'), 'utf8');
+    expect(migrationSrc).toContain('swaps_enabled boolean NOT NULL DEFAULT true');
+    expect(migrationSrc).toContain("rate_mode text NOT NULL DEFAULT 'market'");
+    expect(migrationSrc).toContain("fee_type text NOT NULL DEFAULT 'fixed'");
+    expect(migrationSrc).toContain('CREATE TABLE IF NOT EXISTS public.swap_settings_audit_log');
+    expect(migrationSrc).toContain('FOR UPDATE');
+    expect(migrationSrc).toContain('SWAPS_DISABLED');
+    expect(migrationSrc).toContain('MINIMUM_AMOUNT');
+    expect(migrationSrc).toContain('MAXIMUM_AMOUNT');
+    expect(migrationSrc).toContain('REVOKE ALL ON FUNCTION public.swap_mnx_ton(uuid, bigint, text, numeric, numeric) FROM PUBLIC, anon, authenticated');
+    expect(migrationSrc).toContain('GRANT EXECUTE ON FUNCTION public.swap_mnx_ton(uuid, bigint, text, numeric, numeric) TO service_role');
+  });
+});

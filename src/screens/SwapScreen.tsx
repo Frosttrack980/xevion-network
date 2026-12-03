@@ -6,18 +6,15 @@ import { useWallet } from '@/hooks/useWallet';
 import { executeSwap, fetchSwapHistory, fetchSwapSettingsResult } from '@/lib/api';
 import { createAsyncCoalescer, promiseWithTimeout } from '@/lib/requestCache';
 import { formatBalance, formatDateTime } from '@/lib/format';
+import { computeMaxSwapInput, computeSwapPreview, DEFAULT_SWAP_SETTINGS } from '@/lib/swapHelpers';
 import { haptic } from '@/lib/telegram';
 import { supabase } from '@/lib/supabase';
-import type { SwapSettings, SwapTransaction } from '@/lib/supabase';
+import type { SwapDirection, SwapSettings, SwapTransaction } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
 import { AlertCircle, ArrowDownUp, ArrowLeft, ArrowLeftRight, ArrowRight, Check, ChevronDown, Clock, Loader2, XCircle } from 'lucide-react';
 
-const DEFAULT_SETTINGS: SwapSettings = { mnx_to_ton_rate: 1, swap_fee_mnx: 0.1, swap_fee_ton: 0.1 };
-const MIN_SWAP_AMOUNT = 1;
-const REQUIRED_SWAP_FEE = 0.1;
-
-type Direction = 'mnx_to_ton' | 'ton_to_mnx';
+type Direction = SwapDirection;
 
 const PRICE_FALLBACK_TIMEOUT_MS = 4500;
 const liveTonPriceCoalescer = createAsyncCoalescer<number | null>(15_000, 2);
@@ -94,7 +91,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
   const { play } = useSound();
   const [direction, setDirection] = useState<Direction>('mnx_to_ton');
   const [amount, setAmount] = useState('');
-  const [settings, setSettings] = useState<SwapSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<SwapSettings>(DEFAULT_SWAP_SETTINGS);
   const [history, setHistory] = useState<SwapTransaction[]>([]);
   const [tonPrice, setTonPrice] = useState<number | null>(null);
   const [priceLoadFailed, setPriceLoadFailed] = useState(false);
@@ -106,30 +103,42 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
 
   const mnxBalance = useLiveCounter(profile?.balance ?? 0, miningRate, Boolean(profile && connected), profile?.last_mine_at, true);
   const tonBalance = profile?.ton_balance ?? 0;
-  const rate = tonPrice !== null && tonPrice > 0 ? 1 / tonPrice : null;
-  const configuredFee = direction === 'mnx_to_ton' ? settings.swap_fee_mnx : settings.swap_fee_ton;
-  const fee = Number.isFinite(configuredFee) ? Math.max(configuredFee, REQUIRED_SWAP_FEE) : REQUIRED_SWAP_FEE;
   const fromToken = direction === 'mnx_to_ton' ? 'AVX' : 'TON';
   const toToken = direction === 'mnx_to_ton' ? 'TON' : 'AVX';
   const available = direction === 'mnx_to_ton' ? mnxBalance : tonBalance;
   const amountNumber = Number.parseFloat(amount) || 0;
+  const swapsDisabled = !settings.swaps_enabled;
+  const minSwapAmount = settings.min_swap_amount;
+  const maxSwapLimit = settings.max_swap_amount;
+
+  const preview = computeSwapPreview({
+    direction,
+    amountIn: amountNumber,
+    settings,
+    tonMarketPriceUsd: tonPrice,
+  });
+
+  const displayRate = preview.displayRate;
+  const fee = preview.fee;
+  const receive = preview.amountOut;
+  const total = preview.totalDeduct;
+  const maxAmount = computeMaxSwapInput(available, direction, settings);
+
   const hasEnteredAmount = amount !== '' && amountNumber > 0 && Number.isFinite(amountNumber);
-  const hasValidAmount = hasEnteredAmount && amountNumber >= MIN_SWAP_AMOUNT;
-  const receive = rate === null || tonPrice === null
-    ? 0
-    : direction === 'mnx_to_ton'
-      ? amountNumber * rate
-      : amountNumber * tonPrice;
-  const total = amountNumber + fee;
-  const maxAmount = Math.floor(Math.max(available - fee, 0) * 1_000_000) / 1_000_000;
+  const belowMin = hasEnteredAmount && amountNumber < minSwapAmount;
+  const aboveMax = hasEnteredAmount && maxSwapLimit !== null && amountNumber > maxSwapLimit;
+  const hasValidAmount = hasEnteredAmount && !belowMin && !aboveMax;
   const insufficient = hasValidAmount && total > available;
-  const canSwap = hasValidAmount && rate !== null && !insufficient && total > 0;
+  const canSwap = !swapsDisabled && hasValidAmount && displayRate !== null && !insufficient && total > 0 && receive > 0;
 
   useEffect(() => {
+    if (!isActive) return;
+    let active = true;
     void fetchSwapSettingsResult().then(({ data }) => {
-      setSettings(data);
+      if (active) setSettings(data);
     });
-  }, []);
+    return () => { active = false; };
+  }, [isActive]);
 
   useEffect(() => {
     if (!profile || !isActive) return;
@@ -156,7 +165,12 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
   const hasTonPrice = tonPrice !== null;
 
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive || settings.rate_mode !== 'market') {
+      if (settings.rate_mode === 'fixed') {
+        setPriceLoadFailed(false);
+      }
+      return;
+    }
     let active = true;
     const tick = async () => {
       if (!active || document.visibilityState !== 'visible') return;
@@ -177,7 +191,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onResume);
     };
-  }, [isActive, loadPrice, hasTonPrice]);
+  }, [isActive, loadPrice, hasTonPrice, settings.rate_mode]);
 
   const switchDirection = () => {
     haptic('light');
@@ -201,8 +215,16 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
   };
 
   const submit = () => {
-    if (!hasValidAmount) { setError(t.swap_min_error.replace('{amount}', String(MIN_SWAP_AMOUNT)).replace('{token}', fromToken)); return; }
-    if (rate === null) { setError(t.swap_price_error); return; }
+    if (swapsDisabled) { setError(t.swap_disabled_notice); return; }
+    if (!hasEnteredAmount || belowMin) {
+      setError(t.swap_min_error.replace('{amount}', String(minSwapAmount)).replace('{token}', fromToken));
+      return;
+    }
+    if (aboveMax && maxSwapLimit !== null) {
+      setError(t.swap_max_error.replace('{amount}', String(maxSwapLimit)).replace('{token}', fromToken));
+      return;
+    }
+    if (displayRate === null) { setError(t.swap_price_error); return; }
     if (insufficient) { setError(null); return; }
     setError(null);
     setConfirming(true);
@@ -210,16 +232,24 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
 
   const confirm = useCallback(async () => {
     if (!profile || inFlight.current) return;
+    if (!settings.swaps_enabled) {
+      setError(t.swap_disabled_notice);
+      setConfirming(false);
+      return;
+    }
+    if (amountNumber < settings.min_swap_amount) {
+      setError(t.swap_min_error.replace('{amount}', String(settings.min_swap_amount)).replace('{token}', fromToken));
+      setConfirming(false);
+      return;
+    }
+    if (settings.max_swap_amount !== null && amountNumber > settings.max_swap_amount) {
+      setError(t.swap_max_error.replace('{amount}', String(settings.max_swap_amount)).replace('{token}', fromToken));
+      setConfirming(false);
+      return;
+    }
     inFlight.current = true;
     setSubmitting(true);
     const result = await executeSwap(profile.id, profile.tg_id, direction, amountNumber, tonPrice ?? 0);
-    if (amountNumber < MIN_SWAP_AMOUNT) {
-      setError(t.swap_min_error.replace('{amount}', String(MIN_SWAP_AMOUNT)).replace('{token}', fromToken));
-      setConfirming(false);
-      setSubmitting(false);
-      inFlight.current = false;
-      return;
-    }
     if (result.error) {
       setError(result.error);
       setConfirming(false);
@@ -236,18 +266,22 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
     }
     setSubmitting(false);
     inFlight.current = false;
-  }, [amountNumber, direction, fromToken, play, profile, refresh, tonPrice]);
+  }, [amountNumber, direction, fromToken, play, profile, refresh, settings, t.swap_disabled_notice, t.swap_max_error, t.swap_min_error, tonPrice]);
 
   if (!profile) return null;
   if (success) return <PageShell centered><div className="glass-card-cyan w-full max-w-sm rounded-3xl p-8 text-center"><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/10 border border-emerald-500/25"><Check size={32} className="text-emerald-400" /></div><h2 className="mb-5 text-xl font-bold text-white">{t.swap_success}</h2><button onClick={() => setSuccess(false)} className="w-full rounded-xl btn-aurevix-primary py-3 font-bold">{t.done}</button></div></PageShell>;
 
-  if (confirming) return <PageShell><Header title={t.swap_confirm} onBack={() => setConfirming(false)} /><div className="glass-card mb-4 space-y-4 rounded-3xl p-5"><Summary label={t.swap_from} value={`${formatBalance(amountNumber)} ${fromToken}`} /><Summary label={t.swap_to} value={`${formatBalance(receive)} ${toToken}`} tone="green" /><Summary label={t.swap_fee} value={`${formatBalance(fee)} ${fromToken}`} tone="yellow" /><Summary label={t.swap_rate} value={rate === null || tonPrice === null ? t.swap_loading : direction === 'mnx_to_ton' ? `1 AVX = ${formatBalance(rate)} TON` : `1 TON = ${formatBalance(tonPrice)} AVX`} tone="cyan" /><Summary label={t.swap_total_debited} value={`${formatBalance(total)} ${fromToken}`} /></div>{error && <ErrorMessage message={error} />}<button onClick={() => void confirm()} disabled={submitting} className="w-full rounded-2xl btn-aurevix-primary py-4 font-bold disabled:opacity-50">{submitting ? <span className="flex justify-center gap-2"><Loader2 size={18} className="animate-spin" />{t.processing_dots}</span> : t.swap_confirm}</button></PageShell>;
+  const feeLabel = settings.fee_type === 'percentage'
+    ? `${formatBalance(fee)} ${fromToken} (${settings.fee_percentage}%)`
+    : `${formatBalance(fee)} ${fromToken}`;
 
-  const rateLabel = rate === null || tonPrice === null
+  const rateLabel = displayRate === null
     ? t.swap_loading_rate
     : direction === 'mnx_to_ton'
-      ? `1 AVX = ${formatBalance(rate)} TON`
-      : `1 TON = ${formatBalance(tonPrice)} AVX`;
+      ? `1 AVX = ${formatBalance(displayRate)} TON`
+      : `1 TON = ${formatBalance(displayRate)} AVX`;
+
+  if (confirming) return <PageShell><Header title={t.swap_confirm} onBack={() => setConfirming(false)} /><div className="glass-card mb-4 space-y-4 rounded-3xl p-5"><Summary label={t.swap_from} value={`${formatBalance(amountNumber)} ${fromToken}`} /><Summary label={t.swap_to} value={`${formatBalance(receive)} ${toToken}`} tone="green" /><Summary label={t.swap_fee} value={feeLabel} tone="yellow" /><Summary label={t.swap_rate} value={displayRate === null ? t.swap_loading : rateLabel} tone="cyan" /><Summary label={t.swap_total_debited} value={`${formatBalance(total)} ${fromToken}`} /></div>{error && <ErrorMessage message={error} />}<button onClick={() => void confirm()} disabled={submitting} className="w-full rounded-2xl btn-aurevix-primary py-4 font-bold disabled:opacity-50">{submitting ? <span className="flex justify-center gap-2"><Loader2 size={18} className="animate-spin" />{t.processing_dots}</span> : t.swap_confirm}</button></PageShell>;
 
   return <PageShell>
     <Header title={t.swap_header_title} subtitle={t.swap_header_subtitle} onBack={onBack} showSwapIcon />
@@ -267,17 +301,24 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
       </div>
     </div>
 
+    {swapsDisabled && (
+      <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+        <AlertCircle size={15} className="shrink-0 text-amber-400" />
+        <span>{t.swap_disabled_notice}</span>
+      </div>
+    )}
+
     <div className="glass-card rounded-2xl border border-aurevix-electric/30 p-3 sm:p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2 className="text-base font-semibold text-gray-300 shrink-0">{t.swap_you_pay}</h2>
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-sm text-aurevix-sky min-w-0">
           <span className="text-xs break-words">{t.swap_available.replace('{amount}', formatBalance(available)).replace('{token}', fromToken)}</span>
-          <button onClick={handleMax} disabled={maxAmount <= 0} className="font-bold text-aurevix-electric underline underline-offset-2 transition-colors hover:text-aurevix-sky disabled:opacity-40 shrink-0">{t.swap_max_btn}</button>
+          <button onClick={handleMax} disabled={maxAmount <= 0 || swapsDisabled} className="font-bold text-aurevix-electric underline underline-offset-2 transition-colors hover:text-aurevix-sky disabled:opacity-40 shrink-0">{t.swap_max_btn}</button>
         </div>
       </div>
       <div className="min-w-0 rounded-2xl border border-aurevix-silver/20 bg-navy-200/70 p-3">
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,44%)] items-center gap-2 sm:gap-3">
-          <input type="text" inputMode="decimal" value={amount} onChange={(event) => handleAmountChange(event.target.value)} placeholder="0" className="tabular-nums min-w-0 w-full bg-transparent text-2xl font-bold tracking-tight text-white outline-none placeholder:text-gray-600" />
+          <input type="text" inputMode="decimal" value={amount} onChange={(event) => handleAmountChange(event.target.value)} placeholder="0" disabled={swapsDisabled} className="tabular-nums min-w-0 w-full bg-transparent text-2xl font-bold tracking-tight text-white outline-none placeholder:text-gray-600 disabled:opacity-50" />
           <button type="button" onClick={switchDirection} className="flex min-w-0 w-full max-w-full items-center justify-center gap-1.5 overflow-hidden rounded-full border border-aurevix-electric/40 bg-navy-100 px-2 py-2.5 text-base font-bold text-white sm:gap-2 sm:px-4">
             <span className="text-on-accent flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-aurevix-electric to-aurevix-deep border border-aurevix-sky/40">{fromToken === 'AVX' ? 'A' : 'T'}</span>
             <span className="truncate">{fromToken}</span><ChevronDown size={18} className="shrink-0 text-aurevix-sky" />
@@ -304,18 +345,20 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
       </div>
 
       <div className="mb-4 space-y-1 rounded-2xl border border-aurevix-silver/15 bg-navy-300/60 px-3.5 py-2.5">
-        <Info label={t.swap_exchange_rate} value={rate === null && priceLoadFailed ? '—' : rateLabel.replace(t.swap_loading_rate, t.swap_loading)} tone={rate === null && priceLoadFailed ? 'yellow' : 'cyan'} />
-        <Info label={t.swap_swap_fee} value={`${formatBalance(fee)} ${fromToken}`} tone="yellow" />
+        <Info label={t.swap_exchange_rate} value={displayRate === null && priceLoadFailed ? '—' : rateLabel.replace(t.swap_loading_rate, t.swap_loading)} tone={displayRate === null && priceLoadFailed ? 'yellow' : 'cyan'} />
+        <Info label={t.swap_swap_fee} value={feeLabel} tone="yellow" />
         <Info label={t.swap_you_will_receive} value={`${formatBalance(receive)} ${toToken}`} tone="green" />
         <Info label={t.swap_you_will_pay} value={`${formatBalance(total)} ${fromToken}`} tone="muted" />
       </div>
-      {rate === null && priceLoadFailed && !error && (
+      {displayRate === null && settings.rate_mode === 'market' && priceLoadFailed && !error && (
         <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-300">
           <span className="flex items-center gap-2"><AlertCircle size={14} className="shrink-0" />{t.swap_price_error}</span>
           <button type="button" onClick={() => void loadPrice(true)} className="shrink-0 font-bold underline underline-offset-2 hover:text-white">{t.retry}</button>
         </div>
       )}
       {error && <ErrorMessage message={error} />}
+      {!error && belowMin && <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-300"><AlertCircle size={14} className="shrink-0" />{t.swap_min_error.replace('{amount}', String(minSwapAmount)).replace('{token}', fromToken)}</div>}
+      {!error && aboveMax && maxSwapLimit !== null && <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-300"><AlertCircle size={14} className="shrink-0" />{t.swap_max_error.replace('{amount}', String(maxSwapLimit)).replace('{token}', fromToken)}</div>}
       {insufficient && !error && <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-xs text-red-400"><AlertCircle size={14} className="shrink-0" />{direction === 'mnx_to_ton' ? t.swap_insufficient : t.swap_insufficient_ton}</div>}
       <button onClick={submit} disabled={!canSwap} className="w-full rounded-2xl btn-aurevix-primary py-3.5 text-base font-bold transition-all disabled:cursor-not-allowed disabled:opacity-40">{t.swap_review} <ArrowRight className="ml-2 inline" size={20} /></button>
     </div>

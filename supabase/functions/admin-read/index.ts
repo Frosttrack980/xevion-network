@@ -541,6 +541,26 @@ Deno.serve(async (req: Request) => {
       return response({ withdrawalSettings: settings ?? null });
     }
 
+    if (resource === 'swap-settings') {
+      const { data: settings, error: settingsError } = await supabase
+        .from('swap_settings')
+        .select('id, swaps_enabled, rate_mode, mnx_to_ton_rate, ton_to_mnx_rate, fee_type, swap_fee_mnx, swap_fee_ton, fee_percentage, min_swap_amount, max_swap_amount, updated_at, updated_by')
+        .eq('id', 1)
+        .maybeSingle();
+      if (settingsError) return response({ error: 'Could not load swap settings' }, 500);
+      return response({ swapSettings: settings ?? null });
+    }
+
+    if (resource === 'swap-settings-audit-log') {
+      const { data: logRows, error: logError } = await supabase
+        .from('swap_settings_audit_log')
+        .select('id, old_settings, new_settings, updated_by, changed_at')
+        .order('changed_at', { ascending: false })
+        .limit(100);
+      if (logError) return response({ error: 'Could not load swap settings audit log' }, 500);
+      return response({ auditLog: logRows ?? [] });
+    }
+
     if (status && !ALLOWED_STATUS_FILTERS.has(status)) {
       return response({ error: 'Invalid status filter' }, 400);
     }

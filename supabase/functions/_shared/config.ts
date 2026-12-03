@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import {
   buildCorsHeadersFromOrigin,
+  computeSwapQuote,
   constantTimeEqual,
   createTtlCoalescer,
   decodeTonAddress,
@@ -23,6 +24,7 @@ import {
   PUBLIC_CATALOG_SELECT_FIELDS,
   resolveCorsOrigin,
   resolveDepositRetrySender,
+  roundSwapAmount,
   runWithConcurrency,
   sameTonAddress,
   sanitizePostgrestSearch,
@@ -31,11 +33,13 @@ import {
   validateAdminTaskUpdatePayload,
   validateMainnetTonAddress,
   validateSafeTaskActionUrl,
+  validateSwapSettingsPayload,
   verifyTelegramInitDataHmac,
   verifyTelegramInitDataHmacDetailed,
 } from './core.ts';
 
 export {
+  computeSwapQuote,
   constantTimeEqual,
   createTtlCoalescer,
   decodeTonAddress,
@@ -54,6 +58,7 @@ export {
   parseRetryAfterMs,
   PUBLIC_CATALOG_SELECT_FIELDS,
   resolveDepositRetrySender,
+  roundSwapAmount,
   runWithConcurrency,
   sameTonAddress,
   sanitizePostgrestSearch,
@@ -62,6 +67,7 @@ export {
   validateAdminTaskUpdatePayload,
   validateMainnetTonAddress,
   validateSafeTaskActionUrl,
+  validateSwapSettingsPayload,
   verifyTelegramInitDataHmac,
   verifyTelegramInitDataHmacDetailed,
 };

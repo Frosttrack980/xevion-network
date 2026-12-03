@@ -81,17 +81,39 @@ Deno.serve(async (req: Request) => {
       return response({ error: 'Invalid profile identifier' }, 400);
     }
 
+    const supabase = getServiceSupabaseClient(supabaseUrl, serviceKey);
+    let rpcParams: Record<string, unknown> = params;
+
     if (body.rpc === 'swap_mnx_ton') {
       delete params.p_ton_market_price;
-      const marketPrice = await fetchLiveTonMarketPrice();
-      if (marketPrice === null) {
-        return response({ error: 'Live TON market price is temporarily unavailable. Please try again.' }, 503);
+      const { data: swapSettings, error: settingsError } = await supabase
+        .from('swap_settings')
+        .select('swaps_enabled, rate_mode')
+        .eq('id', 1)
+        .maybeSingle();
+      if (settingsError || !swapSettings) {
+        return response({ error: 'Swap settings are temporarily unavailable.' }, 503);
       }
-      params.p_ton_market_price = marketPrice;
+
+      let resolvedMarketPrice: number | null = null;
+      if (swapSettings.swaps_enabled !== false && (swapSettings.rate_mode ?? 'market') !== 'fixed') {
+        const marketPrice = await fetchLiveTonMarketPrice();
+        if (marketPrice === null) {
+          return response({ error: 'Live TON market price is temporarily unavailable. Please try again.' }, 503);
+        }
+        resolvedMarketPrice = marketPrice;
+      }
+
+      rpcParams = {
+        p_profile_id: params.p_profile_id,
+        p_tg_id: params.p_tg_id,
+        p_direction: params.p_direction,
+        p_amount_in: params.p_amount_in,
+        p_ton_market_price: resolvedMarketPrice,
+      };
     }
 
-    const supabase = getServiceSupabaseClient(supabaseUrl, serviceKey);
-    const { data, error } = await supabase.rpc(body.rpc, params);
+    const { data, error } = await supabase.rpc(body.rpc, rpcParams);
     if (error) {
       console.error('rpc', body.rpc, error);
       return response({ error: 'Request could not be completed' }, 400);

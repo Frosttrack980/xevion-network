@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import type { Profile, Transaction, DepositVerification, WithdrawalRequest, Task, Referral, InvestmentPlan, UserPlan, SpinHistory, SpinPrize, SwapTransaction } from './supabase';
+import type { Profile, Transaction, DepositVerification, WithdrawalRequest, Task, Referral, InvestmentPlan, UserPlan, SpinHistory, SpinPrize, SwapTransaction, SwapSettings, SwapRateMode, SwapFeeType } from './supabase';
 
 let adminSecret: string | null = null;
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL ?? '';
@@ -983,6 +983,62 @@ export async function validateTonAddress(
     return { valid: false, error: (data?.error as string) ?? 'Invalid TON address.' };
   } catch {
     return { valid: false, error: 'Could not validate address. Please try again.' };
+  }
+}
+
+export type AdminSwapSettings = SwapSettings & {
+  id: number;
+  updated_at: string | null;
+  updated_by: string | null;
+};
+
+export type SwapSettingsAuditEntry = {
+  id: number;
+  old_settings: Record<string, unknown> | null;
+  new_settings: Record<string, unknown>;
+  updated_by: string | null;
+  changed_at: string;
+};
+
+export type UpdateSwapSettingsPayload = {
+  swapsEnabled: boolean;
+  rateMode: SwapRateMode;
+  mnxToTonRate: number;
+  tonToMnxRate: number;
+  feeType: SwapFeeType;
+  swapFeeMnx: number;
+  swapFeeTon: number;
+  feePercentage: number;
+  minSwapAmount: number;
+  maxSwapAmount: number | null;
+};
+
+export async function fetchAdminSwapSettings(): Promise<{ settings: AdminSwapSettings | null; error: string | null }> {
+  const result = await adminRead<{ swapSettings: AdminSwapSettings | null }>('swap-settings');
+  return { settings: result.data?.swapSettings ?? null, error: result.error };
+}
+
+export async function fetchSwapSettingsAuditLog(): Promise<SwapSettingsAuditEntry[]> {
+  const result = await adminRead<{ auditLog: SwapSettingsAuditEntry[] }>('swap-settings-audit-log');
+  return result.data?.auditLog ?? [];
+}
+
+export async function updateSwapSettings(
+  payload: UpdateSwapSettingsPayload,
+  updatedBy?: string,
+): Promise<{ error: string | null; settings?: AdminSwapSettings }> {
+  const adminSecret = getAdminSecret();
+  if (!adminSecret) return { error: 'Not authenticated' };
+  try {
+    const { data, error } = await supabase.functions.invoke('admin-swap-action', {
+      body: { action: 'update-settings', ...payload, updatedBy: updatedBy ?? 'admin' },
+      headers: { 'x-admin-secret': adminSecret },
+    });
+    if (error || data?.error) return { error: await getFunctionError(error, data, 'Could not update swap settings.') };
+    return { error: null, settings: data?.swapSettings as AdminSwapSettings | undefined };
+  } catch (error) {
+    console.error('swap settings update failed', error);
+    return { error: 'Could not update swap settings. Please try again.' };
   }
 }
 

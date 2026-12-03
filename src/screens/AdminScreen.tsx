@@ -4,7 +4,7 @@ import {
   Wallet, Gift, RefreshCw, LogOut, Search, Eye, EyeOff,
   TrendingUp, Activity, CheckCircle2, XCircle, Clock,
   ChevronRight, X, ExternalLink, Target, Coins, MessageSquare, Settings, ShieldCheck,
-  Send, CornerDownRight, Megaphone, Edit3, Trash2, CheckSquare, Youtube, Twitter, Copy, Check, Ban, ShieldOff, Plus, Users2, RotateCcw, History, Save, AlertTriangle, Loader2,
+  Send, CornerDownRight, Megaphone, Edit3, Trash2, CheckSquare, Youtube, Twitter, Copy, Check, Ban, ShieldOff, Plus, Users2, RotateCcw, History, Save, AlertTriangle, Loader2, ArrowLeftRight,
 } from 'lucide-react';
 import {
   getAdminSecret, setAdminSecret, clearAdminSecret, configureTelegramBot, fetchTelegramStatus,
@@ -22,10 +22,13 @@ import {
   fetchAdminSupportMessages, replyToSupportMessage, editSupportMessageReply, deleteSupportMessageReply,
   fetchDepositSettings, updateDepositSettings, validateTonAddress, fetchDepositAddressAuditLog,
   fetchWithdrawalSettings, updateFreeWithdrawal, updateMinimumWithdrawal, updateUserFreeWithdrawalOverride,
+  fetchAdminSwapSettings, fetchSwapSettingsAuditLog, updateSwapSettings,
+  type AdminSwapSettings, type SwapSettingsAuditEntry,
   type DepositSettings, type TonAddressDetails, type DepositAddressAuditEntry, type WithdrawalSettings,
   type AdminStats, type AdminUser, type AdminUserDetail, type AdminUserSort, type AdminUserSortDirection, type AdminDeposit, type AdminWithdrawal,
   type AdminSupportMessage, type TelegramStatus,
 } from '@/lib/adminApi';
+import { validateAdminSwapSettingsForm, type SwapSettingsFormInput } from '@/lib/swapHelpers';
 import type { Transaction, Task, Referral, InvestmentPlan, UserPlan, SpinHistory, SpinPrize } from '@/lib/supabase';
 import { AdminReferralHistory } from '@/components/AdminReferralHistory';
 import { formatBalance, formatDateTime, toUserFriendlyAddress } from '@/lib/format';
@@ -340,10 +343,49 @@ function AdminSettingsTab() {
   const [withdrawalMessage, setWithdrawalMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [minWithdrawalInput, setMinWithdrawalInput] = useState('');
   const [minWithdrawalSaving, setMinWithdrawalSaving] = useState(false);
+  const [swapSettings, setSwapSettings] = useState<AdminSwapSettings | null>(null);
+  const [swapAuditLog, setSwapAuditLog] = useState<SwapSettingsAuditEntry[]>([]);
+  const [swapDraft, setSwapDraft] = useState<SwapSettingsFormInput>({
+    swapsEnabled: true,
+    rateMode: 'market',
+    mnxToTonRate: '1',
+    tonToMnxRate: '1',
+    feeType: 'fixed',
+    swapFeeMnx: '0.1',
+    swapFeeTon: '0.1',
+    feePercentage: '0',
+    minSwapAmount: '1',
+    maxSwapAmount: '',
+  });
+  const [swapSaving, setSwapSaving] = useState(false);
+  const [swapMessage, setSwapMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const syncSwapDraftFromSettings = useCallback((settingsRow: AdminSwapSettings) => {
+    setSwapDraft({
+      swapsEnabled: settingsRow.swaps_enabled,
+      rateMode: settingsRow.rate_mode,
+      mnxToTonRate: String(settingsRow.mnx_to_ton_rate),
+      tonToMnxRate: String(settingsRow.ton_to_mnx_rate),
+      feeType: settingsRow.fee_type,
+      swapFeeMnx: String(settingsRow.swap_fee_mnx),
+      swapFeeTon: String(settingsRow.swap_fee_ton),
+      feePercentage: String(settingsRow.fee_percentage),
+      minSwapAmount: String(settingsRow.min_swap_amount),
+      maxSwapAmount: settingsRow.max_swap_amount === null ? '' : String(settingsRow.max_swap_amount),
+    });
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [telegram, taskRows, deposit, auditEntries, withdrawal] = await Promise.all([fetchTelegramStatus(), fetchAdminTasks(), fetchDepositSettings(), fetchDepositAddressAuditLog(), fetchWithdrawalSettings()]);
+    const [telegram, taskRows, deposit, auditEntries, withdrawal, swapResult, swapAuditEntries] = await Promise.all([
+      fetchTelegramStatus(),
+      fetchAdminTasks(),
+      fetchDepositSettings(),
+      fetchDepositAddressAuditLog(),
+      fetchWithdrawalSettings(),
+      fetchAdminSwapSettings(),
+      fetchSwapSettingsAuditLog(),
+    ]);
     if (telegram.status) setStatus(telegram.status);
     const officialTask = taskRows.find(task => task.verification_type === 'channel_join');
     if (officialTask) {
@@ -356,11 +398,19 @@ function AdminSettingsTab() {
     setAuditLog(auditEntries);
     setWithdrawalSettings(withdrawal);
     if (withdrawal) setMinWithdrawalInput(String(withdrawal.minimum_withdrawal_ton));
+    if (swapResult.settings) {
+      setSwapSettings(swapResult.settings);
+      syncSwapDraftFromSettings(swapResult.settings);
+      setSwapMessage(null);
+    } else if (swapResult.error) {
+      setSwapMessage({ type: 'error', text: swapResult.error });
+    }
+    setSwapAuditLog(swapAuditEntries);
     setShowConfirm(false);
     setValidatedDetails(null);
     setMessage(telegram.error ? { type: 'error', text: telegram.error } : null);
     setLoading(false);
-  }, []);
+  }, [syncSwapDraftFromSettings]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -506,6 +556,61 @@ function AdminSettingsTab() {
     const copyKey = `${entryId}-${side}`;
     setAuditCopied(copyKey);
     setTimeout(() => setAuditCopied(current => current === copyKey ? null : current), 2000);
+  };
+
+  const isSwapDirty = swapSettings ? (
+    swapDraft.swapsEnabled !== swapSettings.swaps_enabled
+    || swapDraft.rateMode !== swapSettings.rate_mode
+    || swapDraft.mnxToTonRate.trim() !== String(swapSettings.mnx_to_ton_rate)
+    || swapDraft.tonToMnxRate.trim() !== String(swapSettings.ton_to_mnx_rate)
+    || swapDraft.feeType !== swapSettings.fee_type
+    || swapDraft.swapFeeMnx.trim() !== String(swapSettings.swap_fee_mnx)
+    || swapDraft.swapFeeTon.trim() !== String(swapSettings.swap_fee_ton)
+    || swapDraft.feePercentage.trim() !== String(swapSettings.fee_percentage)
+    || swapDraft.minSwapAmount.trim() !== String(swapSettings.min_swap_amount)
+    || swapDraft.maxSwapAmount.trim() !== (swapSettings.max_swap_amount === null ? '' : String(swapSettings.max_swap_amount))
+  ) : false;
+
+  const handleSaveSwapSettings = async () => {
+    const validation = validateAdminSwapSettingsForm(swapDraft);
+    if (!validation.ok) {
+      setSwapMessage({ type: 'error', text: validation.error });
+      return;
+    }
+    setSwapSaving(true);
+    setSwapMessage(null);
+    const result = await updateSwapSettings(validation.payload, 'admin');
+    setSwapSaving(false);
+    if (result.error || !result.settings) {
+      setSwapMessage({ type: 'error', text: result.error ?? 'Could not save swap settings.' });
+      return;
+    }
+    setSwapSettings(result.settings);
+    syncSwapDraftFromSettings(result.settings);
+    setSwapMessage({
+      type: 'success',
+      text: result.settings.swaps_enabled
+        ? 'Swap settings saved. Estimates and executed swaps now use these settings immediately.'
+        : 'Swap settings saved. Swaps are currently disabled for all users.',
+    });
+    void fetchSwapSettingsAuditLog().then(setSwapAuditLog);
+  };
+
+  const handleCancelSwapSettings = () => {
+    if (swapSettings) {
+      syncSwapDraftFromSettings(swapSettings);
+    }
+    setSwapMessage(null);
+  };
+
+  const handleFillInverseRate = () => {
+    const parsed = Number(swapDraft.mnxToTonRate.trim());
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    const inverse = Math.round((1 / parsed) * 1_000_000) / 1_000_000;
+    if (inverse >= 0.000001 && inverse <= 1_000_000) {
+      setSwapDraft((prev) => ({ ...prev, tonToMnxRate: String(inverse) }));
+      setSwapMessage(null);
+    }
   };
 
   return (
@@ -734,6 +839,300 @@ function AdminSettingsTab() {
           </button>
         </div>
       </div>
+
+      <SectionHeader title="Swap Settings" />
+      {swapMessage && <div className={`rounded-xl border px-3 py-2 text-xs ${swapMessage.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>{swapMessage.text}</div>}
+
+      <div className="glass-card rounded-2xl p-4 space-y-5">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold text-white">Exchange Rates, Fees & Limits</h3>
+            <p className="mt-1 text-xs text-gray-500">Control swap availability, market vs fixed rates, fee structure, and swap limits. Changes apply immediately to displayed estimates and executed swaps.</p>
+          </div>
+          <ArrowLeftRight size={20} className={swapSettings?.swaps_enabled ? 'text-aurevix-sky' : 'text-orange-400'} />
+        </div>
+
+        <div className="rounded-xl border border-white/10 bg-navy-50/70 p-3 space-y-2 text-xs">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1">Current Saved Values</div>
+          <StatusRow
+            label="Swaps status"
+            value={swapSettings ? (swapSettings.swaps_enabled ? 'ON - Swaps enabled' : 'OFF - Swaps paused') : 'Not loaded'}
+            good={Boolean(swapSettings?.swaps_enabled)}
+          />
+          <StatusRow
+            label="Rate mode"
+            value={swapSettings ? (swapSettings.rate_mode === 'market' ? 'Live TON market price' : 'Custom fixed rates') : 'Not loaded'}
+            good
+          />
+          <StatusRow
+            label="AVX → TON rate"
+            value={swapSettings ? (swapSettings.rate_mode === 'market' ? `Live ($1 / TON_USD) · Saved fixed: ${formatBalance(swapSettings.mnx_to_ton_rate)} TON` : `1 AVX = ${formatBalance(swapSettings.mnx_to_ton_rate)} TON`) : '—'}
+            good
+          />
+          <StatusRow
+            label="TON → AVX rate"
+            value={swapSettings ? (swapSettings.rate_mode === 'market' ? `Live (TON_USD AVX) · Saved fixed: ${formatBalance(swapSettings.ton_to_mnx_rate)} AVX` : `1 TON = ${formatBalance(swapSettings.ton_to_mnx_rate)} AVX`) : '—'}
+            good
+          />
+          <StatusRow
+            label="Swap fee"
+            value={swapSettings ? (swapSettings.fee_type === 'percentage' ? `${swapSettings.fee_percentage}% of input` : `${formatBalance(swapSettings.swap_fee_mnx)} AVX / ${formatBalance(swapSettings.swap_fee_ton)} TON`) : '—'}
+            good
+          />
+          <StatusRow
+            label="Min / Max swap"
+            value={swapSettings ? `${formatBalance(swapSettings.min_swap_amount)} min · ${swapSettings.max_swap_amount === null ? 'No max limit' : `${formatBalance(swapSettings.max_swap_amount)} max`}` : '—'}
+            good
+          />
+          {swapSettings && <StatusRow label="Last updated" value={swapSettings.updated_at ? formatDateTime(swapSettings.updated_at) : 'Default'} good />}
+          {swapSettings && <StatusRow label="Updated by" value={swapSettings.updated_by ?? 'System'} good />}
+        </div>
+
+        <div className="flex items-center justify-between rounded-xl border border-white/10 bg-navy-50 px-3 py-3">
+          <div>
+            <div className="text-xs font-semibold text-gray-200">Enable swaps</div>
+            <div className="text-[11px] text-gray-500">Disable to temporarily pause all new AVX ↔ TON swaps</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => { setSwapDraft((prev) => ({ ...prev, swapsEnabled: !prev.swapsEnabled })); setSwapMessage(null); }}
+            disabled={!swapSettings || swapSaving}
+            aria-pressed={swapDraft.swapsEnabled}
+            aria-label="Toggle swaps enabled"
+            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${swapDraft.swapsEnabled ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
+          >
+            <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${swapDraft.swapsEnabled ? 'translate-x-5' : ''}`} />
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1.5 block text-[11px] font-medium text-gray-400">Exchange Rate Source</label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => { setSwapDraft((prev) => ({ ...prev, rateMode: 'market' })); setSwapMessage(null); }}
+                disabled={!swapSettings || swapSaving}
+                className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors ${
+                  swapDraft.rateMode === 'market'
+                    ? 'border-aurevix-electric/60 bg-aurevix-electric/15 text-aurevix-sky'
+                    : 'border-white/10 bg-navy-50 text-gray-400 hover:text-gray-200'
+                }`}
+              >
+                Live Market Price
+              </button>
+              <button
+                type="button"
+                onClick={() => { setSwapDraft((prev) => ({ ...prev, rateMode: 'fixed' })); setSwapMessage(null); }}
+                disabled={!swapSettings || swapSaving}
+                className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors ${
+                  swapDraft.rateMode === 'fixed'
+                    ? 'border-aurevix-electric/60 bg-aurevix-electric/15 text-aurevix-sky'
+                    : 'border-white/10 bg-navy-50 text-gray-400 hover:text-gray-200'
+                }`}
+              >
+                Custom Fixed Rates
+              </button>
+            </div>
+            <p className="mt-1.5 text-[11px] text-gray-500">
+              {swapDraft.rateMode === 'market'
+                ? 'Live Market Price calculates 1 AVX = $1.00 / TON_USD and 1 TON = TON_USD AVX automatically using live TON market feeds.'
+                : 'Custom Fixed Rates uses your exact independent AVX → TON and TON → AVX rates below.'}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-[11px] text-gray-400">AVX to TON Rate (1 AVX = ? TON)</label>
+              <input
+                type="number"
+                step="any"
+                inputMode="decimal"
+                value={swapDraft.mnxToTonRate}
+                onChange={(e) => { setSwapDraft((prev) => ({ ...prev, mnxToTonRate: e.target.value })); setSwapMessage(null); }}
+                disabled={!swapSettings || swapSaving}
+                className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
+              />
+            </div>
+            <div>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="text-[11px] text-gray-400">TON to AVX Rate (1 TON = ? AVX)</label>
+                <button
+                  type="button"
+                  onClick={handleFillInverseRate}
+                  disabled={!swapSettings || swapSaving}
+                  className="text-[10px] font-semibold text-aurevix-sky hover:underline disabled:opacity-40"
+                >
+                  Use Inverse (1/x)
+                </button>
+              </div>
+              <input
+                type="number"
+                step="any"
+                inputMode="decimal"
+                value={swapDraft.tonToMnxRate}
+                onChange={(e) => { setSwapDraft((prev) => ({ ...prev, tonToMnxRate: e.target.value })); setSwapMessage(null); }}
+                disabled={!swapSettings || swapSaving}
+                className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1.5 block text-[11px] font-medium text-gray-400">Swap Fee Type</label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => { setSwapDraft((prev) => ({ ...prev, feeType: 'fixed' })); setSwapMessage(null); }}
+                disabled={!swapSettings || swapSaving}
+                className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors ${
+                  swapDraft.feeType === 'fixed'
+                    ? 'border-aurevix-electric/60 bg-aurevix-electric/15 text-aurevix-sky'
+                    : 'border-white/10 bg-navy-50 text-gray-400 hover:text-gray-200'
+                }`}
+              >
+                Fixed Amount
+              </button>
+              <button
+                type="button"
+                onClick={() => { setSwapDraft((prev) => ({ ...prev, feeType: 'percentage' })); setSwapMessage(null); }}
+                disabled={!swapSettings || swapSaving}
+                className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors ${
+                  swapDraft.feeType === 'percentage'
+                    ? 'border-aurevix-electric/60 bg-aurevix-electric/15 text-aurevix-sky'
+                    : 'border-white/10 bg-navy-50 text-gray-400 hover:text-gray-200'
+                }`}
+              >
+                Percentage (%)
+              </button>
+            </div>
+          </div>
+
+          {swapDraft.feeType === 'fixed' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-[11px] text-gray-400">AVX → TON Swap Fee (AVX)</label>
+                <input
+                  type="number"
+                  step="any"
+                  inputMode="decimal"
+                  value={swapDraft.swapFeeMnx}
+                  onChange={(e) => { setSwapDraft((prev) => ({ ...prev, swapFeeMnx: e.target.value })); setSwapMessage(null); }}
+                  disabled={!swapSettings || swapSaving}
+                  className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] text-gray-400">TON → AVX Swap Fee (TON)</label>
+                <input
+                  type="number"
+                  step="any"
+                  inputMode="decimal"
+                  value={swapDraft.swapFeeTon}
+                  onChange={(e) => { setSwapDraft((prev) => ({ ...prev, swapFeeTon: e.target.value })); setSwapMessage(null); }}
+                  disabled={!swapSettings || swapSaving}
+                  className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
+                />
+              </div>
+            </div>
+          ) : (
+            <div>
+              <label className="mb-1 block text-[11px] text-gray-400">Swap Fee Percentage (% of input token, 0 to &lt; 100)</label>
+              <input
+                type="number"
+                step="any"
+                inputMode="decimal"
+                value={swapDraft.feePercentage}
+                onChange={(e) => { setSwapDraft((prev) => ({ ...prev, feePercentage: e.target.value })); setSwapMessage(null); }}
+                disabled={!swapSettings || swapSaving}
+                className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="mb-1 block text-[11px] text-gray-400">Minimum Swap Amount</label>
+            <input
+              type="number"
+              step="any"
+              inputMode="decimal"
+              value={swapDraft.minSwapAmount}
+              onChange={(e) => { setSwapDraft((prev) => ({ ...prev, minSwapAmount: e.target.value })); setSwapMessage(null); }}
+              disabled={!swapSettings || swapSaving}
+              className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] text-gray-400">Maximum Swap Amount (blank = unlimited)</label>
+            <input
+              type="number"
+              step="any"
+              inputMode="decimal"
+              placeholder="No limit"
+              value={swapDraft.maxSwapAmount}
+              onChange={(e) => { setSwapDraft((prev) => ({ ...prev, maxSwapAmount: e.target.value })); setSwapMessage(null); }}
+              disabled={!swapSettings || swapSaving}
+              className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50 placeholder:text-gray-600"
+            />
+          </div>
+        </div>
+
+        <div className="flex gap-3 pt-1">
+          <button
+            type="button"
+            onClick={handleCancelSwapSettings}
+            disabled={!swapSettings || swapSaving || !isSwapDirty}
+            className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-navy-50 py-3 text-sm font-semibold text-gray-300 hover:text-white disabled:opacity-40"
+          >
+            <X size={15} />
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleSaveSwapSettings()}
+            disabled={!swapSettings || swapSaving}
+            className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-aurevix-electric/40 bg-aurevix-electric/15 py-3 text-sm font-semibold text-aurevix-sky disabled:opacity-40"
+          >
+            {swapSaving ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
+            {swapSaving ? 'Saving...' : 'Save'}
+          </button>
+        </div>
+      </div>
+
+      {swapAuditLog.length > 0 && (
+        <div className="glass-card rounded-2xl p-4">
+          <div className="mb-4 flex items-center gap-2">
+            <History size={18} className="text-aurevix-sky" />
+            <h3 className="text-base font-semibold text-white">Swap Settings Change History</h3>
+          </div>
+          <div className="space-y-2.5">
+            {swapAuditLog.map((entry) => {
+              const next = entry.new_settings as Partial<AdminSwapSettings>;
+              const feeSummary = next.fee_type === 'percentage'
+                ? `${next.fee_percentage ?? 0}%`
+                : `${next.swap_fee_mnx ?? 0.1} AVX / ${next.swap_fee_ton ?? 0.1} TON`;
+              return (
+                <div key={entry.id} className="rounded-xl border border-white/5 bg-navy-50/50 p-3 text-[11px]">
+                  <div className="mb-1.5 flex items-center justify-between gap-3 text-[10px] text-gray-500">
+                    <span>{formatDateTime(entry.changed_at)}</span>
+                    <span>by {entry.updated_by ?? 'admin'}</span>
+                  </div>
+                  <div className="text-gray-300 leading-relaxed">
+                    Status: <span className={next.swaps_enabled === false ? 'text-orange-300 font-semibold' : 'text-emerald-400 font-semibold'}>{next.swaps_enabled === false ? 'Paused' : 'Enabled'}</span>
+                    {' · '}Mode: <span className="text-aurevix-sky font-semibold">{next.rate_mode === 'fixed' ? `Fixed (${next.mnx_to_ton_rate} / ${next.ton_to_mnx_rate})` : 'Market'}</span>
+                    {' · '}Fee: <span className="text-amber-300 font-semibold">{feeSummary}</span>
+                    {' · '}Limits: <span className="text-gray-200">{next.min_swap_amount ?? 1} – {next.max_swap_amount ?? '∞'}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <SectionHeader title="Telegram Configuration" />
       {message && <div className={`rounded-xl border px-3 py-2 text-xs ${message.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>{message.text}</div>}
