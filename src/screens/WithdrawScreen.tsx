@@ -9,6 +9,7 @@ import { formatBalance, isValidTonAddress, toUserFriendlyAddress } from '@/lib/f
 import { copyText } from '@/lib/clipboard';
 import type { WithdrawalRequest } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
+import { resolveWalletErrorMessage } from '@/lib/walletHelpers';
 import {
   ArrowLeft, Wallet, Check, Copy, AlertCircle,
   Clock, XCircle, Loader2,
@@ -348,7 +349,7 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
       {walletError && (
         <div className="flex items-center gap-2 mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
           <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
-          <p className="text-xs text-red-400">{t.wallet_in_use}</p>
+          <p className="text-xs text-red-400 min-w-0 break-words">{resolveWalletErrorMessage(walletError, t.wallet_in_use)}</p>
         </div>
       )}
 

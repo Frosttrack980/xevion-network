@@ -11,6 +11,7 @@ import { getPlanName } from '@/lib/planNames';
 import { useSound } from '@/hooks/useSound';
 import { PageShell } from '@/components/PageShell';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
+import { resolveWalletErrorMessage } from '@/lib/walletHelpers';
 
 
 const planIcons: Record<string, typeof Pickaxe> = {
@@ -130,7 +131,7 @@ export function MiningScreen() {
           {walletError && (
             <div className="mt-4 flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
               <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
-              <p className="text-xs text-red-400 text-left">{t.wallet_in_use}</p>
+              <p className="text-xs text-red-400 text-left min-w-0 break-words">{resolveWalletErrorMessage(walletError, t.wallet_in_use)}</p>
             </div>
           )}
         </div>

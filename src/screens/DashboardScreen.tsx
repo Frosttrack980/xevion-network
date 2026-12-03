@@ -8,6 +8,7 @@ import { haptic } from '@/lib/telegram';
 import { fetchNotifications, fetchTransactions, fetchInvestmentPlanById } from '@/lib/api';
 import { useSound } from '@/hooks/useSound';
 import { AurevixLogo } from '@/components/Logo';
+import { resolveWalletErrorMessage } from '@/lib/walletHelpers';
 import {
   Pickaxe,
   Gift,
@@ -222,7 +223,7 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: Screen) => voi
           {walletError && (
             <div className="flex items-center gap-2 mb-3 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
               <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
-              <p className="text-xs text-red-400 min-w-0 break-words">{walletError}</p>
+              <p className="text-xs text-red-400 min-w-0 break-words">{resolveWalletErrorMessage(walletError, t.wallet_in_use)}</p>
             </div>
           )}
 

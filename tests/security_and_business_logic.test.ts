@@ -41,6 +41,13 @@ import {
   translations,
 } from '../src/lib/i18n.ts';
 import {
+  buildTonConnectActionsConfiguration,
+  hasMatchingPendingWalletConnect,
+  resolveWalletErrorMessage,
+  serializePendingWalletConnect,
+  WALLET_CONNECT_PENDING_TTL_MS,
+} from '../src/lib/walletHelpers.ts';
+import {
   clearCachedInitData,
   getInitData,
   getStartParam,
@@ -1789,4 +1796,49 @@ describe('Pre-launch remediation invariants & regression suite', () => {
     expect(faqTranslations.ru.length).toBe(faqTranslations.en.length);
     expect(faqTranslations.es.length).toBe(faqTranslations.en.length);
   });
+
+  test('TON wallet connection helpers configure TWA return URL, isolate pending connects, and resolve errors cleanly', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    expect(
+      buildTonConnectActionsConfiguration({ telegramBotUsername: '@AurevixEarnBot', inTelegram: true }),
+    ).toEqual({
+      returnStrategy: 'back',
+      twaReturnUrl: 'https://t.me/AurevixEarnBot',
+    });
+
+    expect(
+      buildTonConnectActionsConfiguration({ telegramBotUsername: 'AurevixEarnBot', inTelegram: false }),
+    ).toEqual({
+      returnStrategy: 'back',
+    });
+
+    expect(
+      buildTonConnectActionsConfiguration({ telegramBotUsername: '', inTelegram: true }),
+    ).toEqual({
+      returnStrategy: 'back',
+    });
+
+    const walletInUseText = translations.es.wallet_in_use;
+    expect(resolveWalletErrorMessage('This wallet is already connected to another account.', walletInUseText)).toBe(walletInUseText);
+    expect(resolveWalletErrorMessage('wallet_in_use', walletInUseText)).toBe(walletInUseText);
+    expect(resolveWalletErrorMessage('Please reconnect your wallet to send transactions', walletInUseText)).toBe(
+      'Please reconnect your wallet to send transactions',
+    );
+    expect(resolveWalletErrorMessage(null, walletInUseText)).toBeNull();
+
+    const now = 1_700_000_000_000;
+    const serialized = serializePendingWalletConnect('profile-a', now);
+    expect(hasMatchingPendingWalletConnect(serialized, 'profile-a', now + 30_000)).toBe(true);
+    expect(hasMatchingPendingWalletConnect(serialized, 'profile-b', now + 30_000)).toBe(false);
+    expect(hasMatchingPendingWalletConnect(serialized, 'profile-a', now + WALLET_CONNECT_PENDING_TTL_MS + 1)).toBe(false);
+
+    const useWalletSrc = fs.readFileSync(path.join(process.cwd(), 'src/hooks/useWallet.tsx'), 'utf8');
+    expect(useWalletSrc).toContain('PRE_CONNECT_DISCONNECT_TIMEOUT_MS');
+    expect(useWalletSrc).toContain('actionsConfiguration={actionsConfiguration}');
+    expect(useWalletSrc).toContain('updateProfile({ wallet_address: tonRawAddress })');
+    expect(useWalletSrc).toContain('return createBundledWalletsResponse();');
+  });
 });
+

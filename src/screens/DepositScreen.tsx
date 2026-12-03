@@ -15,6 +15,7 @@ import { haptic } from '@/lib/telegram';
 import { formatBalance, formatDateTime, formatMiningRate } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
 import { isPlaceholderTonAddress } from '@/lib/config';
+import { resolveWalletErrorMessage } from '@/lib/walletHelpers';
 import type { InvestmentPlan, DepositVerification } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
@@ -62,7 +63,7 @@ function uniqueDeposits(deposits: DepositVerification[]) {
 
 export function DepositScreen({ onBack }: { onBack: () => void }) {
   const { profile, refresh, miningRate } = useProfile();
-  const { connected, walletAddress, connect, disconnect, sendTransaction, walletError } = useWallet();
+  const { connected, needsReconnect, walletAddress, connect, disconnect, sendTransaction, walletError } = useWallet();
   const { t, lang } = useLanguage();
   const { play } = useSound();
 
@@ -175,6 +176,12 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
       haptic('error');
       play('error');
       setError(t.connect_wallet_first);
+      return;
+    }
+    if (needsReconnect) {
+      haptic('medium');
+      setError(t.reconnect_wallet_desc);
+      connect();
       return;
     }
     if (amountNum <= 0) {
@@ -368,19 +375,39 @@ export function DepositScreen({ onBack }: { onBack: () => void }) {
               {walletCopied ? <Check size={13} /> : <Copy size={13} />}
             </button>
           </div>
-          <button
-            onClick={() => { haptic('medium'); disconnect(); }}
-            className="w-full py-2 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 font-medium text-xs btn-press flex items-center justify-center gap-2"
-          >
-            <Unlink size={14} /> {t.disconnect}
-          </button>
+          {needsReconnect ? (
+            <div className="space-y-2">
+              <p className="text-[11px] text-amber-300 leading-snug">{t.reconnect_wallet_desc}</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => { haptic('medium'); connect(); }}
+                  className="py-2 rounded-lg btn-aurevix-primary font-semibold text-xs btn-press flex items-center justify-center gap-1.5"
+                >
+                  <Wallet size={14} /> {t.reconnect_wallet}
+                </button>
+                <button
+                  onClick={() => { haptic('medium'); disconnect(); }}
+                  className="py-2 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 font-medium text-xs btn-press flex items-center justify-center gap-1.5"
+                >
+                  <Unlink size={14} /> {t.disconnect}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              onClick={() => { haptic('medium'); disconnect(); }}
+              className="w-full py-2 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 font-medium text-xs btn-press flex items-center justify-center gap-2"
+            >
+              <Unlink size={14} /> {t.disconnect}
+            </button>
+          )}
         </div>
       )}
 
-      {walletError && (!profile.wallet_address || connected) && (
+      {walletError && (
         <div className="flex items-center gap-2 mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
           <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
-          <p className="text-xs text-red-400">{t.wallet_in_use}</p>
+          <p className="text-xs text-red-400 min-w-0 break-words">{resolveWalletErrorMessage(walletError, t.wallet_in_use)}</p>
         </div>
       )}
 

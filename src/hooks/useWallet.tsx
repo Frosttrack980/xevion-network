@@ -6,7 +6,13 @@ import { useProfile } from '@/hooks/useProfile';
 import { connectWallet, disconnectWallet } from '@/lib/api';
 import { toUserFriendlyAddress } from '@/lib/format';
 import { APP_CONFIG } from '@/lib/config';
-import { isDemoMode } from '@/lib/telegram';
+import { isInsideTelegram } from '@/lib/telegram';
+import {
+  buildTonConnectActionsConfiguration,
+  hasMatchingPendingWalletConnect,
+  serializePendingWalletConnect,
+  WALLET_CONNECT_PENDING_KEY,
+} from '@/lib/walletHelpers';
 import bundledWalletsV2 from '@/lib/walletsV2Fallback.json';
 
 type WalletContextValue = {
@@ -31,11 +37,13 @@ const STAGING_WALLETS_LIST_URL =
   'https://raw.githubusercontent.com/ton-connect/wallets-list-staging/refs/heads/main/wallets-v2.json';
 const LOCAL_WALLETS_LIST_URL =
   typeof window !== 'undefined' ? `${window.location.origin}/wallets-v2.json` : '/wallets-v2.json';
+const PRE_CONNECT_DISCONNECT_TIMEOUT_MS = 150;
 
-function shouldUseLocalWalletsList(): boolean {
-  if (typeof window === 'undefined') return false;
-  return isDemoMode() || window.location.hostname.endsWith('.run.app');
-}
+type WalletsManagerLike = {
+  walletsListDTOCache?: Promise<unknown> | null;
+  walletsListDTOCacheCreationTimestamp?: number | null;
+  fetchWalletsListFromSource?: () => Promise<unknown>;
+};
 
 function createBundledWalletsResponse(): Response {
   return new Response(JSON.stringify(bundledWalletsV2), {
@@ -44,43 +52,40 @@ function createBundledWalletsResponse(): Response {
   });
 }
 
-function seedConnectorWalletsList(connector: TonConnect): void {
-  const walletsManager = (connector as unknown as {
-    walletsList?: {
-      walletsListDTOCache?: Promise<unknown> | null;
-      walletsListDTOCacheCreationTimestamp?: number | null;
-      fetchWalletsListFromSource?: () => Promise<unknown>;
-    };
-  }).walletsList;
+function seedWalletsManager(walletsManager: WalletsManagerLike | undefined): void {
   if (!walletsManager) return;
   walletsManager.walletsListDTOCache = Promise.resolve(bundledWalletsV2);
   walletsManager.walletsListDTOCacheCreationTimestamp = Date.now();
   walletsManager.fetchWalletsListFromSource = async () => bundledWalletsV2;
 }
 
-let fetchPatched = false;
-function ensureTonConnectWalletsFallback() {
-  if (fetchPatched || typeof window === 'undefined' || typeof window.fetch !== 'function') return;
-  fetchPatched = true;
+function seedConnectorWalletsList(connector: TonConnect): void {
+  const walletsManager = (connector as unknown as {
+    walletsList?: WalletsManagerLike;
+  }).walletsList;
+  seedWalletsManager(walletsManager);
+}
+
+function isWalletsListRequestUrl(url: string): boolean {
+  const baseUrl = url.split('?')[0];
+  return (
+    baseUrl === WALLETS_LIST_URL
+    || baseUrl === STAGING_WALLETS_LIST_URL
+    || baseUrl === LOCAL_WALLETS_LIST_URL
+  );
+}
+
+let fetchOverrideActive = false;
+function ensureTonConnectWalletsFallback(): boolean {
+  if (fetchOverrideActive) return true;
+  if (typeof window === 'undefined' || typeof window.fetch !== 'function') return false;
+
   const originalFetch = window.fetch.bind(window);
   const wrappedFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
-    if (url === WALLETS_LIST_URL || url === STAGING_WALLETS_LIST_URL || url === LOCAL_WALLETS_LIST_URL) {
-      if (shouldUseLocalWalletsList()) {
-        return createBundledWalletsResponse();
-      }
-      try {
-        const response = await originalFetch(input, init);
-        if (response.ok) return response;
-      } catch {
-        // Fall back to the bundled same-origin wallets list when config.ton.org is unreachable.
-      }
-      try {
-        const localResponse = await originalFetch(LOCAL_WALLETS_LIST_URL);
-        if (localResponse.ok) return localResponse;
-      } catch {
-        // Fall back to the in-memory bundled wallets list if same-origin fetch also fails.
-      }
+    if (isWalletsListRequestUrl(url)) {
+      // Serve the bundled wallets registry immediately so slow or restricted
+      // mobile networks never block opening the wallet picker or Keeper deep link.
       return createBundledWalletsResponse();
     }
     return originalFetch(input, init);
@@ -90,6 +95,7 @@ function ensureTonConnectWalletsFallback() {
     const descriptor = Object.getOwnPropertyDescriptor(window, 'fetch');
     if (!descriptor || ('writable' in descriptor && descriptor.writable)) {
       window.fetch = wrappedFetch;
+      fetchOverrideActive = true;
     } else if (descriptor.configurable) {
       Object.defineProperty(window, 'fetch', {
         configurable: true,
@@ -97,31 +103,64 @@ function ensureTonConnectWalletsFallback() {
         writable: true,
         value: wrappedFetch,
       });
+      fetchOverrideActive = true;
     }
   } catch {
-    // Ignore environments where window.fetch cannot be overridden.
+    fetchOverrideActive = false;
   }
+
+  seedWalletsManager((TonConnect as unknown as { walletsList?: WalletsManagerLike }).walletsList);
+  return fetchOverrideActive;
 }
 ensureTonConnectWalletsFallback();
+
+function markPendingConnect(profileId: string | null | undefined): void {
+  if (!profileId || typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.setItem(WALLET_CONNECT_PENDING_KEY, serializePendingWalletConnect(profileId));
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
+
+function clearPendingConnect(): void {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.removeItem(WALLET_CONNECT_PENDING_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function readPendingConnectForProfile(profileId: string | null | undefined): boolean {
+  if (!profileId || typeof sessionStorage === 'undefined') return false;
+  try {
+    const raw = sessionStorage.getItem(WALLET_CONNECT_PENDING_KEY);
+    return hasMatchingPendingWalletConnect(raw, profileId);
+  } catch {
+    return false;
+  }
+}
 
 function WalletProviderInner({ children }: { children: React.ReactNode }) {
   const [tonConnectUI] = useTonConnectUI();
   const wallet = useTonWallet();
   const rawAddress = useTonAddress(false);
-  const { profile, refresh } = useProfile();
+  const { profile, refresh, updateProfile } = useProfile();
   const [connecting, setConnecting] = useState(false);
   const [walletError, setWalletError] = useState<string | null>(null);
   const lastSavedConnection = useRef<{ profileId: string; address: string } | null>(null);
   const connectRequested = useRef(false);
+  const connectingRef = useRef(false);
 
   const tonConnected = !!wallet;
   const tonRawAddress = rawAddress || null;
 
   // Determine whether the live TonConnect session belongs to THIS profile.
   // TonConnect stores its session in localStorage, shared across all Telegram
-  // accounts on the same device.  When user B connects a wallet, it overwrites
-  // user A's TonConnect session.  When user A returns, TonConnect will report
-  // user B's wallet (or no wallet).  In that case we must NOT treat the
+  // accounts on the same device. When user B connects a wallet, it overwrites
+  // user A's TonConnect session. When user A returns, TonConnect will report
+  // user B's wallet (or no wallet). In that case we must NOT treat the
   // TonConnect session as this profile's wallet — the database is the source
   // of truth for whether this profile has a wallet connected.
   const tonSessionMatchesProfile =
@@ -129,13 +168,7 @@ function WalletProviderInner({ children }: { children: React.ReactNode }) {
     !!profile?.wallet_address &&
     tonRawAddress === profile.wallet_address;
 
-  // A profile is "connected" when it has a wallet saved in the database. The
-  // database is the source of truth — TonConnect keeps a single live wallet
-  // session per device, shared across every Telegram account on this origin,
-  // so only one profile can have a matching live session at a time. We must
-  // NOT report other profiles as disconnected just because the live session
-  // currently belongs to a different account; their saved wallet is still
-  // valid and mining/claims continue to work.
+  // A profile is "connected" when it has a wallet saved in the database.
   const connected = !!profile?.wallet_address;
 
   // The profile has a wallet saved, but the live TonConnect session belongs to
@@ -154,19 +187,32 @@ function WalletProviderInner({ children }: { children: React.ReactNode }) {
 
   const effectiveRawAddress = tonSessionMatchesProfile ? tonRawAddress : (profile?.wallet_address ?? null);
 
+  useEffect(() => {
+    return tonConnectUI.onModalStateChange((state) => {
+      if (state.status === 'closed' && state.closeReason === 'action-cancelled') {
+        connectRequested.current = false;
+        clearPendingConnect();
+        connectingRef.current = false;
+        setConnecting(false);
+      }
+    });
+  }, [tonConnectUI]);
+
   // When wallet connects or changes, save the new raw address to database.
   // Uses a ref to track what we last saved so we never fire duplicate RPC calls
   // and we always update when the address actually changes (including switching wallets).
   useEffect(() => {
     if (!tonRawAddress || !profile) return;
+    const explicitlyRequested = connectRequested.current || readPendingConnectForProfile(profile.id);
     // A restored TonConnect session may belong to another Telegram account on this device.
     // A profile without a wallet must only save a session after the user explicitly connects.
-    if (!profile.wallet_address && !connectRequested.current) return;
-    if (profile.wallet_address && tonRawAddress !== profile.wallet_address && !connectRequested.current) return;
+    if (!profile.wallet_address && !explicitlyRequested) return;
+    if (profile.wallet_address && tonRawAddress !== profile.wallet_address && !explicitlyRequested) return;
 
     if (profile.wallet_address === tonRawAddress) {
       lastSavedConnection.current = { profileId: profile.id, address: tonRawAddress };
       connectRequested.current = false;
+      clearPendingConnect();
       setWalletError(null);
       return;
     }
@@ -178,79 +224,86 @@ function WalletProviderInner({ children }: { children: React.ReactNode }) {
 
     let cancelled = false;
     connectRequested.current = false;
+    clearPendingConnect();
     setWalletError(null);
-    void connectWallet(profile.id, tonRawAddress, profile.tg_id).then(async (result) => {
+    void connectWallet(profile.id, tonRawAddress, profile.tg_id).then((result) => {
       if (cancelled) return;
       if (result.error) {
         lastSavedConnection.current = null;
-        tonConnectUI.disconnect();
+        void tonConnectUI.disconnect().catch(() => {});
         setWalletError(result.message || result.error);
         return;
       }
       lastSavedConnection.current = { profileId: profile.id, address: tonRawAddress };
-      await refresh();
+      updateProfile({ wallet_address: tonRawAddress });
+      void refresh();
     });
 
     return () => {
       cancelled = true;
     };
-  }, [tonRawAddress, profile, refresh, tonConnectUI]);
+  }, [tonRawAddress, profile, refresh, updateProfile, tonConnectUI]);
 
   // When the TonConnect wallet disconnects, reset the saved-connection tracker.
-  // We do NOT call disconnectWallet on the server here — TonConnect can briefly
-  // report disconnected while restoring a session after the user leaves and
-  // returns to the bot, or when another TG account's session overwrites this
-  // one. The server wallet_address is only cleared when the user explicitly
-  // taps "Disconnect".
   useEffect(() => {
     if (tonConnected) return;
     lastSavedConnection.current = null;
   }, [tonConnected]);
 
   const connect = useCallback(() => {
+    if (connectingRef.current) return;
+    connectingRef.current = true;
     connectRequested.current = true;
+    markPendingConnect(profile?.id);
     setWalletError(null);
     setConnecting(true);
 
     void (async () => {
-      // Replace an active session only when one actually exists.
-      if (tonConnected) {
-        await tonConnectUI.disconnect();
+      // Clear any previous session without blocking modal open for the SDK's
+      // 12-second bridge disconnect timeout on slow mobile connections.
+      if (tonConnected || tonConnectUI.connected) {
+        await Promise.race([
+          tonConnectUI.disconnect().catch(() => {}),
+          new Promise<void>((resolve) => window.setTimeout(resolve, PRE_CONNECT_DISCONNECT_TIMEOUT_MS)),
+        ]);
       }
       await tonConnectUI.openModal();
     })()
       .catch(() => {
         connectRequested.current = false;
+        clearPendingConnect();
         setWalletError('Could not open wallet connection. Please try again.');
       })
-      .finally(() => setConnecting(false));
-  }, [tonConnectUI, tonConnected]);
+      .finally(() => {
+        connectingRef.current = false;
+        setConnecting(false);
+      });
+  }, [profile?.id, tonConnectUI, tonConnected]);
 
   useEffect(() => {
     connectRequested.current = false;
     lastSavedConnection.current = null;
     setWalletError(null);
-    // Do NOT disconnect the shared TonConnect session here. TonConnect keeps a
-    // single wallet session per device, shared across every Telegram account on
-    // this origin. Force-disconnecting it when a profile without a saved wallet
-    // loads would silently destroy the wallet another account on this device is
-    // still using. Each profile's saved wallet_address is the source of truth;
-    // a live session that belongs to a different account simply shows a
-    // "reconnect" prompt instead of disconnecting anyone.
   }, [profile?.id]);
 
   const clearWalletError = useCallback(() => setWalletError(null), []);
 
   const disconnect = useCallback(() => {
+    connectRequested.current = false;
+    clearPendingConnect();
+    setWalletError(null);
+
     // Only disconnect the TonConnect session if it belongs to this profile
     if (tonSessionMatchesProfile) {
-      tonConnectUI.disconnect();
+      void tonConnectUI.disconnect().catch(() => {});
     }
     if (profile) {
       disconnectWallet(profile.id, profile.tg_id)
         .then((result) => {
           if (result.error) {
             setWalletError(result.error === 'Could not disconnect this wallet' ? result.error : 'Could not disconnect wallet');
+          } else {
+            updateProfile({ wallet_address: null });
           }
           void refresh();
         })
@@ -259,7 +312,7 @@ function WalletProviderInner({ children }: { children: React.ReactNode }) {
           void refresh();
         });
     }
-  }, [tonConnectUI, tonSessionMatchesProfile, profile, refresh]);
+  }, [tonConnectUI, tonSessionMatchesProfile, profile, refresh, updateProfile]);
 
   const sendTransaction = useCallback(async (tx: SendTransactionRequest) => {
     // If TonConnect isn't connected with this profile's wallet, we can't send
@@ -267,6 +320,7 @@ function WalletProviderInner({ children }: { children: React.ReactNode }) {
       setWalletError('Please reconnect your wallet to send transactions');
       return null;
     }
+    setWalletError(null);
     try {
       const result = await tonConnectUI.sendTransaction(tx);
       return result;
@@ -296,8 +350,15 @@ function WalletProviderInner({ children }: { children: React.ReactNode }) {
 }
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
-  const localConnector = useMemo(() => {
-    if (!shouldUseLocalWalletsList()) return null;
+  const actionsConfiguration = useMemo(() => (
+    buildTonConnectActionsConfiguration({
+      telegramBotUsername: APP_CONFIG.telegramBotUsername,
+      inTelegram: isInsideTelegram(),
+    })
+  ), []);
+
+  const fallbackConnector = useMemo(() => {
+    if (ensureTonConnectWalletsFallback()) return null;
     const connector = new TonConnect({
       manifestUrl: MANIFEST_URL,
       walletsListSource: LOCAL_WALLETS_LIST_URL,
@@ -307,16 +368,24 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     return connector;
   }, []);
 
-  if (localConnector) {
+  if (fallbackConnector) {
     return (
-      <TonConnectUIProvider connector={localConnector} analytics={{ mode: 'off' }}>
+      <TonConnectUIProvider
+        connector={fallbackConnector}
+        actionsConfiguration={actionsConfiguration}
+        analytics={{ mode: 'off' }}
+      >
         <WalletProviderInner>{children}</WalletProviderInner>
       </TonConnectUIProvider>
     );
   }
 
   return (
-    <TonConnectUIProvider manifestUrl={MANIFEST_URL} analytics={{ mode: 'off' }}>
+    <TonConnectUIProvider
+      manifestUrl={MANIFEST_URL}
+      actionsConfiguration={actionsConfiguration}
+      analytics={{ mode: 'off' }}
+    >
       <WalletProviderInner>{children}</WalletProviderInner>
     </TonConnectUIProvider>
   );
