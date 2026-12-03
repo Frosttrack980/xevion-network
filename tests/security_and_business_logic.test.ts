@@ -959,6 +959,11 @@ describe('SQL permissions & RLS hardening migration invariants', () => {
     // Prevents overlapping main deployments while allowing stale PR cancellation
     expect(workflow).toContain("cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}");
 
+    // Pins explicit Supabase CLI v2.120.0 and compatible deploy flags
+    expect(workflow).toContain("version: '2.120.0'");
+    expect(workflow).toContain('supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF" --yes');
+    expect(workflow).not.toContain('supabase functions deploy --remote');
+
     // Never embeds legacy Mintrix project ID
     expect(workflow).not.toContain('71892756');
 

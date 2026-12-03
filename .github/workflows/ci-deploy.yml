@@ -85,7 +85,7 @@ jobs:
         run: supabase db push --linked
 
       - name: Deploy all Supabase Edge Functions
-        run: supabase functions deploy --remote="$SUPABASE_PROJECT_REF" --yes
+        run: supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF" --yes
 
   deploy-cloudflare:
     name: Deploy Frontend to Cloudflare Pages
