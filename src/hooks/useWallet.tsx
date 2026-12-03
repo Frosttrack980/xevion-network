@@ -7,6 +7,7 @@ import { connectWallet, disconnectWallet } from '@/lib/api';
 import { toUserFriendlyAddress } from '@/lib/format';
 import { APP_CONFIG } from '@/lib/config';
 import { isDemoMode } from '@/lib/telegram';
+import bundledWalletsV2 from '@/lib/walletsV2Fallback.json';
 
 type WalletContextValue = {
   connected: boolean;
@@ -26,11 +27,35 @@ const WalletContext = createContext<WalletContextValue | null>(null);
 const OFFICIAL_MANIFEST_URL = 'https://aurevix-app.pages.dev/tonconnect-manifest.json';
 const MANIFEST_URL = APP_CONFIG.tonConnectManifestUrl || OFFICIAL_MANIFEST_URL;
 const WALLETS_LIST_URL = 'https://config.ton.org/wallets-v2.json';
-const LOCAL_WALLETS_LIST_URL = `${window.location.origin}/wallets-v2.json`;
+const STAGING_WALLETS_LIST_URL =
+  'https://raw.githubusercontent.com/ton-connect/wallets-list-staging/refs/heads/main/wallets-v2.json';
+const LOCAL_WALLETS_LIST_URL =
+  typeof window !== 'undefined' ? `${window.location.origin}/wallets-v2.json` : '/wallets-v2.json';
 
 function shouldUseLocalWalletsList(): boolean {
   if (typeof window === 'undefined') return false;
   return isDemoMode() || window.location.hostname.endsWith('.run.app');
+}
+
+function createBundledWalletsResponse(): Response {
+  return new Response(JSON.stringify(bundledWalletsV2), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function seedConnectorWalletsList(connector: TonConnect): void {
+  const walletsManager = (connector as unknown as {
+    walletsList?: {
+      walletsListDTOCache?: Promise<unknown> | null;
+      walletsListDTOCacheCreationTimestamp?: number | null;
+      fetchWalletsListFromSource?: () => Promise<unknown>;
+    };
+  }).walletsList;
+  if (!walletsManager) return;
+  walletsManager.walletsListDTOCache = Promise.resolve(bundledWalletsV2);
+  walletsManager.walletsListDTOCacheCreationTimestamp = Date.now();
+  walletsManager.fetchWalletsListFromSource = async () => bundledWalletsV2;
 }
 
 let fetchPatched = false;
@@ -40,9 +65,9 @@ function ensureTonConnectWalletsFallback() {
   const originalFetch = window.fetch.bind(window);
   const wrappedFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
-    if (url === WALLETS_LIST_URL) {
+    if (url === WALLETS_LIST_URL || url === STAGING_WALLETS_LIST_URL || url === LOCAL_WALLETS_LIST_URL) {
       if (shouldUseLocalWalletsList()) {
-        return originalFetch(LOCAL_WALLETS_LIST_URL);
+        return createBundledWalletsResponse();
       }
       try {
         const response = await originalFetch(input, init);
@@ -50,7 +75,13 @@ function ensureTonConnectWalletsFallback() {
       } catch {
         // Fall back to the bundled same-origin wallets list when config.ton.org is unreachable.
       }
-      return originalFetch(LOCAL_WALLETS_LIST_URL);
+      try {
+        const localResponse = await originalFetch(LOCAL_WALLETS_LIST_URL);
+        if (localResponse.ok) return localResponse;
+      } catch {
+        // Fall back to the in-memory bundled wallets list if same-origin fetch also fails.
+      }
+      return createBundledWalletsResponse();
     }
     return originalFetch(input, init);
   };
@@ -267,11 +298,13 @@ function WalletProviderInner({ children }: { children: React.ReactNode }) {
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const localConnector = useMemo(() => {
     if (!shouldUseLocalWalletsList()) return null;
-    return new TonConnect({
+    const connector = new TonConnect({
       manifestUrl: MANIFEST_URL,
       walletsListSource: LOCAL_WALLETS_LIST_URL,
       analytics: { mode: 'off' },
     });
+    seedConnectorWalletsList(connector);
+    return connector;
   }, []);
 
   if (localConnector) {
