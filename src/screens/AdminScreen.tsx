@@ -2931,8 +2931,8 @@ function TransactionsTab({ onUserOpen }: { onUserOpen: (profileId: string) => vo
       ) : (
         <div className="space-y-1">
           {transactions.map(tx => (
-            <div key={tx.id} className="glass-card rounded-lg p-3 flex items-center justify-between">
-              <div className="min-w-0">
+            <div key={tx.id} className="glass-card rounded-lg p-3 flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span className={`text-xs font-semibold capitalize ${typeColors[tx.type] || 'text-gray-400'}`}>{tx.type}</span>
                   <StatusBadge status={tx.status} />
@@ -3743,13 +3743,13 @@ function ReferralsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void 
       ) : (
         <div className="space-y-1">
           {referrals.map(r => (
-            <div key={r.id} className="glass-card rounded-lg p-3 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm">
-                <button type="button" onClick={() => r.referrer?.id && onUserOpen(r.referrer.id)} className="text-white font-medium hover:text-aurevix-sky transition-colors">{name(r.referrer)}</button>
-                <ChevronRight size={14} className="text-gray-600" />
-                <button type="button" onClick={() => r.referred?.id && onUserOpen(r.referred.id)} className="text-gray-300 hover:text-aurevix-sky transition-colors">{name(r.referred)}</button>
+            <div key={r.id} className="glass-card rounded-lg p-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm min-w-0">
+                <button type="button" onClick={() => r.referrer?.id && onUserOpen(r.referrer.id)} className="text-white font-medium hover:text-aurevix-sky transition-colors truncate">{name(r.referrer)}</button>
+                <ChevronRight size={14} className="text-gray-600 shrink-0" />
+                <button type="button" onClick={() => r.referred?.id && onUserOpen(r.referred.id)} className="text-gray-300 hover:text-aurevix-sky transition-colors truncate">{name(r.referred)}</button>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 {r.bonus_paid ? (
                   <span className="text-[10px] text-emerald-400 flex items-center gap-1">
                     <CheckCircle2 size={12} /> Paid
@@ -3830,14 +3830,14 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
           {userPlans.length === 0 ? (
             <EmptyState message="No active user plans" />
           ) : userPlans.map(up => (
-            <div key={up.id} className="glass-card rounded-lg p-3 flex items-center justify-between">
-              <div>
-                <button type="button" onClick={() => up.profile?.id && onUserOpen(up.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors">
+            <div key={up.id} className="glass-card rounded-lg p-3 flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <button type="button" onClick={() => up.profile?.id && onUserOpen(up.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors truncate block max-w-full">
                   {up.profile?.username ? `@${up.profile.username}` : up.profile?.first_name ?? 'Unknown'}
                 </button>
-                <p className="text-[10px] text-gray-500">{up.plan?.name ?? 'Unknown plan'}</p>
+                <p className="text-[10px] text-gray-500 truncate">{up.plan?.name ?? 'Unknown plan'}</p>
               </div>
-              <div className="text-right">
+              <div className="text-right shrink-0">
                 <p className="text-xs text-emerald-400 font-mono">{formatBalance(up.mining_rate)}/hr</p>
                 <p className="text-[10px] text-gray-500">{up.is_active ? 'Active' : 'Expired'}</p>
               </div>
@@ -3918,8 +3918,8 @@ function TaskCompletionsTab({ onUserOpen }: { onUserOpen: (profileId: string) =>
             {filtered.map(c => {
               const Icon = adminTaskIconMap[c.task?.icon ?? 'check-square'] ?? CheckSquare;
               return (
-                <div key={c.id} className="glass-card rounded-lg p-3 flex items-center justify-between">
-                  <div className="flex items-center gap-2 min-w-0">
+                <div key={c.id} className="glass-card rounded-lg p-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
                     <div className="w-8 h-8 rounded-lg bg-aurevix-electric/10 flex items-center justify-center flex-shrink-0">
                       <Icon size={14} className="text-aurevix-sky" />
                     </div>
@@ -4112,14 +4112,14 @@ function SpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
       ) : (
         <div className="space-y-1">
           {spins.map(sp => (
-            <div key={sp.id} className="glass-card rounded-lg p-3 flex items-center justify-between">
-              <div>
-                <button type="button" onClick={() => sp.profile?.id && onUserOpen(sp.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors">
+            <div key={sp.id} className="glass-card rounded-lg p-3 flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <button type="button" onClick={() => sp.profile?.id && onUserOpen(sp.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors truncate block max-w-full">
                   {sp.profile?.username ? `@${sp.profile.username}` : sp.profile?.first_name ?? 'Unknown'}
                 </button>
                 <p className="text-[10px] text-gray-500">{formatDateTime(sp.spun_at)}</p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <StatusBadge status={sp.reward_status} />
                 <span className="text-sm font-bold text-emerald-400">+{formatBalance(sp.prize_amount)}</span>
               </div>

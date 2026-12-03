@@ -269,17 +269,17 @@ export function WithdrawScreen({ onBack, focusRequestId }: { onBack: () => void;
         </div>
 
         <div className="glass-card rounded-3xl p-5 mb-4 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-gray-500">{t.amount}</span>
-            <span className="text-base font-bold text-white">{formatBalance(amountNum)} TON</span>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm text-gray-500 shrink-0">{t.amount}</span>
+            <span className="text-base font-bold text-white text-right tabular-nums">{formatBalance(amountNum)} TON</span>
           </div>
           <div className="flex items-start justify-between gap-4">
-            <span className="text-sm text-gray-500">{t.address}</span>
+            <span className="text-sm text-gray-500 shrink-0">{t.address}</span>
             <span className="max-w-[65%] break-all text-right text-xs font-mono text-white">{toUserFriendlyAddress(wallet.trim(), false)}</span>
           </div>
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-gray-500">{t.network}</span>
-            <span className="text-base font-semibold text-aurevix-sky">TON</span>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm text-gray-500 shrink-0">{t.network}</span>
+            <span className="text-base font-semibold text-aurevix-sky text-right">TON</span>
           </div>
         </div>
 

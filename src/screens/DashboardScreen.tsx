@@ -349,13 +349,13 @@ function MenuLink({ icon: Icon, label, onClick }: { icon: typeof Settings; label
   return (
     <button
       onClick={() => { haptic('light'); onClick(); }}
-      className="w-full glass-card rounded-xl p-3 flex items-center justify-between btn-press"
+      className="w-full glass-card rounded-xl p-3 flex items-center justify-between gap-3 btn-press"
     >
-      <div className="flex items-center gap-3">
-        <Icon size={18} className="text-gray-400" />
-        <span className="text-sm font-medium text-gray-200">{label}</span>
+      <div className="flex items-center gap-3 min-w-0 flex-1 text-left">
+        <Icon size={18} className="text-gray-400 shrink-0" />
+        <span className="text-sm font-medium text-gray-200 truncate">{label}</span>
       </div>
-      <ChevronRight size={18} className="text-gray-600" />
+      <ChevronRight size={18} className="text-gray-600 shrink-0" />
     </button>
   );
 }

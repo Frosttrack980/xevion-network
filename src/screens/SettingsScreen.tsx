@@ -337,11 +337,11 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
             onClick={() => setShowLangPicker(false)}
           />
           <div className="relative w-full max-w-lg bg-navy-200 rounded-t-3xl p-6 animate-slide-up border-t border-aurevix-silver/20">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-lg font-bold text-white">{t.select_language}</h2>
+            <div className="flex items-center justify-between gap-3 mb-5">
+              <h2 className="text-lg font-bold text-white min-w-0">{t.select_language}</h2>
               <button
                 onClick={() => setShowLangPicker(false)}
-                className="p-2 rounded-xl glass-card btn-press"
+                className="p-2 rounded-xl glass-card btn-press shrink-0"
               >
                 <X size={18} className="text-gray-400" />
               </button>
@@ -359,20 +359,20 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                       setLang(l.code as LangCode);
                       setTimeout(() => setShowLangPicker(false), 150);
                     }}
-                    className={`w-full flex items-center justify-between p-4 rounded-2xl border transition-all btn-press ${
+                    className={`w-full flex items-center justify-between gap-3 p-4 rounded-2xl border transition-all btn-press ${
                       isSelected
                         ? 'bg-aurevix-electric/15 border-aurevix-electric/50'
                         : 'glass-card border-aurevix-silver/15 hover:border-aurevix-silver/35'
                     }`}
                   >
-                    <div className="flex items-center gap-4">
-                      <span className="text-2xl">{l.flag}</span>
-                      <div className="text-left">
-                        <p className="text-sm font-semibold text-white">{l.nativeLabel}</p>
-                        <p className="text-xs text-gray-500">{l.label}</p>
+                    <div className="flex items-center gap-4 min-w-0 flex-1">
+                      <span className="text-2xl shrink-0">{l.flag}</span>
+                      <div className="text-left min-w-0">
+                        <p className="text-sm font-semibold text-white truncate">{l.nativeLabel}</p>
+                        <p className="text-xs text-gray-500 truncate">{l.label}</p>
                       </div>
                     </div>
-                    {isSelected && <Check size={18} className="text-aurevix-sky" />}
+                    {isSelected && <Check size={18} className="text-aurevix-sky shrink-0" />}
                   </button>
                 );
               })}
@@ -389,11 +389,11 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
             onClick={() => setShowThemePicker(false)}
           />
           <div className="relative w-full max-w-lg bg-navy-200 rounded-t-3xl p-6 animate-slide-up border-t border-aurevix-silver/20">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-lg font-bold text-white">{t.select_theme}</h2>
+            <div className="flex items-center justify-between gap-3 mb-5">
+              <h2 className="text-lg font-bold text-white min-w-0">{t.select_theme}</h2>
               <button
                 onClick={() => setShowThemePicker(false)}
-                className="p-2 rounded-xl glass-card btn-press"
+                className="p-2 rounded-xl glass-card btn-press shrink-0"
               >
                 <X size={18} className="text-gray-400" />
               </button>
@@ -412,17 +412,17 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                       setThemeMode(m);
                       setTimeout(() => setShowThemePicker(false), 150);
                     }}
-                    className={`w-full flex items-center justify-between p-4 rounded-2xl border transition-all btn-press ${
+                    className={`w-full flex items-center justify-between gap-3 p-4 rounded-2xl border transition-all btn-press ${
                       isSelected
                         ? 'bg-aurevix-electric/15 border-aurevix-electric/50'
                         : 'glass-card border-aurevix-silver/15 hover:border-aurevix-silver/35'
                     }`}
                   >
-                    <div className="flex items-center gap-4">
-                      <MIcon size={20} className={isSelected ? 'text-aurevix-sky' : 'text-gray-400'} />
-                      <p className="text-sm font-semibold text-white">{themeLabels[m]}</p>
+                    <div className="flex items-center gap-4 min-w-0 flex-1">
+                      <MIcon size={20} className={`${isSelected ? 'text-aurevix-sky' : 'text-gray-400'} shrink-0`} />
+                      <p className="text-sm font-semibold text-white truncate">{themeLabels[m]}</p>
                     </div>
-                    {isSelected && <Check size={18} className="text-aurevix-sky" />}
+                    {isSelected && <Check size={18} className="text-aurevix-sky shrink-0" />}
                   </button>
                 );
               })}

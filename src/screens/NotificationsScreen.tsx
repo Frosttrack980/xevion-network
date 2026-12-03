@@ -409,7 +409,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
             className="w-full max-w-md min-w-0 glass-card-cyan rounded-t-3xl sm:rounded-3xl p-5 max-h-[85vh] overflow-x-hidden overflow-y-auto border border-aurevix-silver/20"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center justify-between gap-3 mb-4">
               <div className="flex items-center gap-2">
                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${detailIsSupport ? 'bg-aurevix-electric/10' : detailWithdrawal && detailStatus ? withdrawalStatusClass(detailStatus) : 'bg-aurevix-electric/10'}`}>
                   <NotificationIcon
