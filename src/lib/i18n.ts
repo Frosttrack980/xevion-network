@@ -353,6 +353,17 @@ export type Translations = {
   swap_max_error: string;
   swap_disabled_notice: string;
   swap_price_error: string;
+  swap_history_refresh: string;
+  swap_history_error: string;
+  swap_history_paid: string;
+  swap_history_received: string;
+  swap_history_rate: string;
+  swap_history_fee: string;
+  swap_history_ref: string;
+  swap_history_copied: string;
+  swap_history_showing: string;
+  swap_history_prev: string;
+  swap_history_next: string;
   free_user_withdraw_blocked: string;
   rewards_history: string;
   rewards_latest_claims: string;
@@ -702,6 +713,17 @@ const en: Translations = {
   swap_max_error: 'Maximum swap amount is {amount} {token}.',
   swap_disabled_notice: 'Swaps are temporarily paused by an administrator.',
   swap_price_error: 'Live TON market price is unavailable. Please try again.',
+  swap_history_refresh: 'Refresh',
+  swap_history_error: 'Could not load swap history. Please try again.',
+  swap_history_paid: 'Paid',
+  swap_history_received: 'Received',
+  swap_history_rate: 'Historical rate',
+  swap_history_fee: 'Fee',
+  swap_history_ref: 'Ref',
+  swap_history_copied: 'Copied',
+  swap_history_showing: 'Showing {from}–{to} of {total}',
+  swap_history_prev: 'Previous',
+  swap_history_next: 'Next',
   free_user_withdraw_blocked: 'Deposit required to unlock withdrawals. Make your first deposit to withdraw TON.',
   rewards_history: 'Rewards History',
   rewards_latest_claims: 'Latest claims',
@@ -1045,6 +1067,17 @@ const ru: Translations = {
   swap_max_error: 'Максимальная сумма обмена — {amount} {token}.',
   swap_disabled_notice: 'Обмен временно приостановлен администратором.',
   swap_price_error: 'Рыночная цена TON недоступна. Попробуйте снова.',
+  swap_history_refresh: 'Обновить',
+  swap_history_error: 'Не удалось загрузить историю обменов. Попробуйте снова.',
+  swap_history_paid: 'Списано',
+  swap_history_received: 'Получено',
+  swap_history_rate: 'Курс сделки',
+  swap_history_fee: 'Комиссия',
+  swap_history_ref: 'ID сделки',
+  swap_history_copied: 'Скопировано',
+  swap_history_showing: 'Показано {from}–{to} из {total}',
+  swap_history_prev: 'Назад',
+  swap_history_next: 'Далее',
   free_user_withdraw_blocked: 'Для вывода требуется депозит. Сделайте первый депозит для вывода TON.',
   rewards_history: 'История наград',
   rewards_latest_claims: 'Последние получения',
@@ -1388,6 +1421,17 @@ const es: Translations = {
   swap_max_error: 'El monto máximo de intercambio es {amount} {token}.',
   swap_disabled_notice: 'Los intercambios están temporalmente pausados por el administrador.',
   swap_price_error: 'El precio de mercado de TON no está disponible. Inténtalo de nuevo.',
+  swap_history_refresh: 'Actualizar',
+  swap_history_error: 'No se pudo cargar el historial de intercambios. Inténtalo de nuevo.',
+  swap_history_paid: 'Pagado',
+  swap_history_received: 'Recibido',
+  swap_history_rate: 'Tasa aplicada',
+  swap_history_fee: 'Comisión',
+  swap_history_ref: 'Ref',
+  swap_history_copied: 'Copiado',
+  swap_history_showing: 'Mostrando {from}–{to} de {total}',
+  swap_history_prev: 'Anterior',
+  swap_history_next: 'Siguiente',
   free_user_withdraw_blocked: 'Se requiere un depósito para desbloquear los retiros. Haz tu primer depósito para retirar TON.',
   rewards_history: 'Historial de recompensas',
   rewards_latest_claims: 'Últimos reclamos',

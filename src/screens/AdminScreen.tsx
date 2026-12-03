@@ -28,7 +28,12 @@ import {
   type AdminStats, type AdminUser, type AdminUserDetail, type AdminUserSort, type AdminUserSortDirection, type AdminDeposit, type AdminWithdrawal,
   type AdminSupportMessage, type TelegramStatus,
 } from '@/lib/adminApi';
-import { validateAdminSwapSettingsForm, type SwapSettingsFormInput } from '@/lib/swapHelpers';
+import {
+  getSwapSettingsAuditDiffs,
+  validateAdminSwapSettingsForm,
+  type SwapSettingsFormInput,
+} from '@/lib/swapHelpers';
+import { invalidateSwapSettingsCache } from '@/lib/api';
 import type { Transaction, Task, Referral, InvestmentPlan, UserPlan, SpinHistory, SpinPrize } from '@/lib/supabase';
 import { AdminReferralHistory } from '@/components/AdminReferralHistory';
 import { formatBalance, formatDateTime, toUserFriendlyAddress } from '@/lib/format';
@@ -587,10 +592,13 @@ function AdminSettingsTab() {
     }
     setSwapSettings(result.settings);
     syncSwapDraftFromSettings(result.settings);
+    invalidateSwapSettingsCache();
     setSwapMessage({
       type: 'success',
       text: result.settings.swaps_enabled
-        ? 'Swap settings saved. Estimates and executed swaps now use these settings immediately.'
+        ? (result.settings.rate_mode === 'fixed'
+          ? 'Swap settings saved. Custom fixed rates and fees now apply immediately in the Mini App.'
+          : 'Swap settings saved. Live market rates and updated settings now apply immediately in the Mini App.')
         : 'Swap settings saved. Swaps are currently disabled for all users.',
     });
     void fetchSwapSettingsAuditLog().then(setSwapAuditLog);
@@ -866,12 +874,12 @@ function AdminSettingsTab() {
           />
           <StatusRow
             label="AVX → TON rate"
-            value={swapSettings ? (swapSettings.rate_mode === 'market' ? `Live ($1 / TON_USD) · Saved fixed: ${formatBalance(swapSettings.mnx_to_ton_rate)} TON` : `1 AVX = ${formatBalance(swapSettings.mnx_to_ton_rate)} TON`) : '—'}
+            value={swapSettings ? (swapSettings.rate_mode === 'market' ? `Live ($1 / TON_USD) · Fixed fallback (inactive): ${formatBalance(swapSettings.mnx_to_ton_rate)} TON` : `1 AVX = ${formatBalance(swapSettings.mnx_to_ton_rate)} TON (Active)`) : '—'}
             good
           />
           <StatusRow
             label="TON → AVX rate"
-            value={swapSettings ? (swapSettings.rate_mode === 'market' ? `Live (TON_USD AVX) · Saved fixed: ${formatBalance(swapSettings.ton_to_mnx_rate)} AVX` : `1 TON = ${formatBalance(swapSettings.ton_to_mnx_rate)} AVX`) : '—'}
+            value={swapSettings ? (swapSettings.rate_mode === 'market' ? `Live (TON_USD AVX) · Fixed fallback (inactive): ${formatBalance(swapSettings.ton_to_mnx_rate)} AVX` : `1 TON = ${formatBalance(swapSettings.ton_to_mnx_rate)} AVX (Active)`) : '—'}
             good
           />
           <StatusRow
@@ -937,46 +945,65 @@ function AdminSettingsTab() {
             <p className="mt-1.5 text-[11px] text-gray-500">
               {swapDraft.rateMode === 'market'
                 ? 'Live Market Price calculates 1 AVX = $1.00 / TON_USD and 1 TON = TON_USD AVX automatically using live TON market feeds.'
-                : 'Custom Fixed Rates uses your exact independent AVX → TON and TON → AVX rates below.'}
+                : 'Custom Fixed Rates overrides live market pricing and uses your exact AVX → TON and TON → AVX rates below.'}
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-[11px] text-gray-400">AVX to TON Rate (1 AVX = ? TON)</label>
-              <input
-                type="number"
-                step="any"
-                inputMode="decimal"
-                value={swapDraft.mnxToTonRate}
-                onChange={(e) => { setSwapDraft((prev) => ({ ...prev, mnxToTonRate: e.target.value })); setSwapMessage(null); }}
-                disabled={!swapSettings || swapSaving}
-                className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
-              />
-            </div>
-            <div>
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <label className="text-[11px] text-gray-400">TON to AVX Rate (1 TON = ? AVX)</label>
-                <button
-                  type="button"
-                  onClick={handleFillInverseRate}
-                  disabled={!swapSettings || swapSaving}
-                  className="text-[10px] font-semibold text-aurevix-sky hover:underline disabled:opacity-40"
-                >
-                  Use Inverse (1/x)
-                </button>
+          {swapDraft.rateMode === 'market' ? (
+            <div className="rounded-xl border border-white/10 bg-navy-50/60 p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+              <div className="text-[11px] text-gray-400">
+                <div className="font-semibold text-gray-200">Custom fixed rates are inactive in Live Market mode</div>
+                <div className="mt-0.5 text-gray-500">
+                  Saved fixed values: 1 AVX = {swapDraft.mnxToTonRate || '1'} TON · 1 TON = {swapDraft.tonToMnxRate || '1'} AVX
+                </div>
               </div>
-              <input
-                type="number"
-                step="any"
-                inputMode="decimal"
-                value={swapDraft.tonToMnxRate}
-                onChange={(e) => { setSwapDraft((prev) => ({ ...prev, tonToMnxRate: e.target.value })); setSwapMessage(null); }}
+              <button
+                type="button"
+                onClick={() => { setSwapDraft((prev) => ({ ...prev, rateMode: 'fixed' })); setSwapMessage(null); }}
                 disabled={!swapSettings || swapSaving}
-                className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
-              />
+                className="shrink-0 rounded-lg border border-aurevix-electric/40 bg-aurevix-electric/15 px-3 py-1.5 text-[11px] font-semibold text-aurevix-sky hover:bg-aurevix-electric/25 disabled:opacity-50"
+              >
+                Switch to Custom Fixed Rates
+              </button>
             </div>
-          </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-[11px] text-gray-400">AVX to TON Rate (1 AVX = ? TON)</label>
+                <input
+                  type="number"
+                  step="any"
+                  inputMode="decimal"
+                  value={swapDraft.mnxToTonRate}
+                  onChange={(e) => { setSwapDraft((prev) => ({ ...prev, mnxToTonRate: e.target.value })); setSwapMessage(null); }}
+                  disabled={!swapSettings || swapSaving}
+                  className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
+                />
+              </div>
+              <div>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="text-[11px] text-gray-400">TON to AVX Rate (1 TON = ? AVX)</label>
+                  <button
+                    type="button"
+                    onClick={handleFillInverseRate}
+                    disabled={!swapSettings || swapSaving}
+                    className="text-[10px] font-semibold text-aurevix-sky hover:underline disabled:opacity-40"
+                  >
+                    Use Inverse (1/x)
+                  </button>
+                </div>
+                <input
+                  type="number"
+                  step="any"
+                  inputMode="decimal"
+                  value={swapDraft.tonToMnxRate}
+                  onChange={(e) => { setSwapDraft((prev) => ({ ...prev, tonToMnxRate: e.target.value })); setSwapMessage(null); }}
+                  disabled={!swapSettings || swapSaving}
+                  className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="space-y-3">
@@ -1109,24 +1136,31 @@ function AdminSettingsTab() {
             <History size={18} className="text-aurevix-sky" />
             <h3 className="text-base font-semibold text-white">Swap Settings Change History</h3>
           </div>
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {swapAuditLog.map((entry) => {
-              const next = entry.new_settings as Partial<AdminSwapSettings>;
-              const feeSummary = next.fee_type === 'percentage'
-                ? `${next.fee_percentage ?? 0}%`
-                : `${next.swap_fee_mnx ?? 0.1} AVX / ${next.swap_fee_ton ?? 0.1} TON`;
+              const diffs = getSwapSettingsAuditDiffs(entry.old_settings, entry.new_settings);
               return (
-                <div key={entry.id} className="rounded-xl border border-white/5 bg-navy-50/50 p-3 text-[11px]">
-                  <div className="mb-1.5 flex items-center justify-between gap-3 text-[10px] text-gray-500">
-                    <span>{formatDateTime(entry.changed_at)}</span>
-                    <span>by {entry.updated_by ?? 'admin'}</span>
+                <div key={entry.id} className="rounded-xl border border-white/5 bg-navy-50/50 p-3 text-[11px] space-y-2">
+                  <div className="flex items-center justify-between gap-3 text-[10px] text-gray-500">
+                    <span className="font-medium text-gray-400">{formatDateTime(entry.changed_at)}</span>
+                    <span>by <span className="text-aurevix-sky font-semibold">{entry.updated_by ?? 'admin'}</span></span>
                   </div>
-                  <div className="text-gray-300 leading-relaxed">
-                    Status: <span className={next.swaps_enabled === false ? 'text-orange-300 font-semibold' : 'text-emerald-400 font-semibold'}>{next.swaps_enabled === false ? 'Paused' : 'Enabled'}</span>
-                    {' · '}Mode: <span className="text-aurevix-sky font-semibold">{next.rate_mode === 'fixed' ? `Fixed (${next.mnx_to_ton_rate} / ${next.ton_to_mnx_rate})` : 'Market'}</span>
-                    {' · '}Fee: <span className="text-amber-300 font-semibold">{feeSummary}</span>
-                    {' · '}Limits: <span className="text-gray-200">{next.min_swap_amount ?? 1} – {next.max_swap_amount ?? '∞'}</span>
-                  </div>
+                  {diffs.length > 0 ? (
+                    <div className="space-y-1.5">
+                      {diffs.map((diff) => (
+                        <div key={diff.key} className="rounded-lg border border-white/5 bg-navy-200/40 px-2.5 py-1.5">
+                          <div className="text-[10px] font-semibold text-gray-400 mb-0.5">{diff.label}</div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span className="text-gray-400 line-through decoration-gray-600">{diff.previous}</span>
+                            <span className="text-gray-600">→</span>
+                            <span className="font-semibold text-emerald-400">{diff.next}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-gray-400">Settings saved (no tracked field differences)</div>
+                  )}
                 </div>
               );
             })}

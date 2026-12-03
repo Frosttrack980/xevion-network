@@ -114,7 +114,13 @@ Deno.serve(async (req: Request) => {
       return { resource: parsed.resource, item: data ?? null };
     }, parsed.resource === 'swap_settings');
 
-    return response(payload);
+    return response(
+      payload,
+      200,
+      parsed.resource === 'swap_settings'
+        ? { 'Cache-Control': 'no-store, no-cache, must-revalidate', Pragma: 'no-cache' }
+        : undefined,
+    );
   } catch (err) {
     const message = err instanceof Error ? err.message : 'unknown';
     const userMessage = message.includes('.:') ? `${message.split('.:')[0]}.` : 'Catalog service unavailable';

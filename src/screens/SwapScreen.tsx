@@ -3,20 +3,32 @@ import { useProfile } from '@/hooks/useProfile';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
 import { useWallet } from '@/hooks/useWallet';
-import { executeSwap, fetchSwapHistory, fetchSwapSettingsResult } from '@/lib/api';
+import { executeSwap, fetchSwapHistoryResult, fetchSwapSettingsResult } from '@/lib/api';
+import { copyText } from '@/lib/clipboard';
 import { createAsyncCoalescer, promiseWithTimeout } from '@/lib/requestCache';
 import { formatBalance, formatDateTime } from '@/lib/format';
-import { computeMaxSwapInput, computeSwapPreview, DEFAULT_SWAP_SETTINGS } from '@/lib/swapHelpers';
+import {
+  computeMaxSwapInput,
+  computeSwapPreview,
+  DEFAULT_SWAP_SETTINGS,
+  formatSwapTxRef,
+  resolveHistoricalSwapRate,
+} from '@/lib/swapHelpers';
 import { haptic } from '@/lib/telegram';
 import { supabase } from '@/lib/supabase';
 import type { SwapDirection, SwapSettings, SwapTransaction } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
-import { AlertCircle, ArrowDownUp, ArrowLeft, ArrowLeftRight, ArrowRight, Check, ChevronDown, Clock, Loader2, XCircle } from 'lucide-react';
+import {
+  AlertCircle, ArrowDownUp, ArrowLeft, ArrowLeftRight, ArrowRight,
+  Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Copy, Loader2, RefreshCw, XCircle,
+} from 'lucide-react';
 
 type Direction = SwapDirection;
 
 const PRICE_FALLBACK_TIMEOUT_MS = 4500;
+const SETTINGS_REFRESH_INTERVAL_MS = 15_000;
+const SWAP_HISTORY_PAGE_SIZE = 5;
 const liveTonPriceCoalescer = createAsyncCoalescer<number | null>(15_000, 2);
 
 function isValidPrice(value: unknown): value is number {
@@ -93,6 +105,11 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
   const [amount, setAmount] = useState('');
   const [settings, setSettings] = useState<SwapSettings>(DEFAULT_SWAP_SETTINGS);
   const [history, setHistory] = useState<SwapTransaction[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyRefreshing, setHistoryRefreshing] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [copiedTxId, setCopiedTxId] = useState<string | null>(null);
   const [tonPrice, setTonPrice] = useState<number | null>(null);
   const [priceLoadFailed, setPriceLoadFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,6 +117,8 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const inFlight = useRef(false);
+  const lastSettingsSyncRef = useRef(0);
+  const historyLoadedRef = useRef(false);
 
   const mnxBalance = useLiveCounter(profile?.balance ?? 0, miningRate, Boolean(profile && connected), profile?.last_mine_at, true);
   const tonBalance = profile?.ton_balance ?? 0;
@@ -131,25 +150,93 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
   const insufficient = hasValidAmount && total > available;
   const canSwap = !swapsDisabled && hasValidAmount && displayRate !== null && !insufficient && total > 0 && receive > 0;
 
+  const loadSettings = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastSettingsSyncRef.current < 1000) return;
+    lastSettingsSyncRef.current = now;
+    const result = await fetchSwapSettingsResult();
+    if (!result.error) {
+      setSettings(result.data);
+    }
+  }, []);
+
+  const profileId = profile?.id;
+  const profileTgId = profile?.tg_id;
+
+  const loadHistory = useCallback(async (options?: { bypassCache?: boolean; isManual?: boolean; resetPage?: boolean }) => {
+    if (!profileId || profileTgId === undefined) return;
+    if (options?.isManual) {
+      setHistoryRefreshing(true);
+    } else if (!historyLoadedRef.current) {
+      setHistoryLoading(true);
+    }
+    const result = await fetchSwapHistoryResult(profileId, profileTgId, {
+      bypassCache: options?.bypassCache,
+    });
+    if (result.error) {
+      setHistoryError(t.swap_history_error);
+    } else {
+      historyLoadedRef.current = true;
+      setHistory(result.data);
+      setHistoryError(null);
+      if (options?.resetPage) {
+        setHistoryPage(1);
+      }
+    }
+    setHistoryLoading(false);
+    setHistoryRefreshing(false);
+  }, [profileId, profileTgId, t.swap_history_error]);
+
   useEffect(() => {
     if (!isActive) return;
     let active = true;
-    void fetchSwapSettingsResult().then(({ data }) => {
-      if (active) setSettings(data);
-    });
-    return () => { active = false; };
-  }, [isActive]);
+    const sync = () => {
+      if (!active || document.visibilityState !== 'visible') return;
+      void loadSettings();
+    };
+    void loadSettings(true);
+    const interval = window.setInterval(sync, SETTINGS_REFRESH_INTERVAL_MS);
+    const onResume = () => {
+      if (document.visibilityState === 'visible') {
+        void loadSettings(true);
+      }
+    };
+    document.addEventListener('visibilitychange', onResume);
+    window.addEventListener('focus', onResume);
+    window.addEventListener('pageshow', onResume);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onResume);
+      window.removeEventListener('focus', onResume);
+      window.removeEventListener('pageshow', onResume);
+    };
+  }, [isActive, loadSettings]);
 
   useEffect(() => {
-    if (!profile || !isActive) return;
+    if (!profileId || profileTgId === undefined || !isActive) return;
     let active = true;
-    const load = async () => {
-      const rows = await fetchSwapHistory(profile.id, profile.tg_id);
-      if (active) setHistory(rows);
-    };
-    void load();
+    if (!historyLoadedRef.current) {
+      setHistoryLoading(true);
+    }
+    void fetchSwapHistoryResult(profileId, profileTgId).then((result) => {
+      if (!active) return;
+      if (result.error) {
+        setHistoryError(t.swap_history_error);
+      } else {
+        historyLoadedRef.current = true;
+        setHistory(result.data);
+        setHistoryError(null);
+      }
+      setHistoryLoading(false);
+    });
     return () => { active = false; };
-  }, [profile?.id, profile?.tg_id, isActive]);
+  }, [profileId, profileTgId, isActive, t.swap_history_error]);
+
+  useEffect(() => {
+    const totalPages = Math.max(1, Math.ceil(history.length / SWAP_HISTORY_PAGE_SIZE));
+    setHistoryPage((current) => Math.min(Math.max(1, current), totalPages));
+  }, [history.length]);
 
   const loadPrice = useCallback(async (forceRefresh = false) => {
     const price = await fetchLiveTonPrice(forceRefresh);
@@ -214,7 +301,26 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
     setError(null);
   };
 
+  const handleCopyTxRef = async (txId: string) => {
+    const copied = await copyText(txId);
+    if (!copied) return;
+    haptic('light');
+    setCopiedTxId(txId);
+    window.setTimeout(() => {
+      setCopiedTxId((current) => (current === txId ? null : current));
+    }, 1800);
+  };
+
+  const handleRefreshHistory = async () => {
+    haptic('light');
+    await Promise.all([
+      loadSettings(true),
+      loadHistory({ bypassCache: true, isManual: true }),
+    ]);
+  };
+
   const submit = () => {
+    void loadSettings(true);
     if (swapsDisabled) { setError(t.swap_disabled_notice); return; }
     if (!hasEnteredAmount || belowMin) {
       setError(t.swap_min_error.replace('{amount}', String(minSwapAmount)).replace('{token}', fromToken));
@@ -253,20 +359,24 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
     if (result.error) {
       setError(result.error);
       setConfirming(false);
+      void loadSettings(true);
       haptic('error');
       play('error');
     } else {
       setSuccess(true);
       setConfirming(false);
       setAmount('');
-      await refresh();
-      setHistory(await fetchSwapHistory(profile.id, profile.tg_id));
+      await Promise.all([
+        refresh(),
+        loadSettings(true),
+        loadHistory({ bypassCache: true, resetPage: true }),
+      ]);
       haptic('success');
       play('success');
     }
     setSubmitting(false);
     inFlight.current = false;
-  }, [amountNumber, direction, fromToken, play, profile, refresh, settings, t.swap_disabled_notice, t.swap_max_error, t.swap_min_error, tonPrice]);
+  }, [amountNumber, direction, fromToken, loadHistory, loadSettings, play, profile, refresh, settings, t.swap_disabled_notice, t.swap_max_error, t.swap_min_error, tonPrice]);
 
   if (!profile) return null;
   if (success) return <PageShell centered><div className="glass-card-cyan w-full max-w-sm rounded-3xl p-8 text-center"><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/10 border border-emerald-500/25"><Check size={32} className="text-emerald-400" /></div><h2 className="mb-5 text-xl font-bold text-white">{t.swap_success}</h2><button onClick={() => setSuccess(false)} className="w-full rounded-xl btn-aurevix-primary py-3 font-bold">{t.done}</button></div></PageShell>;
@@ -282,6 +392,13 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
       : `1 TON = ${formatBalance(displayRate)} AVX`;
 
   if (confirming) return <PageShell><Header title={t.swap_confirm} onBack={() => setConfirming(false)} /><div className="glass-card mb-4 space-y-4 rounded-3xl p-5"><Summary label={t.swap_from} value={`${formatBalance(amountNumber)} ${fromToken}`} /><Summary label={t.swap_to} value={`${formatBalance(receive)} ${toToken}`} tone="green" /><Summary label={t.swap_fee} value={feeLabel} tone="yellow" /><Summary label={t.swap_rate} value={displayRate === null ? t.swap_loading : rateLabel} tone="cyan" /><Summary label={t.swap_total_debited} value={`${formatBalance(total)} ${fromToken}`} /></div>{error && <ErrorMessage message={error} />}<button onClick={() => void confirm()} disabled={submitting} className="w-full rounded-2xl btn-aurevix-primary py-4 font-bold disabled:opacity-50">{submitting ? <span className="flex justify-center gap-2"><Loader2 size={18} className="animate-spin" />{t.processing_dots}</span> : t.swap_confirm}</button></PageShell>;
+
+  const totalHistoryPages = Math.max(1, Math.ceil(history.length / SWAP_HISTORY_PAGE_SIZE));
+  const safePage = Math.min(Math.max(1, historyPage), totalHistoryPages);
+  const pageStart = (safePage - 1) * SWAP_HISTORY_PAGE_SIZE;
+  const pageItems = history.slice(pageStart, pageStart + SWAP_HISTORY_PAGE_SIZE);
+  const showingFrom = history.length === 0 ? 0 : pageStart + 1;
+  const showingTo = Math.min(pageStart + pageItems.length, history.length);
 
   return <PageShell>
     <Header title={t.swap_header_title} subtitle={t.swap_header_subtitle} onBack={onBack} showSwapIcon />
@@ -364,38 +481,142 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
     </div>
 
     <div className="mt-6">
-      <p className="mb-2 text-sm font-semibold text-gray-300">{t.swap_history}</p>
-      {history.length === 0 ? (
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-gray-300">{t.swap_history}</p>
+        <button
+          type="button"
+          onClick={() => void handleRefreshHistory()}
+          disabled={historyRefreshing || historyLoading}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-aurevix-silver/20 bg-navy-200/70 px-2.5 py-1 text-[11px] font-semibold text-aurevix-sky transition-colors hover:border-aurevix-electric/50 disabled:opacity-50"
+        >
+          <RefreshCw size={12} className={historyRefreshing ? 'animate-spin' : ''} />
+          <span>{t.swap_history_refresh}</span>
+        </button>
+      </div>
+
+      {historyError && (
+        <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
+          <span className="flex items-center gap-2 min-w-0">
+            <AlertCircle size={14} className="shrink-0 text-red-400" />
+            <span className="truncate">{historyError}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleRefreshHistory()}
+            className="shrink-0 font-bold text-red-200 underline underline-offset-2 hover:text-white"
+          >
+            {t.retry}
+          </button>
+        </div>
+      )}
+
+      {historyLoading && history.length === 0 ? (
+        <div className="glass-card flex items-center justify-center gap-2 rounded-xl border border-aurevix-silver/15 p-6 text-xs text-gray-400">
+          <Loader2 size={16} className="animate-spin text-aurevix-sky" />
+          <span>{t.swap_loading}</span>
+        </div>
+      ) : !historyError && history.length === 0 ? (
         <div className="glass-card flex flex-col items-center justify-center rounded-xl border border-aurevix-silver/15 p-6 text-center">
           <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-navy-100/70">
             <Clock size={20} className="text-gray-600" />
           </div>
           <p className="text-xs text-gray-500">{t.swap_no_history}</p>
         </div>
-      ) : (
-        <div className="space-y-2">
-          {history.map((item) => {
-            const itemFrom = item.direction === 'mnx_to_ton' ? 'AVX' : 'TON';
-            const itemTo = item.direction === 'mnx_to_ton' ? 'TON' : 'AVX';
+      ) : history.length > 0 ? (
+        <div className="space-y-2.5">
+          {pageItems.map((item) => {
+            const historicalRate = resolveHistoricalSwapRate(item);
+            const itemFrom = historicalRate.fromToken;
+            const itemTo = historicalRate.toToken;
+            const txRef = formatSwapTxRef(item.id);
+            const isCopied = copiedTxId === item.id;
             return (
-              <div key={item.id} className="glass-card rounded-xl border border-aurevix-silver/15 p-3">
-                <div className="mb-1 grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-                  <div className="flex min-w-0 items-center gap-2 whitespace-nowrap tabular-nums text-xs font-bold text-white">
-                    <span className="min-w-0 truncate">{formatBalance(item.amount_in)} {itemFrom}</span>
-                    <ArrowRight size={14} className="shrink-0 text-gray-400" aria-hidden="true" />
-                    <span className="min-w-0 truncate text-right">{formatBalance(item.amount_out)} {itemTo}</span>
+              <div key={item.id} className="glass-card rounded-xl border border-aurevix-silver/15 p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <DirectionLabel from={itemFrom} to={itemTo} className="text-xs font-bold text-aurevix-sky" />
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-gray-400">{formatDateTime(item.created_at)}</span>
+                    <SwapStatusBadge status={item.status} t={t} />
                   </div>
-                  <SwapStatusBadge status={item.status} t={t} />
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <DirectionLabel from={itemFrom} to={itemTo} className="text-[10px] font-semibold text-aurevix-sky" />
-                  <p className="text-[10px] text-gray-600">{formatDateTime(item.created_at)}</p>
+
+                <div className="grid grid-cols-2 gap-2 rounded-lg border border-white/5 bg-navy-300/50 px-2.5 py-2">
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-gray-500">{t.swap_history_paid}</div>
+                    <div className="tabular-nums text-xs font-bold text-white truncate">
+                      {formatBalance(item.amount_in)} {itemFrom}
+                    </div>
+                  </div>
+                  <div className="min-w-0 text-right">
+                    <div className="text-[10px] text-gray-500">{t.swap_history_received}</div>
+                    <div className="tabular-nums text-xs font-bold text-emerald-400 truncate">
+                      {formatBalance(item.amount_out)} {itemTo}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px]">
+                  <div className="flex items-center justify-between sm:justify-start gap-1.5 text-gray-400">
+                    <span className="text-gray-500">{t.swap_history_rate}:</span>
+                    <span className="tabular-nums font-medium text-aurevix-sky">{historicalRate.label}</span>
+                  </div>
+                  <div className="flex items-center justify-between sm:justify-end gap-1.5 text-gray-400">
+                    <span className="text-gray-500">{t.swap_history_fee}:</span>
+                    <span className="tabular-nums font-medium text-amber-300">{formatBalance(item.fee)} {itemFrom}</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-0.5 border-t border-white/5 text-[10px] text-gray-500">
+                  <span>{t.swap_history_ref}: <span className="font-mono text-gray-300">{txRef}</span></span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyTxRef(item.id)}
+                    className="inline-flex items-center gap-1 rounded border border-white/10 bg-navy-200/70 px-1.5 py-0.5 text-[10px] text-gray-400 hover:text-white"
+                    title={item.id}
+                  >
+                    {isCopied ? <Check size={10} className="text-emerald-400" /> : <Copy size={10} />}
+                    <span>{isCopied ? t.swap_history_copied : item.id.slice(0, 8)}</span>
+                  </button>
                 </div>
               </div>
             );
           })}
+
+          {history.length > SWAP_HISTORY_PAGE_SIZE && (
+            <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+              <span className="text-[11px] text-gray-500">
+                {t.swap_history_showing
+                  .replace('{from}', String(showingFrom))
+                  .replace('{to}', String(showingTo))
+                  .replace('{total}', String(history.length))}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                  disabled={safePage <= 1}
+                  className="inline-flex items-center gap-1 rounded-lg border border-aurevix-silver/20 bg-navy-200/70 px-2.5 py-1.5 text-[11px] font-semibold text-gray-300 disabled:opacity-40"
+                >
+                  <ChevronLeft size={13} />
+                  <span>{t.swap_history_prev}</span>
+                </button>
+                <span className="tabular-nums px-1.5 text-[11px] font-semibold text-aurevix-sky">
+                  {safePage} / {totalHistoryPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setHistoryPage((p) => Math.min(totalHistoryPages, p + 1))}
+                  disabled={safePage >= totalHistoryPages}
+                  className="inline-flex items-center gap-1 rounded-lg border border-aurevix-silver/20 bg-navy-200/70 px-2.5 py-1.5 text-[11px] font-semibold text-gray-300 disabled:opacity-40"
+                >
+                  <span>{t.swap_history_next}</span>
+                  <ChevronRight size={13} />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
-      )}
+      ) : null}
     </div>
   </PageShell>;
 }
@@ -403,8 +624,8 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
 function DirectionLabel({ from, to, className = '' }: { from: string; to: string; className?: string }) { return <span className={`inline-flex items-center justify-center gap-1 whitespace-nowrap ${className}`}><span>{from}</span><span className="inline-flex w-3 shrink-0 justify-center"><ArrowRight size={12} strokeWidth={2.5} aria-hidden="true" /></span><span>{to}</span></span>; }
 
 function SwapStatusBadge({ status, t }: { status: 'completed' | 'failed'; t: ReturnType<typeof useLanguage>['t'] }) {
-  if (status === 'completed') return <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-400"><Check size={10} /> {t.swap_status_completed}</span>;
-  return <span className="flex items-center gap-1 text-[10px] font-bold text-red-400"><XCircle size={10} /> {t.swap_status_failed}</span>;
+  if (status === 'completed') return <span className="flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-400"><Check size={10} /> {t.swap_status_completed}</span>;
+  return <span className="flex items-center gap-1 rounded-full border border-red-500/25 bg-red-500/10 px-2 py-0.5 text-[10px] font-bold text-red-400"><XCircle size={10} /> {t.swap_status_failed}</span>;
 }
 
 function Header({ title, subtitle, onBack, showSwapIcon = false }: { title: ReactNode; subtitle?: string; onBack?: () => void; showSwapIcon?: boolean }) { return <div className="mb-6 flex items-center gap-3">{onBack && <button onClick={onBack} className="rounded-xl p-2 glass-card btn-press shrink-0"><ArrowLeft size={20} className="text-aurevix-sky" /></button>}{showSwapIcon && <ArrowLeftRight size={36} strokeWidth={2.2} className="shrink-0 text-aurevix-sky" /> }<div className="min-w-0 flex-1"><h1 className="text-2xl font-bold leading-tight gradient-text">{title}</h1>{subtitle && <p className="text-aurevix-silver/80 mt-1 text-xs font-medium tracking-wide">{subtitle}</p>}</div></div>; }

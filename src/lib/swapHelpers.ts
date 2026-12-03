@@ -283,3 +283,141 @@ export function validateAdminSwapSettingsForm(form: SwapSettingsFormInput):
     },
   };
 }
+
+export function formatSwapTxRef(id: string): string {
+  const compact = id.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  if (!compact) return '—';
+  return `#${compact.slice(0, 8)}`;
+}
+
+export function resolveHistoricalSwapRate(item: {
+  direction: SwapDirection;
+  amount_in: number;
+  amount_out: number;
+  rate: number;
+}): {
+  fromToken: 'AVX' | 'TON';
+  toToken: 'AVX' | 'TON';
+  displayRate: number;
+  label: string;
+} {
+  const fromToken = item.direction === 'mnx_to_ton' ? 'AVX' : 'TON';
+  const toToken = item.direction === 'mnx_to_ton' ? 'TON' : 'AVX';
+  const amountIn = Number(item.amount_in);
+  const amountOut = Number(item.amount_out);
+  const storedRate = Number(item.rate);
+
+  let displayRate = 0;
+  if (item.direction === 'mnx_to_ton') {
+    if (Number.isFinite(storedRate) && storedRate > 0) {
+      displayRate = storedRate;
+    } else if (Number.isFinite(amountIn) && amountIn > 0 && Number.isFinite(amountOut) && amountOut > 0) {
+      displayRate = amountOut / amountIn;
+    }
+  } else if (Number.isFinite(storedRate) && storedRate > 0 && Number.isFinite(amountIn) && amountIn > 0 && Number.isFinite(amountOut) && amountOut > 0) {
+    const directOut = amountIn * storedRate;
+    const inverseOut = amountIn / storedRate;
+    displayRate = Math.abs(directOut - amountOut) <= Math.abs(inverseOut - amountOut)
+      ? storedRate
+      : 1 / storedRate;
+  } else if (Number.isFinite(amountIn) && amountIn > 0 && Number.isFinite(amountOut) && amountOut > 0) {
+    displayRate = amountOut / amountIn;
+  } else if (Number.isFinite(storedRate) && storedRate > 0) {
+    displayRate = storedRate;
+  }
+
+  const rounded = roundSwapAmount(displayRate);
+  return {
+    fromToken,
+    toToken,
+    displayRate: rounded,
+    label: rounded > 0 ? `1 ${fromToken} = ${rounded.toFixed(6)} ${toToken}` : '—',
+  };
+}
+
+export type SwapAuditFieldDiff = {
+  key: string;
+  label: string;
+  previous: string;
+  next: string;
+};
+
+const AUDIT_TRACKED_FIELDS: Array<{
+  key: string;
+  label: string;
+  format: (value: unknown) => string;
+}> = [
+  {
+    key: 'swaps_enabled',
+    label: 'Swaps Status',
+    format: (v) => (v === undefined ? '—' : v === false ? 'Paused' : 'Enabled'),
+  },
+  {
+    key: 'rate_mode',
+    label: 'Exchange Rate Source',
+    format: (v) => (v === 'fixed' ? 'Custom Fixed Rates' : v === 'market' ? 'Live Market Price' : '—'),
+  },
+  {
+    key: 'mnx_to_ton_rate',
+    label: 'AVX → TON Rate',
+    format: (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? `1 AVX = ${roundSwapAmount(Number(v)).toFixed(6)} TON` : '—'),
+  },
+  {
+    key: 'ton_to_mnx_rate',
+    label: 'TON → AVX Rate',
+    format: (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? `1 TON = ${roundSwapAmount(Number(v)).toFixed(6)} AVX` : '—'),
+  },
+  {
+    key: 'fee_type',
+    label: 'Fee Type',
+    format: (v) => (v === 'percentage' ? 'Percentage (%)' : v === 'fixed' ? 'Fixed Amount' : '—'),
+  },
+  {
+    key: 'swap_fee_mnx',
+    label: 'AVX → TON Fee',
+    format: (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? `${roundSwapAmount(Number(v)).toFixed(6)} AVX` : '—'),
+  },
+  {
+    key: 'swap_fee_ton',
+    label: 'TON → AVX Fee',
+    format: (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? `${roundSwapAmount(Number(v)).toFixed(6)} TON` : '—'),
+  },
+  {
+    key: 'fee_percentage',
+    label: 'Percentage Fee',
+    format: (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? `${roundSwapAmount(Number(v))}%` : '—'),
+  },
+  {
+    key: 'min_swap_amount',
+    label: 'Minimum Swap',
+    format: (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? `${roundSwapAmount(Number(v))}` : '—'),
+  },
+  {
+    key: 'max_swap_amount',
+    label: 'Maximum Swap',
+    format: (v) => (v === null ? 'No limit' : typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? `${roundSwapAmount(Number(v))}` : '—'),
+  },
+];
+
+export function getSwapSettingsAuditDiffs(
+  oldSettings: Record<string, unknown> | null | undefined,
+  newSettings: Record<string, unknown> | null | undefined,
+): SwapAuditFieldDiff[] {
+  if (!newSettings) return [];
+  const diffs: SwapAuditFieldDiff[] = [];
+  for (const field of AUDIT_TRACKED_FIELDS) {
+    const prevRaw = oldSettings ? oldSettings[field.key] : undefined;
+    const nextRaw = newSettings[field.key];
+    const prevNorm = prevRaw === undefined ? undefined : prevRaw === null ? null : typeof prevRaw === 'number' || (typeof prevRaw === 'string' && !Number.isNaN(Number(prevRaw)) && field.key !== 'rate_mode' && field.key !== 'fee_type') ? Number(prevRaw) : prevRaw;
+    const nextNorm = nextRaw === undefined ? undefined : nextRaw === null ? null : typeof nextRaw === 'number' || (typeof nextRaw === 'string' && !Number.isNaN(Number(nextRaw)) && field.key !== 'rate_mode' && field.key !== 'fee_type') ? Number(nextRaw) : nextRaw;
+    if (prevNorm !== nextNorm) {
+      diffs.push({
+        key: field.key,
+        label: field.label,
+        previous: prevRaw === undefined ? '—' : field.format(prevRaw),
+        next: nextRaw === undefined ? '—' : field.format(nextRaw),
+      });
+    }
+  }
+  return diffs;
+}

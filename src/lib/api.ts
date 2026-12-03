@@ -1193,15 +1193,20 @@ export async function fetchSpinHistory(
   return { data: (data ?? []) as SpinHistory[], error: null };
 }
 
+export function invalidateSwapSettingsCache() {
+  catalogCache.invalidate('swap_settings');
+}
+
 export async function fetchSwapSettingsResult(): Promise<{ data: SwapSettings; error: string | null }> {
   if (isDemoMode()) return { data: DEFAULT_SWAP_SETTINGS, error: null };
+  catalogCache.invalidate('swap_settings');
   const { data, error } = await invokePublicCatalog<{ item?: Partial<SwapSettings> | null }>(
     'swap_settings',
     undefined,
     'Could not load swap settings.',
     true,
   );
-  if (error || !data?.item) return { data: DEFAULT_SWAP_SETTINGS, error };
+  if (error || !data?.item) return { data: DEFAULT_SWAP_SETTINGS, error: error ?? 'Could not load swap settings.' };
   return { data: normalizeSwapSettings(data.item), error: null };
 }
 
@@ -1213,11 +1218,15 @@ export async function fetchSwapSettings(): Promise<SwapSettings> {
 export async function fetchSwapHistoryResult(
   profileId: string,
   tgId: number,
+  options?: { bypassCache?: boolean },
 ): Promise<{ data: SwapTransaction[]; error: string | null }> {
   if (isDemoMode() || profileId === DEMO_PROFILE_ID) {
     try {
       const stored = JSON.parse(sessionStorage.getItem(DEMO_SWAP_HISTORY_KEY) ?? '[]') as SwapTransaction[];
-      return { data: stored.filter((item) => item.profile_id === profileId), error: null };
+      const sorted = stored
+        .filter((item) => item.profile_id === profileId)
+        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+      return { data: sorted, error: null };
     } catch {
       return { data: [], error: null };
     }
@@ -1230,35 +1239,38 @@ export async function fetchSwapHistoryResult(
         p_tg_id: tgId,
       });
       if (error) return { data: [], error: 'Could not load swap history.' };
-      return {
-        data: (data ?? []).map((row) => {
-          const value = row as SwapTransaction & {
-            out_id?: string;
-            out_profile_id?: string;
-            out_direction?: SwapTransaction['direction'];
-            out_amount_in?: number;
-            out_amount_out?: number;
-            out_fee?: number;
-            out_rate?: number;
-            out_status?: SwapTransaction['status'];
-            out_created_at?: string;
-          };
-          return {
-            id: value.id ?? value.out_id ?? '',
-            profile_id: value.profile_id ?? value.out_profile_id ?? profileId,
-            direction: value.direction ?? value.out_direction ?? 'mnx_to_ton',
-            amount_in: Number(value.amount_in ?? value.out_amount_in ?? 0),
-            amount_out: Number(value.amount_out ?? value.out_amount_out ?? 0),
-            fee: Number(value.fee ?? value.out_fee ?? 0),
-            rate: Number(value.rate ?? value.out_rate ?? 0),
-            status: value.status ?? value.out_status ?? 'failed',
-            created_at: value.created_at ?? value.out_created_at ?? '',
-          };
-        }).filter((row) => row.id && Number.isFinite(row.amount_in) && Number.isFinite(row.amount_out) && row.created_at),
-        error: null,
-      };
+      const rows = (data ?? []).map((row) => {
+        const value = row as SwapTransaction & {
+          out_id?: string;
+          out_profile_id?: string;
+          out_direction?: SwapTransaction['direction'];
+          out_amount_in?: number;
+          out_amount_out?: number;
+          out_fee?: number;
+          out_rate?: number;
+          out_status?: SwapTransaction['status'];
+          out_created_at?: string;
+        };
+        return {
+          id: value.id ?? value.out_id ?? '',
+          profile_id: value.profile_id ?? value.out_profile_id ?? profileId,
+          direction: value.direction ?? value.out_direction ?? 'mnx_to_ton',
+          amount_in: Number(value.amount_in ?? value.out_amount_in ?? 0),
+          amount_out: Number(value.amount_out ?? value.out_amount_out ?? 0),
+          fee: Number(value.fee ?? value.out_fee ?? 0),
+          rate: Number(value.rate ?? value.out_rate ?? 0),
+          status: value.status ?? value.out_status ?? 'failed',
+          created_at: value.created_at ?? value.out_created_at ?? '',
+        };
+      })
+        .filter((row) => row.id && Number.isFinite(row.amount_in) && Number.isFinite(row.amount_out) && row.created_at)
+        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+      return { data: rows, error: null };
     },
-    { shouldCache: (res) => (res as { error: string | null }).error === null },
+    {
+      bypassCache: options?.bypassCache,
+      shouldCache: (res) => (res as { error: string | null }).error === null,
+    },
   ) as Promise<{ data: SwapTransaction[]; error: string | null }>;
 }
 

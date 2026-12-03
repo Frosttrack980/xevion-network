@@ -42,7 +42,10 @@ import {
   computeSwapPreview,
   computeSwapQuote as computeFrontendSwapQuote,
   DEFAULT_SWAP_SETTINGS,
+  formatSwapTxRef,
+  getSwapSettingsAuditDiffs,
   normalizeSwapSettings,
+  resolveHistoricalSwapRate,
   validateAdminSwapSettingsForm,
 } from '../src/lib/swapHelpers.ts';
 import {
@@ -2230,5 +2233,125 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
     expect(migrationSrc).toContain('MAXIMUM_AMOUNT');
     expect(migrationSrc).toContain('REVOKE ALL ON FUNCTION public.swap_mnx_ton(uuid, bigint, text, numeric, numeric) FROM PUBLIC, anon, authenticated');
     expect(migrationSrc).toContain('GRANT EXECUTE ON FUNCTION public.swap_mnx_ton(uuid, bigint, text, numeric, numeric) TO service_role');
+
+    expect(catalogSrc).toContain('Cache-Control');
+    expect(swapScreenSrc).toContain('resolveHistoricalSwapRate');
+    expect(swapScreenSrc).toContain('formatSwapTxRef');
+    expect(swapScreenSrc).toContain('SWAP_HISTORY_PAGE_SIZE');
+    expect(swapScreenSrc).toContain('if (!result.error)');
+    expect(swapScreenSrc).toContain("window.addEventListener('focus', onResume)");
+    expect(swapScreenSrc).toContain("window.addEventListener('pageshow', onResume)");
+    expect(adminScreenSrc).toContain('getSwapSettingsAuditDiffs');
+    expect(adminScreenSrc).toContain('Switch to Custom Fixed Rates');
+    expect(adminScreenSrc).toContain('invalidateSwapSettingsCache');
+  });
+
+  test('Historical swap rate resolution, reference formatting, and admin audit diffs work accurately without recalculating from current rates', () => {
+    expect(formatSwapTxRef('550e8400-e29b-41d4-a716-446655440000')).toBe('#550E8400');
+
+    // AVX -> TON stores 1 AVX = rate TON
+    expect(
+      resolveHistoricalSwapRate({
+        direction: 'mnx_to_ton',
+        amount_in: 10,
+        amount_out: 11.56519,
+        rate: 1.156519,
+      }),
+    ).toEqual({
+      fromToken: 'AVX',
+      toToken: 'TON',
+      displayRate: 1.156519,
+      label: '1 AVX = 1.156519 TON',
+    });
+
+    // Legacy / market-mode TON -> AVX stored rate as 1 AVX = rate TON (so amount_out ≈ amount_in / rate)
+    expect(
+      resolveHistoricalSwapRate({
+        direction: 'ton_to_mnx',
+        amount_in: 10,
+        amount_out: 8.64664,
+        rate: 1.156519,
+      }),
+    ).toEqual({
+      fromToken: 'TON',
+      toToken: 'AVX',
+      displayRate: 0.864664,
+      label: '1 TON = 0.864664 AVX',
+    });
+
+    // Fixed-mode TON -> AVX stores directional rate 1 TON = rate AVX (so amount_out ≈ amount_in * rate)
+    expect(
+      resolveHistoricalSwapRate({
+        direction: 'ton_to_mnx',
+        amount_in: 10,
+        amount_out: 16,
+        rate: 1.6,
+      }),
+    ).toEqual({
+      fromToken: 'TON',
+      toToken: 'AVX',
+      displayRate: 1.6,
+      label: '1 TON = 1.600000 AVX',
+    });
+
+    // Admin audit diff reports only changed fields with formatted previous -> next values
+    const diffs = getSwapSettingsAuditDiffs(
+      {
+        swaps_enabled: true,
+        rate_mode: 'market',
+        mnx_to_ton_rate: 1,
+        ton_to_mnx_rate: 1,
+        fee_type: 'fixed',
+        swap_fee_mnx: 0.1,
+        swap_fee_ton: 0.1,
+        fee_percentage: 0,
+        min_swap_amount: 1,
+        max_swap_amount: null,
+      },
+      {
+        swaps_enabled: true,
+        rate_mode: 'fixed',
+        mnx_to_ton_rate: 0.75,
+        ton_to_mnx_rate: 1.333333,
+        fee_type: 'fixed',
+        swap_fee_mnx: 0.1,
+        swap_fee_ton: 0.1,
+        fee_percentage: 0,
+        min_swap_amount: 2,
+        max_swap_amount: 500,
+      },
+    );
+    expect(diffs).toEqual([
+      {
+        key: 'rate_mode',
+        label: 'Exchange Rate Source',
+        previous: 'Live Market Price',
+        next: 'Custom Fixed Rates',
+      },
+      {
+        key: 'mnx_to_ton_rate',
+        label: 'AVX → TON Rate',
+        previous: '1 AVX = 1.000000 TON',
+        next: '1 AVX = 0.750000 TON',
+      },
+      {
+        key: 'ton_to_mnx_rate',
+        label: 'TON → AVX Rate',
+        previous: '1 TON = 1.000000 AVX',
+        next: '1 TON = 1.333333 AVX',
+      },
+      {
+        key: 'min_swap_amount',
+        label: 'Minimum Swap',
+        previous: '1',
+        next: '2',
+      },
+      {
+        key: 'max_swap_amount',
+        label: 'Maximum Swap',
+        previous: 'No limit',
+        next: '500',
+      },
+    ]);
   });
 });
