@@ -204,7 +204,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
         </button>
         <button
           onClick={() => { haptic('medium'); play('tap'); onNavigate('withdraw'); }}
-          className="min-w-0 px-3 py-3 rounded-xl bg-aurevix-electric/10 border border-aurevix-electric/35 text-aurevix-sky font-semibold text-sm btn-press flex items-center justify-center gap-2"
+          className="min-w-0 px-3 py-3 rounded-xl btn-aurevix-primary font-semibold text-sm btn-press flex items-center justify-center gap-2"
         >
           <ArrowUpFromLine size={16} className="shrink-0" /> <span className="truncate">{t.withdraw}</span>
         </button>
