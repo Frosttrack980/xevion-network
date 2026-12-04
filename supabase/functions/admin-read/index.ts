@@ -603,10 +603,23 @@ Deno.serve(async (req: Request) => {
     if (resource === 'withdrawal-settings') {
       const { data: settings, error: settingsError } = await supabase
         .from('withdrawal_settings')
-        .select('id, free_withdrawal_enabled, show_next_plan_upgrade_requirement, minimum_withdrawal_ton, updated_at, updated_by')
+        .select('id, free_withdrawal_enabled, show_next_plan_upgrade_requirement, task_completion_requirement_enabled, minimum_completed_tasks, minimum_withdrawal_ton, updated_at, updated_by')
         .eq('id', 1)
         .maybeSingle();
       if (settingsError?.code === '42703') {
+        const { data: midSettings, error: midError } = await supabase
+          .from('withdrawal_settings')
+          .select('id, free_withdrawal_enabled, show_next_plan_upgrade_requirement, minimum_withdrawal_ton, updated_at, updated_by')
+          .eq('id', 1)
+          .maybeSingle();
+        if (!midError) {
+          return response({
+            withdrawalSettings: midSettings
+              ? { ...midSettings, task_completion_requirement_enabled: false, minimum_completed_tasks: 1 }
+              : null,
+            taskCompletionSchemaOutdated: true,
+          });
+        }
         const { data: fallbackSettings, error: fallbackError } = await supabase
           .from('withdrawal_settings')
           .select('id, free_withdrawal_enabled, minimum_withdrawal_ton, updated_at, updated_by')
@@ -614,8 +627,16 @@ Deno.serve(async (req: Request) => {
           .maybeSingle();
         if (fallbackError) return response({ error: 'Could not load withdrawal settings' }, 500);
         return response({
-          withdrawalSettings: fallbackSettings ? { ...fallbackSettings, show_next_plan_upgrade_requirement: false } : null,
+          withdrawalSettings: fallbackSettings
+            ? {
+                ...fallbackSettings,
+                show_next_plan_upgrade_requirement: false,
+                task_completion_requirement_enabled: false,
+                minimum_completed_tasks: 1,
+              }
+            : null,
           schemaOutdated: true,
+          taskCompletionSchemaOutdated: true,
         });
       }
       if (settingsError) return response({ error: 'Could not load withdrawal settings' }, 500);

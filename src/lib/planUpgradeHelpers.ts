@@ -54,7 +54,8 @@ export function formatPlanPrice(price: number): string {
 export type PrimaryWithdrawalWarning =
   | 'minimum_withdrawal'
   | 'deposit_required'
-  | 'next_plan_upgrade';
+  | 'next_plan_upgrade'
+  | 'task_completion_required';
 
 export function resolvePrimaryWithdrawalWarning(params: {
   amount: number;
@@ -65,6 +66,9 @@ export function resolvePrimaryWithdrawalWarning(params: {
   totalDeposited: number;
   showNextPlanUpgradeRequirement: boolean;
   hasNextPlan: boolean;
+  taskCompletionRequirementEnabled?: boolean;
+  minimumCompletedTasks?: number;
+  completedTasksCount?: number;
 }): PrimaryWithdrawalWarning | null {
   if (
     params.minWithdrawal !== null
@@ -84,6 +88,12 @@ export function resolvePrimaryWithdrawalWarning(params: {
 
   if (params.showNextPlanUpgradeRequirement && params.hasNextPlan) {
     return 'next_plan_upgrade';
+  }
+
+  const requiredTasks = Math.max(1, Math.floor(params.minimumCompletedTasks ?? 1));
+  const completedTasks = Math.max(0, Math.floor(params.completedTasksCount ?? 0));
+  if (params.taskCompletionRequirementEnabled && completedTasks < requiredTasks) {
+    return 'task_completion_required';
   }
 
   return null;

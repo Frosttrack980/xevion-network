@@ -11,6 +11,7 @@ import {
   fetchWithdrawalDisplaySettings,
   fetchInvestmentPlansResult,
   fetchInvestmentPlanById,
+  fetchTaskCompletionsResult,
   type WithdrawalErrorCode,
 } from '@/lib/api';
 import { haptic } from '@/lib/telegram';
@@ -47,6 +48,7 @@ function withdrawalErrorText(code: WithdrawalErrorCode, t: ReturnType<typeof use
     case 'EXCEEDS_WITHDRAWABLE': return t.exceeds_withdrawable;
     case 'FREE_MEMBER_BLOCKED': return t.deposit_required_withdraw;
     case 'NEXT_PLAN_UPGRADE_REQUIRED': return t.next_plan_upgrade_title;
+    case 'TASK_COMPLETION_REQUIRED': return t.task_completion_required_title;
     case 'TELEGRAM_REQUIRED': return t.wd_err_telegram;
     case 'IDENTITY_UNVERIFIED': return t.wd_err_identity;
     case 'SERVICE_UNAVAILABLE': return t.wd_err_unavailable;
@@ -75,6 +77,9 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
   const [minWithdrawal, setMinWithdrawal] = useState<number | null | undefined>(undefined);
   const [freeWithdrawalEnabled, setFreeWithdrawalEnabled] = useState(false);
   const [showNextPlanUpgrade, setShowNextPlanUpgrade] = useState(false);
+  const [taskCompletionEnabled, setTaskCompletionEnabled] = useState(false);
+  const [minCompletedTasks, setMinCompletedTasks] = useState(1);
+  const [completedTasksCount, setCompletedTasksCount] = useState(0);
   const [plans, setPlans] = useState<InvestmentPlan[]>([]);
   const [fallbackCurrentPlan, setFallbackCurrentPlan] = useState<InvestmentPlan | null>(null);
   const [blockedByDeposit, setBlockedByDeposit] = useState(false);
@@ -82,6 +87,10 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
     currentPlanName: string | null;
     nextPlanName: string;
     nextPlanPrice: number;
+  } | null>(null);
+  const [blockedTaskInfo, setBlockedTaskInfo] = useState<{
+    completedTasks: number;
+    requiredTasks: number;
   } | null>(null);
   const [historyError, setHistoryError] = useState(false);
 
@@ -95,16 +104,31 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
     const minimum = displaySettings?.minimum_withdrawal_ton ?? rpcMinimum ?? null;
     const isFreeWithdrawalEnabled = Boolean(displaySettings?.free_withdrawal_enabled);
     const requireUpgrade = Boolean(displaySettings?.show_next_plan_upgrade_requirement);
+    const requireTaskCompletion = Boolean(displaySettings?.task_completion_requirement_enabled);
+    const requiredTasks = Math.max(1, Math.floor(Number(displaySettings?.minimum_completed_tasks ?? 1) || 1));
     setMinWithdrawal(minimum);
     setFreeWithdrawalEnabled(isFreeWithdrawalEnabled);
     setShowNextPlanUpgrade(requireUpgrade);
+    setTaskCompletionEnabled(requireTaskCompletion);
+    setMinCompletedTasks(requiredTasks);
     if (!requireUpgrade) {
       setBlockedUpgradeInfo(null);
+    }
+    if (!requireTaskCompletion) {
+      setBlockedTaskInfo(null);
+    }
+    if (!requireUpgrade && !requireTaskCompletion) {
       setBlockedByDeposit(false);
     } else if (isFreeWithdrawalEnabled && profile?.free_withdrawal_override !== false) {
       setBlockedByDeposit(false);
     }
-    return { minimum, freeWithdrawalEnabled: isFreeWithdrawalEnabled, showNextPlanUpgrade: requireUpgrade };
+    return {
+      minimum,
+      freeWithdrawalEnabled: isFreeWithdrawalEnabled,
+      showNextPlanUpgrade: requireUpgrade,
+      taskCompletionEnabled: requireTaskCompletion,
+      minCompletedTasks: requiredTasks,
+    };
   }, [profile?.free_withdrawal_override]);
 
   const loadPlanHierarchy = useCallback(async () => {
@@ -129,6 +153,17 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
   const profileId = profile?.id;
   const profileTgId = profile?.tg_id;
 
+  const loadCompletedTasksCount = useCallback(async (): Promise<number | null> => {
+    if (!profileId || profileTgId === undefined) return null;
+    const result = await fetchTaskCompletionsResult(profileId, profileTgId);
+    if (result.error) return null;
+    const distinctCount = new Set(
+      result.data.map((row) => row.task_id).filter(Boolean),
+    ).size;
+    setCompletedTasksCount(distinctCount);
+    return distinctCount;
+  }, [profileId, profileTgId]);
+
   // Load withdrawal requests and settings
   useEffect(() => {
     if (!isActive) {
@@ -136,6 +171,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       setConfirming(false);
       setBlockedByDeposit(false);
       setBlockedUpgradeInfo(null);
+      setBlockedTaskInfo(null);
       return;
     }
     if (!profileId || profileTgId === undefined) return;
@@ -144,6 +180,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
     void refresh();
     void loadMinimum();
     void loadPlanHierarchy();
+    void loadCompletedTasksCount();
     const loadRequests = async () => {
       const data = await fetchWithdrawalRequests(profileId, profileTgId);
       if (!active) return;
@@ -159,6 +196,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       if (document.visibilityState === 'visible') {
         void loadRequests();
         void loadMinimum();
+        void loadCompletedTasksCount();
       }
     }, 8000);
     const refreshOnResume = () => {
@@ -170,6 +208,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       void loadRequests();
       void loadMinimum();
       void loadPlanHierarchy();
+      void loadCompletedTasksCount();
     };
     document.addEventListener('visibilitychange', refreshOnResume);
     window.addEventListener('focus', refreshOnResume);
@@ -179,7 +218,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       document.removeEventListener('visibilitychange', refreshOnResume);
       window.removeEventListener('focus', refreshOnResume);
     };
-  }, [profileId, profileTgId, isActive, refresh, loadMinimum, loadPlanHierarchy]);
+  }, [profileId, profileTgId, isActive, refresh, loadMinimum, loadPlanHierarchy, loadCompletedTasksCount]);
 
   usePlanRefreshSignal(Boolean(isActive && profileId), () => {
     void loadPlanHierarchy();
@@ -221,6 +260,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
     setWithdrawalInitiated(true);
     setBlockedByDeposit(false);
     setBlockedUpgradeInfo(null);
+    setBlockedTaskInfo(null);
     setError(null);
 
     if (!connected || !rawAddress) {
@@ -253,9 +293,20 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       setError(t.wd_err_wallet_mismatch);
       return;
     }
-    const [{ minimum, freeWithdrawalEnabled: freshFreeWithdrawalEnabled, showNextPlanUpgrade: freshShowNextPlanUpgrade }, freshHierarchy] = await Promise.all([
+    const [
+      {
+        minimum,
+        freeWithdrawalEnabled: freshFreeWithdrawalEnabled,
+        showNextPlanUpgrade: freshShowNextPlanUpgrade,
+        taskCompletionEnabled: freshTaskCompletionEnabled,
+        minCompletedTasks: freshMinCompletedTasks,
+      },
+      freshHierarchy,
+      freshCompletedTasksCount,
+    ] = await Promise.all([
       loadMinimum(),
       loadPlanHierarchy(),
+      loadCompletedTasksCount(),
     ]);
     if (minimum === null) {
       haptic('error');
@@ -268,6 +319,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       play('error');
       setBlockedByDeposit(false);
       setBlockedUpgradeInfo(null);
+      setBlockedTaskInfo(null);
       setError(t.min_withdrawal.replace('{amount}', String(minimum)));
       return;
     }
@@ -276,6 +328,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       play('error');
       setBlockedByDeposit(false);
       setBlockedUpgradeInfo(null);
+      setBlockedTaskInfo(null);
       setError(t.exceeds_withdrawable);
       return;
     }
@@ -287,6 +340,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       profile.plan_id,
       hierarchyFallback,
     );
+    const effectiveTaskCompletedCount = freshCompletedTasksCount ?? completedTasksCount;
 
     const primaryWarningKind = resolvePrimaryWithdrawalWarning({
       amount: amountNum,
@@ -297,15 +351,19 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       totalDeposited: profile.total_deposited ?? 0,
       showNextPlanUpgradeRequirement: freshShowNextPlanUpgrade,
       hasNextPlan: Boolean(freshNextPlan),
+      taskCompletionRequirementEnabled: freshTaskCompletionEnabled,
+      minimumCompletedTasks: freshMinCompletedTasks,
+      completedTasksCount: effectiveTaskCompletedCount,
     });
 
-    if (freshShowNextPlanUpgrade && primaryWarningKind === 'deposit_required') {
+    if ((freshShowNextPlanUpgrade || freshTaskCompletionEnabled) && primaryWarningKind === 'deposit_required') {
       haptic('error');
       play('error');
       setError(null);
       setConfirming(false);
       setBlockedByDeposit(true);
       setBlockedUpgradeInfo(null);
+      setBlockedTaskInfo(null);
       return;
     }
 
@@ -315,6 +373,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       setError(null);
       setConfirming(false);
       setBlockedByDeposit(false);
+      setBlockedTaskInfo(null);
       setBlockedUpgradeInfo({
         currentPlanName: freshCurrentPlan?.name ?? null,
         nextPlanName: freshNextPlan.name,
@@ -323,8 +382,23 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       return;
     }
 
+    if (freshTaskCompletionEnabled && primaryWarningKind === 'task_completion_required') {
+      haptic('error');
+      play('error');
+      setError(null);
+      setConfirming(false);
+      setBlockedByDeposit(false);
+      setBlockedUpgradeInfo(null);
+      setBlockedTaskInfo({
+        completedTasks: effectiveTaskCompletedCount,
+        requiredTasks: freshMinCompletedTasks,
+      });
+      return;
+    }
+
     setBlockedByDeposit(false);
     setBlockedUpgradeInfo(null);
+    setBlockedTaskInfo(null);
     setError(null);
     setConfirming(true);
   };
@@ -344,12 +418,17 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
         setWithdrawalInitiated(true);
         setBlockedByDeposit(true);
         setBlockedUpgradeInfo(null);
+        setBlockedTaskInfo(null);
         if (result.nextPlanUpgradeRequired) {
           setShowNextPlanUpgrade(true);
+        }
+        if (result.taskCompletionRequired) {
+          setTaskCompletionEnabled(true);
         }
         setError(t.deposit_required_withdraw);
         void loadMinimum();
         void loadPlanHierarchy();
+        void loadCompletedTasksCount();
       } else if (result.error === 'NEXT_PLAN_UPGRADE_REQUIRED') {
         const depositUnmet =
           Boolean(result.depositRequired)
@@ -357,6 +436,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
             && (!profile.verified_deposit || (profile.total_deposited ?? 0) <= 0));
         setShowNextPlanUpgrade(true);
         setWithdrawalInitiated(true);
+        setBlockedTaskInfo(null);
         if (depositUnmet) {
           setBlockedByDeposit(true);
           setBlockedUpgradeInfo(null);
@@ -377,14 +457,43 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
         }
         void loadMinimum();
         void loadPlanHierarchy();
+        void loadCompletedTasksCount();
+      } else if (result.error === 'TASK_COMPLETION_REQUIRED') {
+        const depositUnmet =
+          Boolean(result.depositRequired)
+          || (!((profile.free_withdrawal_override ?? freeWithdrawalEnabled))
+            && (!profile.verified_deposit || (profile.total_deposited ?? 0) <= 0));
+        setTaskCompletionEnabled(true);
+        setWithdrawalInitiated(true);
+        setBlockedUpgradeInfo(null);
+        if (depositUnmet) {
+          setBlockedByDeposit(true);
+          setBlockedTaskInfo(null);
+          setError(t.deposit_required_withdraw);
+        } else {
+          setBlockedByDeposit(false);
+          const requiredTasks = Math.max(1, Number(result.requiredTasks ?? minCompletedTasks) || 1);
+          const completedTasks = Math.max(0, Number(result.completedTasks ?? completedTasksCount) || 0);
+          setMinCompletedTasks(requiredTasks);
+          setCompletedTasksCount(completedTasks);
+          setBlockedTaskInfo({
+            completedTasks,
+            requiredTasks,
+          });
+          setError(null);
+        }
+        void loadMinimum();
+        void loadCompletedTasksCount();
       } else if (result.error === 'MINIMUM_WITHDRAWAL' && result.min) {
         setMinWithdrawal(Number(result.min));
         setBlockedByDeposit(false);
         setBlockedUpgradeInfo(null);
+        setBlockedTaskInfo(null);
         setError(t.min_withdrawal.replace('{amount}', String(result.min)));
       } else {
         setBlockedByDeposit(false);
         setBlockedUpgradeInfo(null);
+        setBlockedTaskInfo(null);
         setError(withdrawalErrorText(result.error, t));
       }
       setConfirming(false);
@@ -395,6 +504,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       setWithdrawalInitiated(false);
       setBlockedByDeposit(false);
       setBlockedUpgradeInfo(null);
+      setBlockedTaskInfo(null);
       await refresh();
       const data = await fetchWithdrawalRequests(profile.id, profile.tg_id);
       if (data) {
@@ -420,9 +530,11 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
           nextPlanPrice: nextPlan.price,
         }
       : null;
+  const effectiveCompletedTasks = blockedTaskInfo ? blockedTaskInfo.completedTasks : completedTasksCount;
+  const effectiveRequiredTasks = blockedTaskInfo ? blockedTaskInfo.requiredTasks : minCompletedTasks;
 
   const hasInitiatedWithdrawal = Boolean(
-    confirming || withdrawalInitiated || blockedByDeposit || blockedUpgradeInfo,
+    confirming || withdrawalInitiated || blockedByDeposit || blockedUpgradeInfo || blockedTaskInfo,
   );
   const primaryWarning = hasInitiatedWithdrawal && !success && !error
     ? resolvePrimaryWithdrawalWarning({
@@ -434,18 +546,25 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
         totalDeposited: profile.total_deposited ?? 0,
         showNextPlanUpgradeRequirement: showNextPlanUpgrade,
         hasNextPlan: Boolean(upgradeNoticeDetails),
+        taskCompletionRequirementEnabled: taskCompletionEnabled,
+        minimumCompletedTasks: effectiveRequiredTasks,
+        completedTasksCount: effectiveCompletedTasks,
       })
     : null;
 
   const showMinimumWarning = primaryWarning === 'minimum_withdrawal' && minWithdrawal !== null && minWithdrawal !== undefined;
-  const showDepositWarning = primaryWarning === 'deposit_required' && (showNextPlanUpgrade || blockedByDeposit);
+  const showDepositWarning = primaryWarning === 'deposit_required' && (showNextPlanUpgrade || taskCompletionEnabled || blockedByDeposit);
   const showNextPlanUpgradeNotice = Boolean(
     primaryWarning === 'next_plan_upgrade'
     && showNextPlanUpgrade
     && upgradeNoticeDetails,
   );
+  const showTaskCompletionNotice = Boolean(
+    primaryWarning === 'task_completion_required'
+    && (taskCompletionEnabled || blockedTaskInfo),
+  );
   const hasBlockingWarning = Boolean(
-    error || showMinimumWarning || showDepositWarning || showNextPlanUpgradeNotice,
+    error || showMinimumWarning || showDepositWarning || showNextPlanUpgradeNotice || showTaskCompletionNotice,
   );
 
   const activeWarning = error ? (
@@ -476,6 +595,18 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
         </p>
       </div>
     </div>
+  ) : showTaskCompletionNotice ? (
+    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
+      <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
+      <div className="min-w-0">
+        <p className="text-sm font-semibold">{t.task_completion_required_title}</p>
+        <p className="text-sm mt-0.5">
+          {(effectiveRequiredTasks === 1 ? t.task_completion_required_desc_one : t.task_completion_required_desc)
+            .replace('{required}', String(effectiveRequiredTasks))
+            .replace('{completed}', String(effectiveCompletedTasks))}
+        </p>
+      </div>
+    </div>
   ) : null;
 
   // === Success screens ===
@@ -491,7 +622,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
             {t.withdrawal_requested_desc.replace('{amount}', formatBalance(amountNum))}
           </p>
           <button
-            onClick={() => { setSuccess(false); setWithdrawalInitiated(false); setBlockedByDeposit(false); setBlockedUpgradeInfo(null); setAmount(''); onBack(); }}
+            onClick={() => { setSuccess(false); setWithdrawalInitiated(false); setBlockedByDeposit(false); setBlockedUpgradeInfo(null); setBlockedTaskInfo(null); setAmount(''); onBack(); }}
             className="w-full py-3 rounded-xl btn-aurevix-primary font-bold btn-press"
           >
             {t.done}
@@ -506,7 +637,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
     return (
       <PageShell>
         <div className="flex items-center gap-3 mb-6">
-          <button onClick={() => { setConfirming(false); setWithdrawalInitiated(false); setBlockedByDeposit(false); setBlockedUpgradeInfo(null); }} className="p-2 rounded-xl glass-card btn-press">
+          <button onClick={() => { setConfirming(false); setWithdrawalInitiated(false); setBlockedByDeposit(false); setBlockedUpgradeInfo(null); setBlockedTaskInfo(null); }} className="p-2 rounded-xl glass-card btn-press">
             <ArrowLeft size={20} className="text-aurevix-sky" />
           </button>
           <h1 className="text-2xl font-bold gradient-text">{t.confirm_withdrawal}</h1>
@@ -545,7 +676,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
   return (
     <PageShell>
       <div className="flex items-center gap-3 mb-6">
-        <button onClick={() => { setWithdrawalInitiated(false); setBlockedByDeposit(false); setBlockedUpgradeInfo(null); onBack(); }} className="p-2 rounded-xl glass-card btn-press">
+        <button onClick={() => { setWithdrawalInitiated(false); setBlockedByDeposit(false); setBlockedUpgradeInfo(null); setBlockedTaskInfo(null); onBack(); }} className="p-2 rounded-xl glass-card btn-press">
           <ArrowLeft size={20} className="text-aurevix-sky" />
         </button>
         <h1 className="text-2xl font-bold gradient-text">{t.withdraw_title}</h1>
@@ -604,6 +735,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
               setError(null);
               setBlockedByDeposit(false);
               setBlockedUpgradeInfo(null);
+              setBlockedTaskInfo(null);
               setWithdrawalInitiated(false);
             }}
             placeholder={t.enter_amount}
@@ -627,6 +759,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
             setError(null);
             setBlockedByDeposit(false);
             setBlockedUpgradeInfo(null);
+            setBlockedTaskInfo(null);
             setWithdrawalInitiated(false);
           }}
           className="text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric shrink-0"
@@ -646,6 +779,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
             setError(null);
             setBlockedByDeposit(false);
             setBlockedUpgradeInfo(null);
+            setBlockedTaskInfo(null);
             setWithdrawalInitiated(false);
           }}
           placeholder={t.your_wallet}

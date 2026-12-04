@@ -15,6 +15,7 @@ import {
   decodeTonAddress,
   escapeHtml,
   evaluateWithdrawalPlanUpgradeRequirement,
+  evaluateWithdrawalTaskCompletionRequirement,
   fetchWithTimeout,
   getEnvValue,
   hourlyMiningRateToDaily,
@@ -3112,8 +3113,8 @@ describe('Show Next Plan Upgrade Requirement withdrawal setting', () => {
     const warningBlock = withdrawScreenSrc.slice(activeWarningIdx, activeWarningEndIdx + 10);
     const cardClassMatches = warningBlock.match(/flex items-start gap-2 mb-3 text-red-400 bg-red-500\/10 border border-red-500\/20 rounded-xl p-3/g) ?? [];
     const iconMatches = warningBlock.match(/<AlertCircle size=\{15\} className="flex-shrink-0 mt-0\.5" \/>/g) ?? [];
-    expect(cardClassMatches.length).toBe(4);
-    expect(iconMatches.length).toBe(4);
+    expect(cardClassMatches.length).toBe(5);
+    expect(iconMatches.length).toBe(5);
 
     // Mutually exclusive ternary chain renders only one activeWarning in form and confirm screens
     expect(withdrawScreenSrc.match(/\{activeWarning\}/g)?.length ?? 0).toBe(2);
@@ -4442,6 +4443,254 @@ describe('Single active mining plan per user & upgrade history integrity', () =>
     expect(settingsScreenSrc).toContain('userPlan.plan_id === profile.plan_id');
   });
 });
+
+describe('Task Completion Requirement withdrawal setting & enforcement', () => {
+  test('database migration adds default-OFF setting and enforces real task_completions check with exact priority order', () => {
+    const migrationsDir = path.join(process.cwd(), 'supabase/migrations');
+    const migrationFiles = fs.readdirSync(migrationsDir).filter((name) => name.endsWith('.sql')).sort();
+    const timestamps = migrationFiles.map((name) => name.split('_')[0]);
+    expect(new Set(timestamps).size).toBe(timestamps.length);
+
+    const migrationSql = fs.readFileSync(
+      path.join(migrationsDir, '20261220000000_task_completion_withdrawal_requirement.sql'),
+      'utf8',
+    );
+    expect(migrationSql).toContain('ADD COLUMN IF NOT EXISTS task_completion_requirement_enabled boolean NOT NULL DEFAULT false');
+    expect(migrationSql).toContain('ADD COLUMN IF NOT EXISTS minimum_completed_tasks integer NOT NULL DEFAULT 1');
+    expect(migrationSql).toContain('CHECK (minimum_completed_tasks >= 1 AND minimum_completed_tasks <= 10000)');
+
+    // Enforce priority order inside public.request_withdrawal:
+    // Minimum Withdrawal -> Deposit Requirement -> Next Plan Upgrade -> Task Completion Requirement
+    const minIdx = migrationSql.indexOf("RETURN jsonb_build_object('error', 'MINIMUM_WITHDRAWAL'");
+    const depositIdx = migrationSql.indexOf("RETURN jsonb_build_object('error', 'FREE_MEMBER_BLOCKED')");
+    const upgradeIdx = migrationSql.indexOf("'error', 'NEXT_PLAN_UPGRADE_REQUIRED'");
+    const taskCheckIdx = migrationSql.indexOf('IF v_require_task_completion IS TRUE THEN');
+    const taskErrIdx = migrationSql.indexOf("'error', 'TASK_COMPLETION_REQUIRED'");
+    const insertIdx = migrationSql.indexOf('INSERT INTO withdrawal_requests');
+    const updateIdx = migrationSql.indexOf('UPDATE profiles');
+
+    expect(minIdx).toBeGreaterThan(-1);
+    expect(depositIdx).toBeGreaterThan(minIdx);
+    expect(upgradeIdx).toBeGreaterThan(depositIdx);
+    expect(taskCheckIdx).toBeGreaterThan(upgradeIdx);
+    expect(taskErrIdx).toBeGreaterThan(taskCheckIdx);
+    expect(insertIdx).toBeGreaterThan(taskErrIdx);
+    expect(updateIdx).toBeGreaterThan(taskErrIdx);
+
+    // Must count actual distinct task_completions rows in DB for p_profile_id
+    expect(migrationSql).toContain('SELECT COUNT(DISTINCT tc.task_id)::integer');
+    expect(migrationSql).toContain('FROM public.task_completions tc');
+    expect(migrationSql).toContain('WHERE tc.profile_id = p_profile_id');
+
+    // Preserve service_role-only execution lock
+    expect(migrationSql).toContain('REVOKE ALL ON FUNCTION public.request_withdrawal(uuid, numeric, text, bigint) FROM PUBLIC, anon, authenticated;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.request_withdrawal(uuid, numeric, text, bigint) TO service_role;');
+  });
+
+  test('evaluateWithdrawalTaskCompletionRequirement enforces threshold only when ON', () => {
+    // When OFF, zero completed tasks never blocks withdrawal
+    expect(evaluateWithdrawalTaskCompletionRequirement(false, 5, 0)).toEqual({
+      allowed: true,
+      completedTasks: 0,
+      requiredTasks: 5,
+    });
+
+    // When ON, unmet count blocks with exact required and completed counts
+    expect(evaluateWithdrawalTaskCompletionRequirement(true, 3, 2)).toEqual({
+      allowed: false,
+      completedTasks: 2,
+      requiredTasks: 3,
+    });
+
+    // Exact match or higher allows withdrawal
+    expect(evaluateWithdrawalTaskCompletionRequirement(true, 3, 3)).toEqual({
+      allowed: true,
+      completedTasks: 3,
+      requiredTasks: 3,
+    });
+    expect(evaluateWithdrawalTaskCompletionRequirement(true, 3, 7)).toEqual({
+      allowed: true,
+      completedTasks: 7,
+      requiredTasks: 3,
+    });
+
+    // Sanitizes invalid thresholds to at least 1
+    expect(evaluateWithdrawalTaskCompletionRequirement(true, 0, 0)).toEqual({
+      allowed: false,
+      completedTasks: 0,
+      requiredTasks: 1,
+    });
+  });
+
+  test('resolvePrimaryWithdrawalWarning enforces 4-tier priority order with Task Completion Requirement 4th', () => {
+    // Priority 1: Minimum Withdrawal beats Deposit, Next Plan Upgrade, and Task Completion
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 2,
+      minWithdrawal: 5,
+      freeWithdrawalEnabled: false,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: false,
+      totalDeposited: 0,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: true,
+      taskCompletionRequirementEnabled: true,
+      minimumCompletedTasks: 3,
+      completedTasksCount: 0,
+    })).toBe('minimum_withdrawal');
+
+    // Priority 2: Deposit Requirement beats Next Plan Upgrade and Task Completion
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 5,
+      minWithdrawal: 5,
+      freeWithdrawalEnabled: false,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: false,
+      totalDeposited: 0,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: true,
+      taskCompletionRequirementEnabled: true,
+      minimumCompletedTasks: 3,
+      completedTasksCount: 0,
+    })).toBe('deposit_required');
+
+    // Priority 3: Next Plan Upgrade beats Task Completion when Deposit Requirement is met
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 5,
+      minWithdrawal: 5,
+      freeWithdrawalEnabled: false,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: true,
+      totalDeposited: 50,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: true,
+      taskCompletionRequirementEnabled: true,
+      minimumCompletedTasks: 3,
+      completedTasksCount: 0,
+    })).toBe('next_plan_upgrade');
+
+    // Priority 4: Task Completion Requirement fires when Priorities 1..3 are satisfied and completed < required
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 5,
+      minWithdrawal: 5,
+      freeWithdrawalEnabled: true,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: false,
+      totalDeposited: 0,
+      showNextPlanUpgradeRequirement: false,
+      hasNextPlan: true,
+      taskCompletionRequirementEnabled: true,
+      minimumCompletedTasks: 3,
+      completedTasksCount: 2,
+    })).toBe('task_completion_required');
+
+    // Priority 4 also fires on highest plan (!hasNextPlan) when Show Next Plan Upgrade is ON
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 5,
+      minWithdrawal: 5,
+      freeWithdrawalEnabled: false,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: true,
+      totalDeposited: 5000,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: false,
+      taskCompletionRequirementEnabled: true,
+      minimumCompletedTasks: 2,
+      completedTasksCount: 1,
+    })).toBe('task_completion_required');
+
+    // Passes when completed tasks >= required tasks
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 5,
+      minWithdrawal: 5,
+      freeWithdrawalEnabled: false,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: true,
+      totalDeposited: 5000,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: false,
+      taskCompletionRequirementEnabled: true,
+      minimumCompletedTasks: 2,
+      completedTasksCount: 2,
+    })).toBeNull();
+
+    // Passes when Task Completion Requirement is OFF even with 0 completed tasks
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 5,
+      minWithdrawal: 5,
+      freeWithdrawalEnabled: true,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: false,
+      totalDeposited: 0,
+      showNextPlanUpgradeRequirement: false,
+      hasNextPlan: false,
+      taskCompletionRequirementEnabled: false,
+      minimumCompletedTasks: 10,
+      completedTasksCount: 0,
+    })).toBeNull();
+  });
+
+  test('Edge Functions, AdminScreen placement, WithdrawScreen red AlertCircle warning, and EN/RU/ES translations are wired end-to-end', () => {
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.withdrawal_settings).toContain('task_completion_requirement_enabled');
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.withdrawal_settings).toContain('minimum_completed_tasks');
+
+    const publicCatalogSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/public-catalog/index.ts'), 'utf8');
+    expect(publicCatalogSrc).toContain('task_completion_requirement_enabled: false');
+    expect(publicCatalogSrc).toContain('minimum_completed_tasks: 1');
+
+    const adminReadSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/admin-read/index.ts'), 'utf8');
+    expect(adminReadSrc).toContain('task_completion_requirement_enabled');
+    expect(adminReadSrc).toContain('minimum_completed_tasks');
+    expect(adminReadSrc).toContain('taskCompletionSchemaOutdated');
+
+    const adminWithdrawalActionSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/admin-withdrawal-action/index.ts'), 'utf8');
+    expect(adminWithdrawalActionSrc).toContain("body.action === 'update-task-completion-requirement'");
+    expect(adminWithdrawalActionSrc).toContain('task_completion_requirement_enabled: body.enabled');
+    expect(adminWithdrawalActionSrc).toContain('minimum_completed_tasks: minimumCompletedTasks');
+
+    const requestWithdrawalSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/request-withdrawal/index.ts'), 'utf8');
+    expect(requestWithdrawalSrc).toContain("TASK_COMPLETION_REQUIRED: 'TASK_COMPLETION_REQUIRED'");
+    expect(requestWithdrawalSrc).toContain('evaluateWithdrawalTaskCompletionRequirement');
+    expect(requestWithdrawalSrc).toContain(".from('task_completions')");
+    expect(requestWithdrawalSrc).toContain(".eq('profile_id', body.profileId)");
+    expect(requestWithdrawalSrc).toContain("error: 'TASK_COMPLETION_REQUIRED'");
+    expect(requestWithdrawalSrc).toContain('completedTasks');
+    expect(requestWithdrawalSrc).toContain('requiredTasks');
+
+    // Admin UI placement: directly below Show Next Plan Upgrade Requirement and above Minimum Withdrawal
+    const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+    const upgradeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Show Next Plan Upgrade Requirement</h3>');
+    const taskReqIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Task Completion Requirement</h3>');
+    const minIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Minimum Withdrawal</h3>');
+    expect(upgradeIdx).toBeGreaterThan(-1);
+    expect(taskReqIdx).toBeGreaterThan(upgradeIdx);
+    expect(minIdx).toBeGreaterThan(taskReqIdx);
+    expect(adminScreenSrc).toContain('Minimum Completed Tasks');
+    expect(adminScreenSrc).toContain('aria-label="Toggle task completion requirement"');
+
+    // WithdrawScreen & API wiring
+    const apiSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/api.ts'), 'utf8');
+    expect(apiSrc).toContain("'TASK_COMPLETION_REQUIRED'");
+    expect(apiSrc).toContain('taskCompletionRequired');
+    expect(apiSrc).toContain('completedTasks');
+    expect(apiSrc).toContain('requiredTasks');
+
+    const withdrawScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/WithdrawScreen.tsx'), 'utf8');
+    expect(withdrawScreenSrc).toContain('fetchTaskCompletionsResult');
+    expect(withdrawScreenSrc).toContain('showTaskCompletionNotice');
+    expect(withdrawScreenSrc).toContain("result.error === 'TASK_COMPLETION_REQUIRED'");
+    expect(withdrawScreenSrc).toContain('t.task_completion_required_title');
+
+    // All 3 translations exist and carry {completed}/{required} placeholders
+    for (const locale of ['en', 'ru', 'es'] as const) {
+      expect(translations[locale].task_completion_required_title.length).toBeGreaterThan(5);
+      expect(translations[locale].task_completion_required_desc_one).toContain('{required}');
+      expect(translations[locale].task_completion_required_desc_one).toContain('{completed}');
+      expect(translations[locale].task_completion_required_desc).toContain('{required}');
+      expect(translations[locale].task_completion_required_desc).toContain('{completed}');
+    }
+  });
+});
+
 
 
 

@@ -168,6 +168,9 @@ export type Translations = {
   next_plan_upgrade_title: string;
   next_plan_upgrade_desc: string;
   next_plan_upgrade_desc_no_current: string;
+  task_completion_required_title: string;
+  task_completion_required_desc_one: string;
+  task_completion_required_desc: string;
   approved: string;
   paid: string;
   rejected: string;
@@ -540,6 +543,9 @@ const en: Translations = {
   next_plan_upgrade_title: 'Next Plan Upgrade Required',
   next_plan_upgrade_desc: 'Your current plan is {currentPlan}. Upgrade to {nextPlan} ({price} TON) to unlock withdrawals.',
   next_plan_upgrade_desc_no_current: 'Upgrade to {nextPlan} ({price} TON) to unlock withdrawals.',
+  task_completion_required_title: 'Task Completion Required',
+  task_completion_required_desc_one: 'Complete at least {required} task to unlock withdrawals ({completed}/{required} completed).',
+  task_completion_required_desc: 'Complete at least {required} tasks to unlock withdrawals ({completed}/{required} completed).',
   approved: 'Approved',
   paid: 'Paid',
   rejected: 'Rejected',
@@ -898,6 +904,9 @@ const ru: Translations = {
   next_plan_upgrade_title: 'Требуется повышение тарифа',
   next_plan_upgrade_desc: 'Ваш текущий тариф — {currentPlan}. Перейдите на {nextPlan} ({price} TON), чтобы разблокировать вывод средств.',
   next_plan_upgrade_desc_no_current: 'Перейдите на {nextPlan} ({price} TON), чтобы разблокировать вывод средств.',
+  task_completion_required_title: 'Требуется выполнение заданий',
+  task_completion_required_desc_one: 'Выполните как минимум {required} задание, чтобы разблокировать вывод средств (выполнено {completed} из {required}).',
+  task_completion_required_desc: 'Выполните как минимум {required} заданий, чтобы разблокировать вывод средств (выполнено {completed} из {required}).',
   approved: 'Одобрено',
   paid: 'Выплачено',
   rejected: 'Отклонено',
@@ -1256,6 +1265,9 @@ const es: Translations = {
   next_plan_upgrade_title: 'Se requiere mejorar al siguiente plan',
   next_plan_upgrade_desc: 'Tu plan actual es {currentPlan}. Actualiza a {nextPlan} ({price} TON) para desbloquear los retiros.',
   next_plan_upgrade_desc_no_current: 'Actualiza a {nextPlan} ({price} TON) para desbloquear los retiros.',
+  task_completion_required_title: 'Se requiere completar tareas',
+  task_completion_required_desc_one: 'Completa al menos {required} tarea para desbloquear los retiros ({completed}/{required} completadas).',
+  task_completion_required_desc: 'Completa al menos {required} tareas para desbloquear los retiros ({completed}/{required} completadas).',
   approved: 'Aprobado',
   paid: 'Pagado',
   rejected: 'Rechazado',

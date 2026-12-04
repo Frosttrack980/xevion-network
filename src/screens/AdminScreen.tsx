@@ -22,7 +22,7 @@ import {
   fetchBannedUsers, type BannedUser,
   fetchAdminSupportMessages, replyToSupportMessage, editSupportMessageReply, deleteSupportMessageReply,
   fetchDepositSettings, updateDepositSettings, validateTonAddress, fetchDepositAddressAuditLog,
-  fetchWithdrawalSettings, updateFreeWithdrawal, updateShowNextPlanUpgradeRequirement, updateMinimumWithdrawal, updateUserFreeWithdrawalOverride,
+  fetchWithdrawalSettings, updateFreeWithdrawal, updateShowNextPlanUpgradeRequirement, updateTaskCompletionRequirement, updateMinimumWithdrawal, updateUserFreeWithdrawalOverride,
   fetchAdminSwapSettings, fetchSwapSettingsAuditLog, updateSwapSettings, updateSwapsEnabled, SWAP_AUDIT_PAGE_SIZE,
   type AdminSwapSettings, type SwapSettingsAuditEntry,
   type DepositSettings, type TonAddressDetails, type DepositAddressAuditEntry, type WithdrawalSettings,
@@ -370,6 +370,8 @@ function AdminSettingsTab() {
   const [withdrawalSettings, setWithdrawalSettings] = useState<WithdrawalSettings | null>(null);
   const [withdrawalSaving, setWithdrawalSaving] = useState(false);
   const [nextPlanUpgradeSaving, setNextPlanUpgradeSaving] = useState(false);
+  const [taskCompletionSaving, setTaskCompletionSaving] = useState(false);
+  const [minCompletedTasksInput, setMinCompletedTasksInput] = useState('1');
   const [withdrawalMessage, setWithdrawalMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [minWithdrawalInput, setMinWithdrawalInput] = useState('');
   const [minWithdrawalSaving, setMinWithdrawalSaving] = useState(false);
@@ -447,7 +449,10 @@ function AdminSettingsTab() {
     setDepositAddress(deposit?.ton_receiving_address ?? '');
     setAuditLog(auditEntries);
     setWithdrawalSettings(withdrawal);
-    if (withdrawal) setMinWithdrawalInput(String(withdrawal.minimum_withdrawal_ton));
+    if (withdrawal) {
+      setMinWithdrawalInput(String(withdrawal.minimum_withdrawal_ton));
+      setMinCompletedTasksInput(String(withdrawal.minimum_completed_tasks ?? 1));
+    }
     setSwapSchemaOutdated(Boolean(swapResult.schemaOutdated));
     if (swapResult.settings) {
       setSwapSettings(swapResult.settings);
@@ -642,6 +647,63 @@ function AdminSettingsTab() {
         ? 'Show Next Plan Upgrade Requirement is ON. Members below the highest active plan must upgrade to their next plan before withdrawing.'
         : 'Show Next Plan Upgrade Requirement is OFF. Existing withdrawal rules apply without plan upgrade blocking.',
     });
+  };
+
+  const parseMinCompletedTasks = (raw: string): number | null => {
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) return null;
+    const parsed = Number(trimmed);
+    return Number.isInteger(parsed) && parsed >= 1 && parsed <= 10000 ? parsed : null;
+  };
+
+  const handleToggleTaskCompletionRequirement = async () => {
+    if (!withdrawalSettings) return;
+    const minimumCompletedTasks = parseMinCompletedTasks(minCompletedTasksInput)
+      ?? Math.max(1, Math.floor(Number(withdrawalSettings.minimum_completed_tasks ?? 1) || 1));
+    setTaskCompletionSaving(true);
+    setWithdrawalMessage(null);
+    const result = await updateTaskCompletionRequirement(
+      !withdrawalSettings.task_completion_requirement_enabled,
+      minimumCompletedTasks,
+      'admin',
+    );
+    setTaskCompletionSaving(false);
+    if (result.error || !result.settings) {
+      setWithdrawalMessage({ type: 'error', text: result.error ?? 'Could not update task completion requirement setting.' });
+      return;
+    }
+    setWithdrawalSettings(result.settings);
+    setMinCompletedTasksInput(String(result.settings.minimum_completed_tasks ?? minimumCompletedTasks));
+    setWithdrawalMessage({
+      type: 'success',
+      text: result.settings.task_completion_requirement_enabled
+        ? `Task Completion Requirement is ON. Members must complete at least ${result.settings.minimum_completed_tasks} ${result.settings.minimum_completed_tasks === 1 ? 'task' : 'tasks'} before withdrawing.`
+        : 'Task Completion Requirement is OFF. Task completion no longer affects withdrawals.',
+    });
+  };
+
+  const handleSaveTaskCompletionRequirement = async () => {
+    if (!withdrawalSettings) return;
+    const value = parseMinCompletedTasks(minCompletedTasksInput);
+    if (value === null) {
+      setWithdrawalMessage({ type: 'error', text: 'Minimum completed tasks must be a whole number between 1 and 10,000.' });
+      return;
+    }
+    setTaskCompletionSaving(true);
+    setWithdrawalMessage(null);
+    const result = await updateTaskCompletionRequirement(
+      withdrawalSettings.task_completion_requirement_enabled,
+      value,
+      'admin',
+    );
+    setTaskCompletionSaving(false);
+    if (result.error || !result.settings) {
+      setWithdrawalMessage({ type: 'error', text: result.error ?? 'Could not update minimum completed tasks.' });
+      return;
+    }
+    setWithdrawalSettings(result.settings);
+    setMinCompletedTasksInput(String(result.settings.minimum_completed_tasks ?? value));
+    setWithdrawalMessage({ type: 'success', text: 'Minimum completed tasks updated.' });
   };
 
   const handleSaveMinWithdrawal = async () => {
@@ -1030,6 +1092,77 @@ function AdminSettingsTab() {
             className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.show_next_plan_upgrade_requirement ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
           >
             <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${withdrawalSettings?.show_next_plan_upgrade_requirement ? 'translate-x-5' : ''}`} />
+          </button>
+        </div>
+      </div>
+
+      {withdrawalSettings?.taskCompletionSchemaOutdated && (
+        <div className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2.5 text-xs text-amber-300">
+          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+          <span className="leading-relaxed">
+            Database migration <code className="font-mono">20261220000000_task_completion_withdrawal_requirement.sql</code> is pending. Apply it before enabling Task Completion Requirement.
+          </span>
+        </div>
+      )}
+
+      <div className="glass-card rounded-2xl p-4">
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold text-white">Task Completion Requirement</h3>
+            <p className="mt-1 text-xs text-gray-500">When ON, members must complete at least the configured number of tasks before withdrawing. When OFF, task completion does not affect withdrawals.</p>
+          </div>
+          <CheckSquare size={20} className={withdrawalSettings?.task_completion_requirement_enabled ? 'text-emerald-400' : 'text-gray-600'} />
+        </div>
+
+        <div className="mb-4 space-y-2 text-xs">
+          <StatusRow
+            label="Current status"
+            value={withdrawalSettings ? (withdrawalSettings.task_completion_requirement_enabled ? 'ON - tasks required' : 'OFF - not required') : 'Not loaded'}
+            good={Boolean(withdrawalSettings?.task_completion_requirement_enabled)}
+          />
+          <StatusRow
+            label="Minimum completed tasks"
+            value={withdrawalSettings ? `${withdrawalSettings.minimum_completed_tasks} ${withdrawalSettings.minimum_completed_tasks === 1 ? 'task' : 'tasks'}` : 'Not loaded'}
+            good
+          />
+          {withdrawalSettings && <StatusRow label="Last updated" value={withdrawalSettings.updated_at ? formatDateTime(withdrawalSettings.updated_at) : 'Never'} good />}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-navy-50 px-3 py-3">
+          <span className="text-xs text-gray-300">Require task completion</span>
+          <button
+            type="button"
+            onClick={() => void handleToggleTaskCompletionRequirement()}
+            disabled={taskCompletionSaving || withdrawalSaving || !withdrawalSettings}
+            aria-pressed={Boolean(withdrawalSettings?.task_completion_requirement_enabled)}
+            aria-label="Toggle task completion requirement"
+            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.task_completion_requirement_enabled ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
+          >
+            <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${withdrawalSettings?.task_completion_requirement_enabled ? 'translate-x-5' : ''}`} />
+          </button>
+        </div>
+
+        <label className="mb-1 mt-3 block text-[11px] text-gray-500">Minimum Completed Tasks</label>
+        <div className="flex gap-2">
+          <input
+            type="number"
+            min={1}
+            max={10000}
+            step={1}
+            inputMode="numeric"
+            value={minCompletedTasksInput}
+            onChange={(e) => setMinCompletedTasksInput(e.target.value)}
+            placeholder={withdrawalSettings ? String(withdrawalSettings.minimum_completed_tasks) : '1'}
+            className="flex-1 rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60"
+          />
+          <button
+            type="button"
+            onClick={() => void handleSaveTaskCompletionRequirement()}
+            disabled={taskCompletionSaving || !withdrawalSettings || !minCompletedTasksInput.trim()}
+            className="flex items-center gap-2 rounded-xl border border-aurevix-electric/40 bg-aurevix-electric/15 px-4 py-2.5 text-sm font-semibold text-aurevix-sky disabled:opacity-50"
+          >
+            {taskCompletionSaving ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
+            {taskCompletionSaving ? 'Saving...' : 'Save'}
           </button>
         </div>
       </div>

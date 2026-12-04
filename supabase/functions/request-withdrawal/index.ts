@@ -11,6 +11,7 @@ import {
 } from '../_shared/config.ts';
 import {
   evaluateWithdrawalPlanUpgradeRequirement,
+  evaluateWithdrawalTaskCompletionRequirement,
   type WithdrawalPlanTier,
 } from '../_shared/core.ts';
 
@@ -23,6 +24,7 @@ const RPC_ERROR_CODES: Record<string, string> = {
   'Amount exceeds withdrawable balance': 'EXCEEDS_WITHDRAWABLE',
   FREE_MEMBER_BLOCKED: 'FREE_MEMBER_BLOCKED',
   NEXT_PLAN_UPGRADE_REQUIRED: 'NEXT_PLAN_UPGRADE_REQUIRED',
+  TASK_COMPLETION_REQUIRED: 'TASK_COMPLETION_REQUIRED',
 };
 
 type RequestBody = {
@@ -108,11 +110,35 @@ Deno.serve(async (req: Request) => {
     const supabase = getServiceSupabaseClient(supabaseUrl, serviceKey);
 
     // Defense-in-depth Edge Function enforcement before invoking the atomic SQL RPC.
-    const { data: settingsRow, error: settingsError } = await supabase
+    let settingsRow: {
+      free_withdrawal_enabled?: boolean | null;
+      minimum_withdrawal_ton?: number | string | null;
+      show_next_plan_upgrade_requirement?: boolean | null;
+      task_completion_requirement_enabled?: boolean | null;
+      minimum_completed_tasks?: number | string | null;
+    } | null = null;
+    let settingsError: { code?: string; message?: string } | null = null;
+
+    const fullSettingsRes = await supabase
       .from('withdrawal_settings')
-      .select('free_withdrawal_enabled, minimum_withdrawal_ton, show_next_plan_upgrade_requirement')
+      .select('free_withdrawal_enabled, minimum_withdrawal_ton, show_next_plan_upgrade_requirement, task_completion_requirement_enabled, minimum_completed_tasks')
       .eq('id', 1)
       .maybeSingle();
+
+    settingsRow = fullSettingsRes.data;
+    settingsError = fullSettingsRes.error;
+
+    if (settingsError?.code === '42703') {
+      const midSettingsRes = await supabase
+        .from('withdrawal_settings')
+        .select('free_withdrawal_enabled, minimum_withdrawal_ton, show_next_plan_upgrade_requirement')
+        .eq('id', 1)
+        .maybeSingle();
+      settingsRow = midSettingsRes.data
+        ? { ...midSettingsRes.data, task_completion_requirement_enabled: false, minimum_completed_tasks: 1 }
+        : null;
+      settingsError = midSettingsRes.error;
+    }
 
     if (settingsError && settingsError.code !== '42703') {
       console.error('withdrawal settings lookup failed:', settingsError.message);
@@ -122,22 +148,49 @@ Deno.serve(async (req: Request) => {
     const requireNextPlanUpgrade = Boolean(
       !settingsError && settingsRow?.show_next_plan_upgrade_requirement === true,
     );
+    const requireTaskCompletion = Boolean(
+      !settingsError && settingsRow?.task_completion_requirement_enabled === true,
+    );
+    const minCompletedTasks = Math.max(1, Math.floor(Number(settingsRow?.minimum_completed_tasks ?? 1) || 1));
 
-    if (requireNextPlanUpgrade) {
-      const [{ data: profileRow, error: profileError }, { data: planRows, error: plansError }] = await Promise.all([
+    if (requireNextPlanUpgrade || requireTaskCompletion) {
+      const minWithdrawalTon = Number(settingsRow?.minimum_withdrawal_ton);
+      if (Number.isFinite(minWithdrawalTon) && minWithdrawalTon > 0 && body.amount < minWithdrawalTon) {
+        return response({
+          error: 'MINIMUM_WITHDRAWAL',
+          min: minWithdrawalTon,
+        }, 400);
+      }
+
+      const [
+        { data: profileRow, error: profileError },
+        plansRes,
+        taskCompletionsRes,
+      ] = await Promise.all([
         supabase
           .from('profiles')
           .select('id, tg_id, plan_id, verified_deposit, total_deposited, free_withdrawal_override, is_banned')
           .eq('id', body.profileId)
           .eq('tg_id', body.tgId)
           .maybeSingle(),
-        supabase
-          .from('investment_plans')
-          .select('id, name, price, sort_order, mining_rate, is_active'),
+        requireNextPlanUpgrade
+          ? supabase
+              .from('investment_plans')
+              .select('id, name, price, sort_order, mining_rate, is_active')
+          : Promise.resolve({ data: [], error: null }),
+        requireTaskCompletion
+          ? supabase
+              .from('task_completions')
+              .select('task_id')
+              .eq('profile_id', body.profileId)
+          : Promise.resolve({ data: [], error: null }),
       ]);
 
-      if (profileError || plansError) {
-        console.error('withdrawal plan upgrade check failed:', profileError?.message ?? plansError?.message);
+      if (profileError || plansRes.error || taskCompletionsRes.error) {
+        console.error(
+          'withdrawal requirement check failed:',
+          profileError?.message ?? plansRes.error?.message ?? taskCompletionsRes.error?.message,
+        );
         return response({ error: 'SERVICE_UNAVAILABLE' }, 503);
       }
 
@@ -145,10 +198,25 @@ Deno.serve(async (req: Request) => {
         return response({ error: 'WITHDRAWAL_FAILED' }, 400);
       }
 
-      const upgradeEval = evaluateWithdrawalPlanUpgradeRequirement(
-        true,
-        (planRows ?? []) as WithdrawalPlanTier[],
-        profileRow.plan_id as string | null | undefined,
+      const upgradeEval = requireNextPlanUpgrade
+        ? evaluateWithdrawalPlanUpgradeRequirement(
+            true,
+            (plansRes.data ?? []) as WithdrawalPlanTier[],
+            profileRow.plan_id as string | null | undefined,
+          )
+        : { allowed: true, currentPlan: null, nextPlan: null };
+
+      const completedTasksCount = requireTaskCompletion
+        ? new Set(
+            (taskCompletionsRes.data ?? [])
+              .map((row: { task_id?: string | null }) => row.task_id)
+              .filter(Boolean),
+          ).size
+        : 0;
+      const taskEval = evaluateWithdrawalTaskCompletionRequirement(
+        requireTaskCompletion,
+        minCompletedTasks,
+        completedTasksCount,
       );
 
       const effectiveFreeWithdrawal =
@@ -161,15 +229,29 @@ Deno.serve(async (req: Request) => {
           currentPlanName: upgradeEval.currentPlan?.name ?? null,
           nextPlanName: upgradeEval.nextPlan?.name ?? null,
           nextPlanPrice: upgradeEval.nextPlan ? Number(upgradeEval.nextPlan.price) : null,
+          taskCompletionRequired: !taskEval.allowed,
+          completedTasks: taskEval.completedTasks,
+          requiredTasks: taskEval.requiredTasks,
         }, 400);
       }
 
-      if (!upgradeEval.allowed && upgradeEval.nextPlan) {
+      if (requireNextPlanUpgrade && !upgradeEval.allowed && upgradeEval.nextPlan) {
         return response({
           error: 'NEXT_PLAN_UPGRADE_REQUIRED',
           currentPlanName: upgradeEval.currentPlan?.name ?? null,
           nextPlanName: upgradeEval.nextPlan.name,
           nextPlanPrice: Number(upgradeEval.nextPlan.price),
+          taskCompletionRequired: !taskEval.allowed,
+          completedTasks: taskEval.completedTasks,
+          requiredTasks: taskEval.requiredTasks,
+        }, 400);
+      }
+
+      if (requireTaskCompletion && !taskEval.allowed) {
+        return response({
+          error: 'TASK_COMPLETION_REQUIRED',
+          completedTasks: taskEval.completedTasks,
+          requiredTasks: taskEval.requiredTasks,
         }, 400);
       }
     }
@@ -194,6 +276,8 @@ Deno.serve(async (req: Request) => {
           currentPlanName: data.current_plan_name,
           nextPlanName: data.next_plan_name,
           nextPlanPrice: data.next_plan_price,
+          completedTasks: data.completed_tasks,
+          requiredTasks: data.required_tasks,
         }, 400);
       }
       return response({ error: 'WITHDRAWAL_FAILED' }, 400);

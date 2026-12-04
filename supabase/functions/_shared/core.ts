@@ -771,7 +771,7 @@ export const PUBLIC_CATALOG_SELECT_FIELDS: Record<PublicCatalogResource, string>
   spin_prizes: 'id, prize_value, label, prize_order, color, is_active',
   deposit_settings: 'id, ton_receiving_address, updated_at',
   swap_settings: 'avx_reference_price_usd, mnx_to_ton_rate, ton_to_mnx_rate, rate_mode, swap_fee_mnx, swap_fee_ton, fee_type, fee_percentage, min_swap_amount, max_swap_amount, swaps_enabled',
-  withdrawal_settings: 'id, minimum_withdrawal_ton, free_withdrawal_enabled, show_next_plan_upgrade_requirement',
+  withdrawal_settings: 'id, minimum_withdrawal_ton, free_withdrawal_enabled, show_next_plan_upgrade_requirement, task_completion_requirement_enabled, minimum_completed_tasks',
 };
 
 export function parsePublicCatalogRequest(
@@ -1466,6 +1466,29 @@ export function evaluateWithdrawalPlanUpgradeRequirement(
   }
 
   return { allowed: true, currentPlan, nextPlan: null };
+}
+
+export function evaluateWithdrawalTaskCompletionRequirement(
+  enabled: boolean,
+  minimumCompletedTasks: number,
+  completedTasksCount: number,
+): { allowed: boolean; requiredTasks: number; completedTasks: number } {
+  const requiredTasks = Number.isInteger(minimumCompletedTasks) && minimumCompletedTasks >= 1
+    ? minimumCompletedTasks
+    : 1;
+  const completedTasks = Number.isFinite(completedTasksCount) && completedTasksCount > 0
+    ? Math.floor(completedTasksCount)
+    : 0;
+
+  if (!enabled) {
+    return { allowed: true, requiredTasks, completedTasks };
+  }
+
+  return {
+    allowed: completedTasks >= requiredTasks,
+    requiredTasks,
+    completedTasks,
+  };
 }
 
 export type SpinPrizeValidationRow = {

@@ -129,6 +129,19 @@ Deno.serve(async (req: Request) => {
           .eq('id', 1)
           .maybeSingle();
         if (error?.code === '42703') {
+          const { data: midData, error: midError } = await supabase
+            .from('withdrawal_settings')
+            .select('id, minimum_withdrawal_ton, free_withdrawal_enabled, show_next_plan_upgrade_requirement')
+            .eq('id', 1)
+            .maybeSingle();
+          if (!midError) {
+            return {
+              resource: parsed.resource,
+              item: midData
+                ? { ...midData, task_completion_requirement_enabled: false, minimum_completed_tasks: 1 }
+                : null,
+            };
+          }
           const { data: fallbackData, error: fallbackError } = await supabase
             .from('withdrawal_settings')
             .select('id, minimum_withdrawal_ton, free_withdrawal_enabled')
@@ -139,7 +152,14 @@ Deno.serve(async (req: Request) => {
           }
           return {
             resource: parsed.resource,
-            item: fallbackData ? { ...fallbackData, show_next_plan_upgrade_requirement: false } : null,
+            item: fallbackData
+              ? {
+                  ...fallbackData,
+                  show_next_plan_upgrade_requirement: false,
+                  task_completion_requirement_enabled: false,
+                  minimum_completed_tasks: 1,
+                }
+              : null,
           };
         }
         if (error) {
