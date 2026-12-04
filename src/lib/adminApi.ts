@@ -1006,11 +1006,13 @@ export type WithdrawalSettings = {
   show_next_plan_upgrade_requirement: boolean;
   task_completion_requirement_enabled: boolean;
   minimum_completed_tasks: number;
+  task_upgrade_requirement_enabled: boolean;
   minimum_withdrawal_ton: number;
   updated_at: string | null;
   updated_by: string | null;
   schemaOutdated?: boolean;
   taskCompletionSchemaOutdated?: boolean;
+  taskUpgradeSchemaOutdated?: boolean;
 };
 
 export async function fetchWithdrawalSettings(): Promise<WithdrawalSettings | null> {
@@ -1018,6 +1020,7 @@ export async function fetchWithdrawalSettings(): Promise<WithdrawalSettings | nu
     withdrawalSettings: WithdrawalSettings | null;
     schemaOutdated?: boolean;
     taskCompletionSchemaOutdated?: boolean;
+    taskUpgradeSchemaOutdated?: boolean;
   }>('withdrawal-settings');
   const settings = result.data?.withdrawalSettings ?? null;
   if (!settings) return null;
@@ -1029,8 +1032,10 @@ export async function fetchWithdrawalSettings(): Promise<WithdrawalSettings | nu
     minimum_completed_tasks: Number.isInteger(minimumCompletedTasks) && minimumCompletedTasks >= 1
       ? minimumCompletedTasks
       : 1,
+    task_upgrade_requirement_enabled: Boolean(settings.task_upgrade_requirement_enabled),
     schemaOutdated: Boolean(result.data?.schemaOutdated),
     taskCompletionSchemaOutdated: Boolean(result.data?.taskCompletionSchemaOutdated),
+    taskUpgradeSchemaOutdated: Boolean(result.data?.taskUpgradeSchemaOutdated),
   };
 }
 
@@ -1094,6 +1099,29 @@ export async function updateTaskCompletionRequirement(
   } catch (error) {
     console.error('task completion requirement update failed', error);
     return { error: 'Could not update task completion requirement setting. Please try again.' };
+  }
+}
+
+export async function updateTaskUpgradeRequirement(
+  enabled: boolean,
+  updatedBy?: string,
+): Promise<{ error: string | null; settings?: WithdrawalSettings }> {
+  const adminSecret = getAdminSecret();
+  if (!adminSecret) return { error: 'Not authenticated' };
+  try {
+    const { data, error } = await supabase.functions.invoke('admin-withdrawal-action', {
+      body: {
+        action: 'update-task-upgrade-requirement',
+        enabled,
+        updatedBy: updatedBy ?? 'admin',
+      },
+      headers: { 'x-admin-secret': adminSecret },
+    });
+    if (error || data?.error) return { error: await getFunctionError(error, data, 'Could not update task upgrade requirement setting.') };
+    return { error: null, settings: data?.withdrawalSettings as WithdrawalSettings | undefined };
+  } catch (error) {
+    console.error('task upgrade requirement update failed', error);
+    return { error: 'Could not update task upgrade requirement setting. Please try again.' };
   }
 }
 

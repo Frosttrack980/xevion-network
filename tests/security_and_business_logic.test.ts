@@ -9,6 +9,7 @@ import {
   buildTransactionOrFilters,
   calculateAllTimeSpinAwarded,
   constantTimeEqual,
+  countEligibleTaskProgress,
   crc16xmodem,
   createTtlCoalescer,
   dailyMiningRateToHourly,
@@ -16,6 +17,7 @@ import {
   escapeHtml,
   evaluateWithdrawalPlanUpgradeRequirement,
   evaluateWithdrawalTaskCompletionRequirement,
+  evaluateWithdrawalTaskUpgradeRequirement,
   fetchWithTimeout,
   getEnvValue,
   hourlyMiningRateToDaily,
@@ -98,6 +100,7 @@ import {
   resolveVerifyDepositInvokeResult,
 } from '../src/lib/depositHelpers.ts';
 import {
+  countEligibleTaskProgressClient,
   formatPlanPrice,
   resolveNextUpgradePlan,
   resolvePrimaryWithdrawalWarning,
@@ -3113,8 +3116,8 @@ describe('Show Next Plan Upgrade Requirement withdrawal setting', () => {
     const warningBlock = withdrawScreenSrc.slice(activeWarningIdx, activeWarningEndIdx + 10);
     const cardClassMatches = warningBlock.match(/flex items-start gap-2 mb-3 text-red-400 bg-red-500\/10 border border-red-500\/20 rounded-xl p-3/g) ?? [];
     const iconMatches = warningBlock.match(/<AlertCircle size=\{15\} className="flex-shrink-0 mt-0\.5" \/>/g) ?? [];
-    expect(cardClassMatches.length).toBe(5);
-    expect(iconMatches.length).toBe(5);
+    expect(cardClassMatches.length).toBe(6);
+    expect(iconMatches.length).toBe(6);
 
     // Mutually exclusive ternary chain renders only one activeWarning in form and confirm screens
     expect(withdrawScreenSrc.match(/\{activeWarning\}/g)?.length ?? 0).toBe(2);
@@ -4690,6 +4693,399 @@ describe('Task Completion Requirement withdrawal setting & enforcement', () => {
     }
   });
 });
+
+describe('Task Upgrade Requirement withdrawal setting & enforcement', () => {
+  test('database migration adds task_upgrade_requirement_enabled, enforces 5-tier priority after fixed Task Completion Requirement, and locks RPC to service_role', () => {
+    const migrationsDir = path.join(process.cwd(), 'supabase/migrations');
+    const migrationFiles = fs.readdirSync(migrationsDir).filter((name) => name.endsWith('.sql')).sort();
+    const timestamps = migrationFiles.map((name) => name.split('_')[0]);
+    expect(new Set(timestamps).size).toBe(timestamps.length);
+
+    const migrationSql = fs.readFileSync(
+      path.join(migrationsDir, '20261221000000_task_upgrade_withdrawal_requirement.sql'),
+      'utf8',
+    );
+    expect(migrationSql).toContain('ADD COLUMN IF NOT EXISTS task_upgrade_requirement_enabled boolean NOT NULL DEFAULT false');
+
+    // Enforce 5-tier priority order inside public.request_withdrawal:
+    // Minimum Withdrawal -> Deposit Requirement -> Next Plan Upgrade -> Task Completion Requirement -> Task Upgrade Requirement
+    const minIdx = migrationSql.indexOf("RETURN jsonb_build_object('error', 'MINIMUM_WITHDRAWAL'");
+    const depositIdx = migrationSql.indexOf("RETURN jsonb_build_object('error', 'FREE_MEMBER_BLOCKED')");
+    const upgradeIdx = migrationSql.indexOf("'error', 'NEXT_PLAN_UPGRADE_REQUIRED'");
+    const taskCompletionCheckIdx = migrationSql.indexOf('IF v_require_task_completion IS TRUE THEN');
+    const taskCompletionErrIdx = migrationSql.indexOf("'error', 'TASK_COMPLETION_REQUIRED'");
+    const taskUpgradeCheckIdx = migrationSql.indexOf('IF v_require_task_upgrade IS TRUE THEN');
+    const taskUpgradeErrIdx = migrationSql.indexOf("'error', 'TASK_UPGRADE_REQUIRED'");
+    const insertIdx = migrationSql.indexOf('INSERT INTO withdrawal_requests');
+    const updateIdx = migrationSql.indexOf('UPDATE profiles');
+
+    expect(minIdx).toBeGreaterThan(-1);
+    expect(depositIdx).toBeGreaterThan(minIdx);
+    expect(upgradeIdx).toBeGreaterThan(depositIdx);
+    expect(taskCompletionCheckIdx).toBeGreaterThan(upgradeIdx);
+    expect(taskCompletionErrIdx).toBeGreaterThan(taskCompletionCheckIdx);
+    expect(taskUpgradeCheckIdx).toBeGreaterThan(taskCompletionErrIdx);
+    expect(taskUpgradeErrIdx).toBeGreaterThan(taskUpgradeCheckIdx);
+    expect(insertIdx).toBeGreaterThan(taskUpgradeErrIdx);
+    expect(updateIdx).toBeGreaterThan(taskUpgradeErrIdx);
+
+    // Fixed Task Completion Requirement remains unchanged
+    expect(migrationSql).toContain('SELECT COUNT(DISTINCT tc.task_id)::integer');
+    // Task Upgrade Requirement excludes first_withdrawal before first paid withdrawal and respects channel_join_request channel_id
+    expect(migrationSql).toContain("t.verification_type IS DISTINCT FROM 'first_withdrawal'");
+    expect(migrationSql).toContain("t.verification_type IS DISTINCT FROM 'channel_join_request'");
+    expect(migrationSql).toContain("'required_tasks', COALESCE(v_completed_eligible_tasks, 0) + 1");
+    expect(migrationSql).toContain("'total_eligible_tasks', v_total_eligible_tasks");
+
+    // Preserve service_role-only execution lock
+    expect(migrationSql).toContain('REVOKE ALL ON FUNCTION public.request_withdrawal(uuid, numeric, text, bigint) FROM PUBLIC, anon, authenticated;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.request_withdrawal(uuid, numeric, text, bigint) TO service_role;');
+  });
+
+  test('countEligibleTaskProgress (backend and client) counts eligible active tasks accurately', () => {
+    const sampleTasks = [
+      { id: 't1', is_active: true, verification_type: null, verification_channel_id: null },
+      { id: 't2', is_active: true, verification_type: 'channel_join_request', verification_channel_id: '-100111' },
+      { id: 't3', is_active: true, verification_type: 'first_withdrawal', verification_channel_id: null },
+      { id: 't4', is_active: false, verification_type: null, verification_channel_id: null },
+      { id: 't5', is_active: true, verification_type: 'first_deposit', verification_channel_id: null },
+    ];
+    const completions = [
+      { task_id: 't1', channel_id: null },
+      // Mismatched channel_id for channel_join_request must not count as completed
+      { task_id: 't2', channel_id: '-100999' },
+      // Inactive task completion must not inflate eligible total/completed count
+      { task_id: 't4', channel_id: null },
+    ];
+
+    const beforePaid = countEligibleTaskProgress({
+      tasks: sampleTasks,
+      completions,
+      hasPaidWithdrawal: false,
+    });
+    const beforePaidClient = countEligibleTaskProgressClient({
+      tasks: sampleTasks,
+      completions,
+      hasPaidWithdrawal: false,
+    });
+    // Eligible before paid withdrawal: t1, t2, t5 (3 total; only t1 completed)
+    expect(beforePaid).toEqual({ totalEligibleTasks: 3, completedEligibleTasks: 1 });
+    expect(beforePaidClient).toEqual(beforePaid);
+
+    // Matching channel_id counts t2; after a paid withdrawal t3 is also eligible
+    const afterPaid = countEligibleTaskProgress({
+      tasks: sampleTasks,
+      completions: [
+        { task_id: 't1', channel_id: null },
+        { task_id: 't2', channel_id: '-100111' },
+        { task_id: 't5', channel_id: null },
+      ],
+      hasPaidWithdrawal: true,
+    });
+    const afterPaidClient = countEligibleTaskProgressClient({
+      tasks: sampleTasks,
+      completions: [
+        { task_id: 't1', channel_id: null },
+        { task_id: 't2', channel_id: '-100111' },
+        { task_id: 't5', channel_id: null },
+      ],
+      hasPaidWithdrawal: true,
+    });
+    expect(afterPaid).toEqual({ totalEligibleTasks: 4, completedEligibleTasks: 3 });
+    expect(afterPaidClient).toEqual(afterPaid);
+  });
+
+  test('evaluateWithdrawalTaskUpgradeRequirement progresses +1 until all eligible tasks are completed, and never applies when OFF', () => {
+    // OFF -> never blocks
+    expect(evaluateWithdrawalTaskUpgradeRequirement({
+      enabled: false,
+      completedEligibleTasks: 0,
+      totalEligibleTasks: 8,
+    })).toEqual({
+      allowed: true,
+      completedTasks: 0,
+      requiredTasks: 0,
+      totalEligibleTasks: 8,
+    });
+
+    // ON -> progressive +1 requirement
+    expect(evaluateWithdrawalTaskUpgradeRequirement({
+      enabled: true,
+      completedEligibleTasks: 4,
+      totalEligibleTasks: 7,
+    })).toEqual({
+      allowed: false,
+      completedTasks: 4,
+      requiredTasks: 5,
+      totalEligibleTasks: 7,
+    });
+
+    expect(evaluateWithdrawalTaskUpgradeRequirement({
+      enabled: true,
+      completedEligibleTasks: 5,
+      totalEligibleTasks: 7,
+    })).toEqual({
+      allowed: false,
+      completedTasks: 5,
+      requiredTasks: 6,
+      totalEligibleTasks: 7,
+    });
+
+    expect(evaluateWithdrawalTaskUpgradeRequirement({
+      enabled: true,
+      completedEligibleTasks: 6,
+      totalEligibleTasks: 7,
+    })).toEqual({
+      allowed: false,
+      completedTasks: 6,
+      requiredTasks: 7,
+      totalEligibleTasks: 7,
+    });
+
+    // All eligible tasks completed -> no longer blocks withdrawals
+    expect(evaluateWithdrawalTaskUpgradeRequirement({
+      enabled: true,
+      completedEligibleTasks: 7,
+      totalEligibleTasks: 7,
+    })).toEqual({
+      allowed: true,
+      completedTasks: 7,
+      requiredTasks: 7,
+      totalEligibleTasks: 7,
+    });
+
+    // Zero eligible tasks -> does not deadlock withdrawals
+    expect(evaluateWithdrawalTaskUpgradeRequirement({
+      enabled: true,
+      completedEligibleTasks: 0,
+      totalEligibleTasks: 0,
+    })).toEqual({
+      allowed: true,
+      completedTasks: 0,
+      requiredTasks: 0,
+      totalEligibleTasks: 0,
+    });
+  });
+
+  test('resolvePrimaryWithdrawalWarning tests both independent task settings, 5-tier priority order, and fixed+upgrade interaction', () => {
+    const base = {
+      amount: 10,
+      minWithdrawal: 5,
+      freeWithdrawalEnabled: false,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: true,
+      totalDeposited: 20,
+      showNextPlanUpgradeRequirement: false,
+      hasNextPlan: false,
+    };
+
+    // Priority 1..4 still take precedence over Task Upgrade Requirement
+    expect(resolvePrimaryWithdrawalWarning({
+      ...base,
+      amount: 2,
+      verifiedDeposit: false,
+      totalDeposited: 0,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: true,
+      taskCompletionRequirementEnabled: true,
+      minimumCompletedTasks: 4,
+      completedTasksCount: 0,
+      taskUpgradeRequirementEnabled: true,
+      completedEligibleTasksCount: 0,
+      totalEligibleTasksCount: 8,
+    })).toBe('minimum_withdrawal');
+
+    expect(resolvePrimaryWithdrawalWarning({
+      ...base,
+      verifiedDeposit: false,
+      totalDeposited: 0,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: true,
+      taskCompletionRequirementEnabled: true,
+      minimumCompletedTasks: 4,
+      completedTasksCount: 0,
+      taskUpgradeRequirementEnabled: true,
+      completedEligibleTasksCount: 0,
+      totalEligibleTasksCount: 8,
+    })).toBe('deposit_required');
+
+    expect(resolvePrimaryWithdrawalWarning({
+      ...base,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: true,
+      taskCompletionRequirementEnabled: true,
+      minimumCompletedTasks: 4,
+      completedTasksCount: 0,
+      taskUpgradeRequirementEnabled: true,
+      completedEligibleTasksCount: 0,
+      totalEligibleTasksCount: 8,
+    })).toBe('next_plan_upgrade');
+
+    // Interaction example with fixed minimum = 4, Task Upgrade Requirement = ON, 7 eligible tasks:
+    // 3 completed => fixed minimum 4 required
+    expect(resolvePrimaryWithdrawalWarning({
+      ...base,
+      taskCompletionRequirementEnabled: true,
+      minimumCompletedTasks: 4,
+      completedTasksCount: 3,
+      taskUpgradeRequirementEnabled: true,
+      completedEligibleTasksCount: 3,
+      totalEligibleTasksCount: 7,
+    })).toBe('task_completion_required');
+
+    // 4 completed => fixed minimum satisfied -> upgrade requirement 5
+    expect(resolvePrimaryWithdrawalWarning({
+      ...base,
+      taskCompletionRequirementEnabled: true,
+      minimumCompletedTasks: 4,
+      completedTasksCount: 4,
+      taskUpgradeRequirementEnabled: true,
+      completedEligibleTasksCount: 4,
+      totalEligibleTasksCount: 7,
+    })).toBe('task_upgrade_required');
+
+    // 5 completed => upgrade requirement 6
+    expect(resolvePrimaryWithdrawalWarning({
+      ...base,
+      taskCompletionRequirementEnabled: true,
+      minimumCompletedTasks: 4,
+      completedTasksCount: 5,
+      taskUpgradeRequirementEnabled: true,
+      completedEligibleTasksCount: 5,
+      totalEligibleTasksCount: 7,
+    })).toBe('task_upgrade_required');
+
+    // 7 completed (all eligible tasks) => allowed
+    expect(resolvePrimaryWithdrawalWarning({
+      ...base,
+      taskCompletionRequirementEnabled: true,
+      minimumCompletedTasks: 4,
+      completedTasksCount: 7,
+      taskUpgradeRequirementEnabled: true,
+      completedEligibleTasksCount: 7,
+      totalEligibleTasksCount: 7,
+    })).toBeNull();
+
+    // Independent setting A: Fixed ON (min 4), Task Upgrade OFF -> 4 completed passes even if 7 eligible exist
+    expect(resolvePrimaryWithdrawalWarning({
+      ...base,
+      taskCompletionRequirementEnabled: true,
+      minimumCompletedTasks: 4,
+      completedTasksCount: 4,
+      taskUpgradeRequirementEnabled: false,
+      completedEligibleTasksCount: 4,
+      totalEligibleTasksCount: 7,
+    })).toBeNull();
+
+    // Independent setting B: Fixed OFF (min 4), Task Upgrade ON -> 2 completed (< 7 eligible) blocks with task_upgrade_required
+    expect(resolvePrimaryWithdrawalWarning({
+      ...base,
+      taskCompletionRequirementEnabled: false,
+      minimumCompletedTasks: 4,
+      completedTasksCount: 2,
+      taskUpgradeRequirementEnabled: true,
+      completedEligibleTasksCount: 2,
+      totalEligibleTasksCount: 7,
+    })).toBe('task_upgrade_required');
+
+    // Independent setting B completed all eligible -> allowed
+    expect(resolvePrimaryWithdrawalWarning({
+      ...base,
+      taskCompletionRequirementEnabled: false,
+      minimumCompletedTasks: 4,
+      completedTasksCount: 7,
+      taskUpgradeRequirementEnabled: true,
+      completedEligibleTasksCount: 7,
+      totalEligibleTasksCount: 7,
+    })).toBeNull();
+
+    // Both OFF -> 0 completed allowed
+    expect(resolvePrimaryWithdrawalWarning({
+      ...base,
+      taskCompletionRequirementEnabled: false,
+      minimumCompletedTasks: 4,
+      completedTasksCount: 0,
+      taskUpgradeRequirementEnabled: false,
+      completedEligibleTasksCount: 0,
+      totalEligibleTasksCount: 7,
+    })).toBeNull();
+  });
+
+  test('Task Upgrade Requirement Edge Functions, Admin UI placement, WithdrawScreen warning, and EN/RU/ES translations are wired end-to-end', () => {
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.withdrawal_settings).toContain('task_upgrade_requirement_enabled');
+
+    const publicCatalogSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/public-catalog/index.ts'), 'utf8');
+    expect(publicCatalogSrc).toContain('task_upgrade_requirement_enabled: false');
+
+    const adminReadSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/admin-read/index.ts'), 'utf8');
+    expect(adminReadSrc).toContain('task_upgrade_requirement_enabled');
+    expect(adminReadSrc).toContain('taskUpgradeSchemaOutdated');
+
+    const adminWithdrawalActionSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/admin-withdrawal-action/index.ts'), 'utf8');
+    expect(adminWithdrawalActionSrc).toContain("body.action === 'update-task-upgrade-requirement'");
+    expect(adminWithdrawalActionSrc).toContain('task_upgrade_requirement_enabled: body.enabled');
+
+    const requestWithdrawalSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/request-withdrawal/index.ts'), 'utf8');
+    expect(requestWithdrawalSrc).toContain("TASK_UPGRADE_REQUIRED: 'TASK_UPGRADE_REQUIRED'");
+    expect(requestWithdrawalSrc).toContain('countEligibleTaskProgress');
+    expect(requestWithdrawalSrc).toContain('evaluateWithdrawalTaskUpgradeRequirement');
+    expect(requestWithdrawalSrc).toContain("error: 'TASK_UPGRADE_REQUIRED'");
+    expect(requestWithdrawalSrc).toContain('totalEligibleTasks');
+
+    // Priority order in request-withdrawal Edge Function precheck
+    const rwUpgradeIdx = requestWithdrawalSrc.indexOf("error: 'NEXT_PLAN_UPGRADE_REQUIRED'");
+    const rwTaskCompIdx = requestWithdrawalSrc.indexOf("error: 'TASK_COMPLETION_REQUIRED'");
+    const rwTaskUpgradeIdx = requestWithdrawalSrc.indexOf("error: 'TASK_UPGRADE_REQUIRED'");
+    expect(rwUpgradeIdx).toBeGreaterThan(-1);
+    expect(rwTaskCompIdx).toBeGreaterThan(rwUpgradeIdx);
+    expect(rwTaskUpgradeIdx).toBeGreaterThan(rwTaskCompIdx);
+
+    // Admin UI placement: directly below Task Completion Requirement and above Minimum Withdrawal
+    const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+    const upgradeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Show Next Plan Upgrade Requirement</h3>');
+    const taskCompIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Task Completion Requirement</h3>');
+    const taskUpgradeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Task Upgrade Requirement</h3>');
+    const minIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Minimum Withdrawal</h3>');
+    expect(upgradeIdx).toBeGreaterThan(-1);
+    expect(taskCompIdx).toBeGreaterThan(upgradeIdx);
+    expect(taskUpgradeIdx).toBeGreaterThan(taskCompIdx);
+    expect(minIdx).toBeGreaterThan(taskUpgradeIdx);
+    expect(adminScreenSrc).toContain('aria-label="Toggle task upgrade requirement"');
+
+    const adminApiSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/adminApi.ts'), 'utf8');
+    expect(adminApiSrc).toContain('updateTaskUpgradeRequirement');
+    expect(adminApiSrc).toContain('taskUpgradeSchemaOutdated');
+
+    const apiSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/api.ts'), 'utf8');
+    expect(apiSrc).toContain("'TASK_UPGRADE_REQUIRED'");
+    expect(apiSrc).toContain('task_upgrade_requirement_enabled');
+    expect(apiSrc).toContain('taskUpgradeRequired');
+    expect(apiSrc).toContain('totalEligibleTasks');
+
+    const withdrawScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/WithdrawScreen.tsx'), 'utf8');
+    expect(withdrawScreenSrc).toContain('fetchTasksResult');
+    expect(withdrawScreenSrc).toContain('countEligibleTaskProgressClient');
+    expect(withdrawScreenSrc).toContain('showTaskUpgradeNotice');
+    expect(withdrawScreenSrc).toContain("result.error === 'TASK_UPGRADE_REQUIRED'");
+    expect(withdrawScreenSrc).toContain('t.task_upgrade_required_title');
+
+    // Warning render priority in WithdrawScreen: Task Upgrade Requirement comes after Task Completion Requirement
+    const wsTaskCompIdx = withdrawScreenSrc.indexOf('showTaskCompletionNotice ? (');
+    const wsTaskUpgradeIdx = withdrawScreenSrc.indexOf('showTaskUpgradeNotice ? (');
+    expect(wsTaskCompIdx).toBeGreaterThan(-1);
+    expect(wsTaskUpgradeIdx).toBeGreaterThan(wsTaskCompIdx);
+
+    // All 3 translations exist and carry {completed}/{required} placeholders
+    for (const locale of ['en', 'ru', 'es'] as const) {
+      expect(translations[locale].task_upgrade_required_title.length).toBeGreaterThan(5);
+      expect(translations[locale].task_upgrade_required_desc_one).toContain('{required}');
+      expect(translations[locale].task_upgrade_required_desc_one).toContain('{completed}');
+      expect(translations[locale].task_upgrade_required_desc).toContain('{required}');
+      expect(translations[locale].task_upgrade_required_desc).toContain('{completed}');
+    }
+  });
+});
+
 
 
 

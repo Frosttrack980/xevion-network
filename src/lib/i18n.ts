@@ -171,6 +171,9 @@ export type Translations = {
   task_completion_required_title: string;
   task_completion_required_desc_one: string;
   task_completion_required_desc: string;
+  task_upgrade_required_title: string;
+  task_upgrade_required_desc_one: string;
+  task_upgrade_required_desc: string;
   approved: string;
   paid: string;
   rejected: string;
@@ -546,6 +549,9 @@ const en: Translations = {
   task_completion_required_title: 'Task Completion Required',
   task_completion_required_desc_one: 'Complete at least {required} task to unlock withdrawals ({completed}/{required} completed).',
   task_completion_required_desc: 'Complete at least {required} tasks to unlock withdrawals ({completed}/{required} completed).',
+  task_upgrade_required_title: 'Task Upgrade Required',
+  task_upgrade_required_desc_one: 'Complete {required} task to unlock withdrawals ({completed}/{required} completed).',
+  task_upgrade_required_desc: 'Complete {required} tasks to unlock withdrawals ({completed}/{required} completed).',
   approved: 'Approved',
   paid: 'Paid',
   rejected: 'Rejected',
@@ -907,6 +913,9 @@ const ru: Translations = {
   task_completion_required_title: 'Требуется выполнение заданий',
   task_completion_required_desc_one: 'Выполните как минимум {required} задание, чтобы разблокировать вывод средств (выполнено {completed} из {required}).',
   task_completion_required_desc: 'Выполните как минимум {required} заданий, чтобы разблокировать вывод средств (выполнено {completed} из {required}).',
+  task_upgrade_required_title: 'Требуется повышение по заданиям',
+  task_upgrade_required_desc_one: 'Выполните {required} задание, чтобы разблокировать вывод средств (выполнено {completed} из {required}).',
+  task_upgrade_required_desc: 'Выполните {required} заданий, чтобы разблокировать вывод средств (выполнено {completed} из {required}).',
   approved: 'Одобрено',
   paid: 'Выплачено',
   rejected: 'Отклонено',
@@ -1268,6 +1277,9 @@ const es: Translations = {
   task_completion_required_title: 'Se requiere completar tareas',
   task_completion_required_desc_one: 'Completa al menos {required} tarea para desbloquear los retiros ({completed}/{required} completadas).',
   task_completion_required_desc: 'Completa al menos {required} tareas para desbloquear los retiros ({completed}/{required} completadas).',
+  task_upgrade_required_title: 'Se requiere progreso de tareas',
+  task_upgrade_required_desc_one: 'Completa {required} tarea para desbloquear los retiros ({completed}/{required} completadas).',
+  task_upgrade_required_desc: 'Completa {required} tareas para desbloquear los retiros ({completed}/{required} completadas).',
   approved: 'Aprobado',
   paid: 'Pagado',
   rejected: 'Rechazado',

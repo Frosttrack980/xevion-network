@@ -98,6 +98,7 @@ export type PublicWithdrawalSettings = {
   show_next_plan_upgrade_requirement: boolean;
   task_completion_requirement_enabled: boolean;
   minimum_completed_tasks: number;
+  task_upgrade_requirement_enabled: boolean;
 };
 
 export type DepositSettings = {
@@ -437,12 +438,13 @@ export async function fetchTransactions(
   ) as Promise<Transaction[]>;
 }
 
-export async function fetchTasksResult(): Promise<{ data: Task[]; error: string | null }> {
+export async function fetchTasksResult(bypassCache = false): Promise<{ data: Task[]; error: string | null }> {
   if (isDemoMode()) return { data: getDemoTasks(), error: null };
   const { data, error } = await invokePublicCatalog<{ items?: Task[] }>(
     'tasks',
     undefined,
     'Could not load tasks. Please try again.',
+    bypassCache,
   );
   if (error) {
     return { data: [], error };
@@ -631,6 +633,7 @@ export async function fetchWithdrawalDisplaySettings(bypassCache = true): Promis
       show_next_plan_upgrade_requirement: false,
       task_completion_requirement_enabled: false,
       minimum_completed_tasks: 1,
+      task_upgrade_requirement_enabled: false,
     };
   }
   const { data, error } = await invokePublicCatalog<{ item?: PublicWithdrawalSettings | null }>(
@@ -651,6 +654,7 @@ export async function fetchWithdrawalDisplaySettings(bypassCache = true): Promis
     minimum_completed_tasks: Number.isInteger(minimumCompletedTasks) && minimumCompletedTasks >= 1
       ? minimumCompletedTasks
       : 1,
+    task_upgrade_requirement_enabled: Boolean(data.item.task_upgrade_requirement_enabled),
   };
 }
 
@@ -754,6 +758,7 @@ export type WithdrawalErrorCode =
   | 'FREE_MEMBER_BLOCKED'
   | 'NEXT_PLAN_UPGRADE_REQUIRED'
   | 'TASK_COMPLETION_REQUIRED'
+  | 'TASK_UPGRADE_REQUIRED'
   | 'TELEGRAM_REQUIRED'
   | 'IDENTITY_UNVERIFIED'
   | 'SERVICE_UNAVAILABLE'
@@ -763,7 +768,7 @@ export type WithdrawalErrorCode =
 const WITHDRAWAL_ERROR_CODES = new Set<string>([
   'AMOUNT_INVALID', 'MINIMUM_WITHDRAWAL', 'WALLET_REQUIRED', 'WALLET_INVALID', 'WALLET_MISMATCH',
   'DAILY_LIMIT', 'EXCEEDS_WITHDRAWABLE', 'FREE_MEMBER_BLOCKED', 'NEXT_PLAN_UPGRADE_REQUIRED',
-  'TASK_COMPLETION_REQUIRED', 'TELEGRAM_REQUIRED', 'IDENTITY_UNVERIFIED', 'SERVICE_UNAVAILABLE',
+  'TASK_COMPLETION_REQUIRED', 'TASK_UPGRADE_REQUIRED', 'TELEGRAM_REQUIRED', 'IDENTITY_UNVERIFIED', 'SERVICE_UNAVAILABLE',
   'WITHDRAWAL_FAILED', 'WITHDRAWAL_UNCONFIRMED',
 ]);
 
@@ -797,8 +802,10 @@ export async function submitWithdrawal(
   nextPlanName?: string | null;
   nextPlanPrice?: number | null;
   taskCompletionRequired?: boolean;
+  taskUpgradeRequired?: boolean;
   completedTasks?: number | null;
   requiredTasks?: number | null;
+  totalEligibleTasks?: number | null;
 }> {
   if (isDemoMode()) return { error: 'TELEGRAM_REQUIRED' };
   if (amount <= 0) return { error: 'AMOUNT_INVALID' };
@@ -837,8 +844,10 @@ export async function submitWithdrawal(
         nextPlanName: typeof body.nextPlanName === 'string' ? body.nextPlanName : null,
         nextPlanPrice: typeof body.nextPlanPrice === 'number' ? body.nextPlanPrice : null,
         taskCompletionRequired: typeof body.taskCompletionRequired === 'boolean' ? body.taskCompletionRequired : undefined,
+        taskUpgradeRequired: typeof body.taskUpgradeRequired === 'boolean' ? body.taskUpgradeRequired : undefined,
         completedTasks: typeof body.completedTasks === 'number' ? body.completedTasks : null,
         requiredTasks: typeof body.requiredTasks === 'number' ? body.requiredTasks : null,
+        totalEligibleTasks: typeof body.totalEligibleTasks === 'number' ? body.totalEligibleTasks : null,
       };
     }
 
@@ -865,8 +874,10 @@ export async function submitWithdrawal(
         nextPlanName: typeof data.nextPlanName === 'string' ? data.nextPlanName : null,
         nextPlanPrice: typeof data.nextPlanPrice === 'number' ? data.nextPlanPrice : null,
         taskCompletionRequired: typeof data.taskCompletionRequired === 'boolean' ? data.taskCompletionRequired : undefined,
+        taskUpgradeRequired: typeof data.taskUpgradeRequired === 'boolean' ? data.taskUpgradeRequired : undefined,
         completedTasks: typeof data.completedTasks === 'number' ? data.completedTasks : null,
         requiredTasks: typeof data.requiredTasks === 'number' ? data.requiredTasks : null,
+        totalEligibleTasks: typeof data.totalEligibleTasks === 'number' ? data.totalEligibleTasks : null,
       };
     }
     return { error: 'WITHDRAWAL_FAILED' };

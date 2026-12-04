@@ -55,7 +55,49 @@ export type PrimaryWithdrawalWarning =
   | 'minimum_withdrawal'
   | 'deposit_required'
   | 'next_plan_upgrade'
-  | 'task_completion_required';
+  | 'task_completion_required'
+  | 'task_upgrade_required';
+
+export function countEligibleTaskProgressClient(params: {
+  tasks: readonly {
+    id: string;
+    is_active?: boolean | null;
+    verification_type?: string | null;
+    verification_channel_id?: string | null;
+  }[];
+  completions: readonly {
+    task_id?: string | null;
+    channel_id?: string | null;
+  }[];
+  hasPaidWithdrawal: boolean;
+}): { totalEligibleTasks: number; completedEligibleTasks: number } {
+  let totalEligibleTasks = 0;
+  let completedEligibleTasks = 0;
+
+  for (const task of params.tasks) {
+    if (task.is_active === false) continue;
+
+    const isCompleted = params.completions.some(
+      (completion) =>
+        completion.task_id === task.id
+        && (
+          task.verification_type !== 'channel_join_request'
+          || (completion.channel_id ?? null) === (task.verification_channel_id ?? null)
+        ),
+    );
+
+    if (task.verification_type === 'first_withdrawal' && !params.hasPaidWithdrawal && !isCompleted) {
+      continue;
+    }
+
+    totalEligibleTasks += 1;
+    if (isCompleted) {
+      completedEligibleTasks += 1;
+    }
+  }
+
+  return { totalEligibleTasks, completedEligibleTasks };
+}
 
 export function resolvePrimaryWithdrawalWarning(params: {
   amount: number;
@@ -69,6 +111,9 @@ export function resolvePrimaryWithdrawalWarning(params: {
   taskCompletionRequirementEnabled?: boolean;
   minimumCompletedTasks?: number;
   completedTasksCount?: number;
+  taskUpgradeRequirementEnabled?: boolean;
+  completedEligibleTasksCount?: number;
+  totalEligibleTasksCount?: number;
 }): PrimaryWithdrawalWarning | null {
   if (
     params.minWithdrawal !== null
@@ -94,6 +139,19 @@ export function resolvePrimaryWithdrawalWarning(params: {
   const completedTasks = Math.max(0, Math.floor(params.completedTasksCount ?? 0));
   if (params.taskCompletionRequirementEnabled && completedTasks < requiredTasks) {
     return 'task_completion_required';
+  }
+
+  const totalEligible = Math.max(0, Math.floor(params.totalEligibleTasksCount ?? 0));
+  const completedEligible = Math.max(
+    0,
+    Math.floor(params.completedEligibleTasksCount ?? params.completedTasksCount ?? 0),
+  );
+  if (
+    params.taskUpgradeRequirementEnabled
+    && totalEligible > 0
+    && completedEligible < totalEligible
+  ) {
+    return 'task_upgrade_required';
   }
 
   return null;

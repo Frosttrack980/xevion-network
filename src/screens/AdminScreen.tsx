@@ -22,7 +22,7 @@ import {
   fetchBannedUsers, type BannedUser,
   fetchAdminSupportMessages, replyToSupportMessage, editSupportMessageReply, deleteSupportMessageReply,
   fetchDepositSettings, updateDepositSettings, validateTonAddress, fetchDepositAddressAuditLog,
-  fetchWithdrawalSettings, updateFreeWithdrawal, updateShowNextPlanUpgradeRequirement, updateTaskCompletionRequirement, updateMinimumWithdrawal, updateUserFreeWithdrawalOverride,
+  fetchWithdrawalSettings, updateFreeWithdrawal, updateShowNextPlanUpgradeRequirement, updateTaskCompletionRequirement, updateTaskUpgradeRequirement, updateMinimumWithdrawal, updateUserFreeWithdrawalOverride,
   fetchAdminSwapSettings, fetchSwapSettingsAuditLog, updateSwapSettings, updateSwapsEnabled, SWAP_AUDIT_PAGE_SIZE,
   type AdminSwapSettings, type SwapSettingsAuditEntry,
   type DepositSettings, type TonAddressDetails, type DepositAddressAuditEntry, type WithdrawalSettings,
@@ -371,6 +371,7 @@ function AdminSettingsTab() {
   const [withdrawalSaving, setWithdrawalSaving] = useState(false);
   const [nextPlanUpgradeSaving, setNextPlanUpgradeSaving] = useState(false);
   const [taskCompletionSaving, setTaskCompletionSaving] = useState(false);
+  const [taskUpgradeSaving, setTaskUpgradeSaving] = useState(false);
   const [minCompletedTasksInput, setMinCompletedTasksInput] = useState('1');
   const [withdrawalMessage, setWithdrawalMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [minWithdrawalInput, setMinWithdrawalInput] = useState('');
@@ -704,6 +705,25 @@ function AdminSettingsTab() {
     setWithdrawalSettings(result.settings);
     setMinCompletedTasksInput(String(result.settings.minimum_completed_tasks ?? value));
     setWithdrawalMessage({ type: 'success', text: 'Minimum completed tasks updated.' });
+  };
+
+  const handleToggleTaskUpgradeRequirement = async () => {
+    if (!withdrawalSettings) return;
+    setTaskUpgradeSaving(true);
+    setWithdrawalMessage(null);
+    const result = await updateTaskUpgradeRequirement(!withdrawalSettings.task_upgrade_requirement_enabled, 'admin');
+    setTaskUpgradeSaving(false);
+    if (result.error || !result.settings) {
+      setWithdrawalMessage({ type: 'error', text: result.error ?? 'Could not update task upgrade requirement setting.' });
+      return;
+    }
+    setWithdrawalSettings(result.settings);
+    setWithdrawalMessage({
+      type: 'success',
+      text: result.settings.task_upgrade_requirement_enabled
+        ? 'Task Upgrade Requirement is ON. After satisfying any fixed task minimum, members must complete one additional eligible task until all eligible tasks are completed.'
+        : 'Task Upgrade Requirement is OFF. Progressive task upgrade no longer blocks withdrawals.',
+    });
   };
 
   const handleSaveMinWithdrawal = async () => {
@@ -1163,6 +1183,48 @@ function AdminSettingsTab() {
           >
             {taskCompletionSaving ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
             {taskCompletionSaving ? 'Saving...' : 'Save'}
+          </button>
+        </div>
+      </div>
+
+      {withdrawalSettings?.taskUpgradeSchemaOutdated && (
+        <div className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2.5 text-xs text-amber-300">
+          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+          <span className="leading-relaxed">
+            Database migration <code className="font-mono">20261221000000_task_upgrade_withdrawal_requirement.sql</code> is pending. Apply it before enabling Task Upgrade Requirement.
+          </span>
+        </div>
+      )}
+
+      <div className="glass-card rounded-2xl p-4">
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold text-white">Task Upgrade Requirement</h3>
+            <p className="mt-1 text-xs text-gray-500">When ON, after satisfying the fixed Task Completion Requirement, members must complete one additional eligible task beyond their current completed count until all eligible tasks are completed.</p>
+          </div>
+          <TrendingUp size={20} className={withdrawalSettings?.task_upgrade_requirement_enabled ? 'text-emerald-400' : 'text-gray-600'} />
+        </div>
+
+        <div className="mb-4 space-y-2 text-xs">
+          <StatusRow
+            label="Current status"
+            value={withdrawalSettings ? (withdrawalSettings.task_upgrade_requirement_enabled ? 'ON - progressive task upgrade required' : 'OFF - not required') : 'Not loaded'}
+            good={Boolean(withdrawalSettings?.task_upgrade_requirement_enabled)}
+          />
+          {withdrawalSettings && <StatusRow label="Last updated" value={withdrawalSettings.updated_at ? formatDateTime(withdrawalSettings.updated_at) : 'Never'} good />}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-navy-50 px-3 py-3">
+          <span className="text-xs text-gray-300">Require task upgrade</span>
+          <button
+            type="button"
+            onClick={() => void handleToggleTaskUpgradeRequirement()}
+            disabled={taskUpgradeSaving || withdrawalSaving || !withdrawalSettings}
+            aria-pressed={Boolean(withdrawalSettings?.task_upgrade_requirement_enabled)}
+            aria-label="Toggle task upgrade requirement"
+            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.task_upgrade_requirement_enabled ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
+          >
+            <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${withdrawalSettings?.task_upgrade_requirement_enabled ? 'translate-x-5' : ''}`} />
           </button>
         </div>
       </div>

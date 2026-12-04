@@ -129,6 +129,19 @@ Deno.serve(async (req: Request) => {
           .eq('id', 1)
           .maybeSingle();
         if (error?.code === '42703') {
+          const { data: prevFullData, error: prevFullError } = await supabase
+            .from('withdrawal_settings')
+            .select('id, minimum_withdrawal_ton, free_withdrawal_enabled, show_next_plan_upgrade_requirement, task_completion_requirement_enabled, minimum_completed_tasks')
+            .eq('id', 1)
+            .maybeSingle();
+          if (!prevFullError) {
+            return {
+              resource: parsed.resource,
+              item: prevFullData
+                ? { ...prevFullData, task_upgrade_requirement_enabled: false }
+                : null,
+            };
+          }
           const { data: midData, error: midError } = await supabase
             .from('withdrawal_settings')
             .select('id, minimum_withdrawal_ton, free_withdrawal_enabled, show_next_plan_upgrade_requirement')
@@ -138,7 +151,12 @@ Deno.serve(async (req: Request) => {
             return {
               resource: parsed.resource,
               item: midData
-                ? { ...midData, task_completion_requirement_enabled: false, minimum_completed_tasks: 1 }
+                ? {
+                    ...midData,
+                    task_completion_requirement_enabled: false,
+                    minimum_completed_tasks: 1,
+                    task_upgrade_requirement_enabled: false,
+                  }
                 : null,
             };
           }
@@ -158,6 +176,7 @@ Deno.serve(async (req: Request) => {
                   show_next_plan_upgrade_requirement: false,
                   task_completion_requirement_enabled: false,
                   minimum_completed_tasks: 1,
+                  task_upgrade_requirement_enabled: false,
                 }
               : null,
           };

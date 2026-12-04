@@ -603,10 +603,23 @@ Deno.serve(async (req: Request) => {
     if (resource === 'withdrawal-settings') {
       const { data: settings, error: settingsError } = await supabase
         .from('withdrawal_settings')
-        .select('id, free_withdrawal_enabled, show_next_plan_upgrade_requirement, task_completion_requirement_enabled, minimum_completed_tasks, minimum_withdrawal_ton, updated_at, updated_by')
+        .select('id, free_withdrawal_enabled, show_next_plan_upgrade_requirement, task_completion_requirement_enabled, minimum_completed_tasks, task_upgrade_requirement_enabled, minimum_withdrawal_ton, updated_at, updated_by')
         .eq('id', 1)
         .maybeSingle();
       if (settingsError?.code === '42703') {
+        const { data: prevFullSettings, error: prevFullError } = await supabase
+          .from('withdrawal_settings')
+          .select('id, free_withdrawal_enabled, show_next_plan_upgrade_requirement, task_completion_requirement_enabled, minimum_completed_tasks, minimum_withdrawal_ton, updated_at, updated_by')
+          .eq('id', 1)
+          .maybeSingle();
+        if (!prevFullError) {
+          return response({
+            withdrawalSettings: prevFullSettings
+              ? { ...prevFullSettings, task_upgrade_requirement_enabled: false }
+              : null,
+            taskUpgradeSchemaOutdated: true,
+          });
+        }
         const { data: midSettings, error: midError } = await supabase
           .from('withdrawal_settings')
           .select('id, free_withdrawal_enabled, show_next_plan_upgrade_requirement, minimum_withdrawal_ton, updated_at, updated_by')
@@ -615,9 +628,15 @@ Deno.serve(async (req: Request) => {
         if (!midError) {
           return response({
             withdrawalSettings: midSettings
-              ? { ...midSettings, task_completion_requirement_enabled: false, minimum_completed_tasks: 1 }
+              ? {
+                  ...midSettings,
+                  task_completion_requirement_enabled: false,
+                  minimum_completed_tasks: 1,
+                  task_upgrade_requirement_enabled: false,
+                }
               : null,
             taskCompletionSchemaOutdated: true,
+            taskUpgradeSchemaOutdated: true,
           });
         }
         const { data: fallbackSettings, error: fallbackError } = await supabase
@@ -633,10 +652,12 @@ Deno.serve(async (req: Request) => {
                 show_next_plan_upgrade_requirement: false,
                 task_completion_requirement_enabled: false,
                 minimum_completed_tasks: 1,
+                task_upgrade_requirement_enabled: false,
               }
             : null,
           schemaOutdated: true,
           taskCompletionSchemaOutdated: true,
+          taskUpgradeSchemaOutdated: true,
         });
       }
       if (settingsError) return response({ error: 'Could not load withdrawal settings' }, 500);

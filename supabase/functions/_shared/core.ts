@@ -771,7 +771,7 @@ export const PUBLIC_CATALOG_SELECT_FIELDS: Record<PublicCatalogResource, string>
   spin_prizes: 'id, prize_value, label, prize_order, color, is_active',
   deposit_settings: 'id, ton_receiving_address, updated_at',
   swap_settings: 'avx_reference_price_usd, mnx_to_ton_rate, ton_to_mnx_rate, rate_mode, swap_fee_mnx, swap_fee_ton, fee_type, fee_percentage, min_swap_amount, max_swap_amount, swaps_enabled',
-  withdrawal_settings: 'id, minimum_withdrawal_ton, free_withdrawal_enabled, show_next_plan_upgrade_requirement, task_completion_requirement_enabled, minimum_completed_tasks',
+  withdrawal_settings: 'id, minimum_withdrawal_ton, free_withdrawal_enabled, show_next_plan_upgrade_requirement, task_completion_requirement_enabled, minimum_completed_tasks, task_upgrade_requirement_enabled',
 };
 
 export function parsePublicCatalogRequest(
@@ -1488,6 +1488,85 @@ export function evaluateWithdrawalTaskCompletionRequirement(
     allowed: completedTasks >= requiredTasks,
     requiredTasks,
     completedTasks,
+  };
+}
+
+export type EligibleTaskForWithdrawal = {
+  id: string;
+  is_active?: boolean | null;
+  verification_type?: string | null;
+  verification_channel_id?: string | null;
+};
+
+export type TaskCompletionForWithdrawal = {
+  task_id?: string | null;
+  channel_id?: string | null;
+};
+
+export function countEligibleTaskProgress(params: {
+  tasks: readonly EligibleTaskForWithdrawal[];
+  completions: readonly TaskCompletionForWithdrawal[];
+  hasPaidWithdrawal: boolean;
+}): { totalEligibleTasks: number; completedEligibleTasks: number } {
+  let totalEligibleTasks = 0;
+  let completedEligibleTasks = 0;
+
+  for (const task of params.tasks) {
+    if (task.is_active === false) continue;
+
+    const isCompleted = params.completions.some(
+      (completion) =>
+        completion.task_id === task.id
+        && (
+          task.verification_type !== 'channel_join_request'
+          || (completion.channel_id ?? null) === (task.verification_channel_id ?? null)
+        ),
+    );
+
+    if (task.verification_type === 'first_withdrawal' && !params.hasPaidWithdrawal && !isCompleted) {
+      continue;
+    }
+
+    totalEligibleTasks += 1;
+    if (isCompleted) {
+      completedEligibleTasks += 1;
+    }
+  }
+
+  return { totalEligibleTasks, completedEligibleTasks };
+}
+
+export function evaluateWithdrawalTaskUpgradeRequirement(params: {
+  enabled: boolean;
+  completedEligibleTasks: number;
+  totalEligibleTasks: number;
+}): {
+  allowed: boolean;
+  completedTasks: number;
+  requiredTasks: number;
+  totalEligibleTasks: number;
+} {
+  const totalEligibleTasks = Number.isFinite(params.totalEligibleTasks) && params.totalEligibleTasks > 0
+    ? Math.floor(params.totalEligibleTasks)
+    : 0;
+  const completedTasks = Number.isFinite(params.completedEligibleTasks) && params.completedEligibleTasks > 0
+    ? Math.min(Math.floor(params.completedEligibleTasks), totalEligibleTasks > 0 ? totalEligibleTasks : Math.floor(params.completedEligibleTasks))
+    : 0;
+
+  if (!params.enabled || totalEligibleTasks === 0 || completedTasks >= totalEligibleTasks) {
+    return {
+      allowed: true,
+      completedTasks,
+      requiredTasks: completedTasks,
+      totalEligibleTasks,
+    };
+  }
+
+  return {
+    allowed: false,
+    completedTasks,
+    requiredTasks: completedTasks + 1,
+    totalEligibleTasks,
   };
 }
 

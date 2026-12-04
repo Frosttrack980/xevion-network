@@ -40,7 +40,8 @@ Deno.serve(async (req: Request) => {
 
     const supabase = createClient(supabaseUrl, serviceKey);
 
-    const SELECT_FIELDS_FULL = 'id, free_withdrawal_enabled, show_next_plan_upgrade_requirement, task_completion_requirement_enabled, minimum_completed_tasks, minimum_withdrawal_ton, updated_at, updated_by';
+    const SELECT_FIELDS_FULL = 'id, free_withdrawal_enabled, show_next_plan_upgrade_requirement, task_completion_requirement_enabled, minimum_completed_tasks, task_upgrade_requirement_enabled, minimum_withdrawal_ton, updated_at, updated_by';
+    const SELECT_FIELDS_PREV_FULL = 'id, free_withdrawal_enabled, show_next_plan_upgrade_requirement, task_completion_requirement_enabled, minimum_completed_tasks, minimum_withdrawal_ton, updated_at, updated_by';
     const SELECT_FIELDS_MID = 'id, free_withdrawal_enabled, show_next_plan_upgrade_requirement, minimum_withdrawal_ton, updated_at, updated_by';
     const SELECT_FIELDS_BASE = 'id, free_withdrawal_enabled, minimum_withdrawal_ton, updated_at, updated_by';
 
@@ -55,6 +56,21 @@ Deno.serve(async (req: Request) => {
         return { data: fullRes.data, error: fullRes.error };
       }
 
+      const prevFullRes = await supabase
+        .from('withdrawal_settings')
+        .update(patch)
+        .eq('id', 1)
+        .select(SELECT_FIELDS_PREV_FULL)
+        .maybeSingle();
+      if (prevFullRes.error?.code !== '42703') {
+        return {
+          data: prevFullRes.data
+            ? { ...prevFullRes.data, task_upgrade_requirement_enabled: false }
+            : null,
+          error: prevFullRes.error,
+        };
+      }
+
       const midRes = await supabase
         .from('withdrawal_settings')
         .update(patch)
@@ -64,7 +80,12 @@ Deno.serve(async (req: Request) => {
       if (midRes.error?.code !== '42703') {
         return {
           data: midRes.data
-            ? { ...midRes.data, task_completion_requirement_enabled: false, minimum_completed_tasks: 1 }
+            ? {
+                ...midRes.data,
+                task_completion_requirement_enabled: false,
+                minimum_completed_tasks: 1,
+                task_upgrade_requirement_enabled: false,
+              }
             : null,
           error: midRes.error,
         };
@@ -83,6 +104,7 @@ Deno.serve(async (req: Request) => {
               show_next_plan_upgrade_requirement: false,
               task_completion_requirement_enabled: false,
               minimum_completed_tasks: 1,
+              task_upgrade_requirement_enabled: false,
             }
           : null,
         error: baseRes.error,
@@ -131,7 +153,7 @@ Deno.serve(async (req: Request) => {
         .maybeSingle();
 
       if (error?.code === '42703') {
-        const midRes = await supabase
+        const prevFullRes = await supabase
           .from('withdrawal_settings')
           .update({
             show_next_plan_upgrade_requirement: body.enabled,
@@ -139,19 +161,43 @@ Deno.serve(async (req: Request) => {
             updated_by: updatedBy,
           })
           .eq('id', 1)
-          .select(SELECT_FIELDS_MID)
+          .select(SELECT_FIELDS_PREV_FULL)
           .maybeSingle();
-        if (!midRes.error) {
-          settings = midRes.data
-            ? { ...midRes.data, task_completion_requirement_enabled: false, minimum_completed_tasks: 1 }
+        if (!prevFullRes.error) {
+          settings = prevFullRes.data
+            ? { ...prevFullRes.data, task_upgrade_requirement_enabled: false }
             : null;
           error = null;
-        } else if (midRes.error.code === '42703') {
-          return response({
-            error: 'Database migration for Show Next Plan Upgrade Requirement is pending. Apply pending migrations and try again.',
-          }, 409);
+        } else if (prevFullRes.error.code === '42703') {
+          const midRes = await supabase
+            .from('withdrawal_settings')
+            .update({
+              show_next_plan_upgrade_requirement: body.enabled,
+              updated_at: new Date().toISOString(),
+              updated_by: updatedBy,
+            })
+            .eq('id', 1)
+            .select(SELECT_FIELDS_MID)
+            .maybeSingle();
+          if (!midRes.error) {
+            settings = midRes.data
+              ? {
+                  ...midRes.data,
+                  task_completion_requirement_enabled: false,
+                  minimum_completed_tasks: 1,
+                  task_upgrade_requirement_enabled: false,
+                }
+              : null;
+            error = null;
+          } else if (midRes.error.code === '42703') {
+            return response({
+              error: 'Database migration for Show Next Plan Upgrade Requirement is pending. Apply pending migrations and try again.',
+            }, 409);
+          } else {
+            error = midRes.error;
+          }
         } else {
-          error = midRes.error;
+          error = prevFullRes.error;
         }
       }
 
@@ -177,7 +223,7 @@ Deno.serve(async (req: Request) => {
 
       const updatedBy = typeof body.updatedBy === 'string' ? body.updatedBy.trim() || null : null;
 
-      const { data: settings, error } = await supabase
+      let { data: settings, error } = await supabase
         .from('withdrawal_settings')
         .update({
           task_completion_requirement_enabled: body.enabled,
@@ -190,13 +236,67 @@ Deno.serve(async (req: Request) => {
         .maybeSingle();
 
       if (error?.code === '42703') {
-        return response({
-          error: 'Database migration for Task Completion Requirement is pending. Apply pending migrations and try again.',
-        }, 409);
+        const prevFullRes = await supabase
+          .from('withdrawal_settings')
+          .update({
+            task_completion_requirement_enabled: body.enabled,
+            minimum_completed_tasks: minimumCompletedTasks,
+            updated_at: new Date().toISOString(),
+            updated_by: updatedBy,
+          })
+          .eq('id', 1)
+          .select(SELECT_FIELDS_PREV_FULL)
+          .maybeSingle();
+        if (!prevFullRes.error) {
+          settings = prevFullRes.data
+            ? { ...prevFullRes.data, task_upgrade_requirement_enabled: false }
+            : null;
+          error = null;
+        } else if (prevFullRes.error.code === '42703') {
+          return response({
+            error: 'Database migration for Task Completion Requirement is pending. Apply pending migrations and try again.',
+          }, 409);
+        } else {
+          error = prevFullRes.error;
+        }
       }
       if (error) {
         console.error('task-completion-requirement update failed:', error);
         return response({ error: 'Could not update task completion requirement setting' }, 500);
+      }
+      if (!settings) {
+        return response({ error: 'Withdrawal settings row not found' }, 404);
+      }
+
+      return response({ withdrawalSettings: settings });
+    }
+
+    if (body.action === 'update-task-upgrade-requirement') {
+      if (typeof body.enabled !== 'boolean') {
+        return response({ error: 'Enabled must be true or false' }, 400);
+      }
+
+      const updatedBy = typeof body.updatedBy === 'string' ? body.updatedBy.trim() || null : null;
+
+      const { data: settings, error } = await supabase
+        .from('withdrawal_settings')
+        .update({
+          task_upgrade_requirement_enabled: body.enabled,
+          updated_at: new Date().toISOString(),
+          updated_by: updatedBy,
+        })
+        .eq('id', 1)
+        .select(SELECT_FIELDS_FULL)
+        .maybeSingle();
+
+      if (error?.code === '42703') {
+        return response({
+          error: 'Database migration for Task Upgrade Requirement is pending. Apply pending migrations and try again.',
+        }, 409);
+      }
+      if (error) {
+        console.error('task-upgrade-requirement update failed:', error);
+        return response({ error: 'Could not update task upgrade requirement setting' }, 500);
       }
       if (!settings) {
         return response({ error: 'Withdrawal settings row not found' }, 404);

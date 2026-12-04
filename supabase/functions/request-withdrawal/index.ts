@@ -10,8 +10,12 @@ import {
   verifyTelegramInitDataHmac,
 } from '../_shared/config.ts';
 import {
+  countEligibleTaskProgress,
   evaluateWithdrawalPlanUpgradeRequirement,
   evaluateWithdrawalTaskCompletionRequirement,
+  evaluateWithdrawalTaskUpgradeRequirement,
+  type EligibleTaskForWithdrawal,
+  type TaskCompletionForWithdrawal,
   type WithdrawalPlanTier,
 } from '../_shared/core.ts';
 
@@ -25,6 +29,7 @@ const RPC_ERROR_CODES: Record<string, string> = {
   FREE_MEMBER_BLOCKED: 'FREE_MEMBER_BLOCKED',
   NEXT_PLAN_UPGRADE_REQUIRED: 'NEXT_PLAN_UPGRADE_REQUIRED',
   TASK_COMPLETION_REQUIRED: 'TASK_COMPLETION_REQUIRED',
+  TASK_UPGRADE_REQUIRED: 'TASK_UPGRADE_REQUIRED',
 };
 
 type RequestBody = {
@@ -116,12 +121,13 @@ Deno.serve(async (req: Request) => {
       show_next_plan_upgrade_requirement?: boolean | null;
       task_completion_requirement_enabled?: boolean | null;
       minimum_completed_tasks?: number | string | null;
+      task_upgrade_requirement_enabled?: boolean | null;
     } | null = null;
     let settingsError: { code?: string; message?: string } | null = null;
 
     const fullSettingsRes = await supabase
       .from('withdrawal_settings')
-      .select('free_withdrawal_enabled, minimum_withdrawal_ton, show_next_plan_upgrade_requirement, task_completion_requirement_enabled, minimum_completed_tasks')
+      .select('free_withdrawal_enabled, minimum_withdrawal_ton, show_next_plan_upgrade_requirement, task_completion_requirement_enabled, minimum_completed_tasks, task_upgrade_requirement_enabled')
       .eq('id', 1)
       .maybeSingle();
 
@@ -129,15 +135,32 @@ Deno.serve(async (req: Request) => {
     settingsError = fullSettingsRes.error;
 
     if (settingsError?.code === '42703') {
-      const midSettingsRes = await supabase
+      const prevFullSettingsRes = await supabase
         .from('withdrawal_settings')
-        .select('free_withdrawal_enabled, minimum_withdrawal_ton, show_next_plan_upgrade_requirement')
+        .select('free_withdrawal_enabled, minimum_withdrawal_ton, show_next_plan_upgrade_requirement, task_completion_requirement_enabled, minimum_completed_tasks')
         .eq('id', 1)
         .maybeSingle();
-      settingsRow = midSettingsRes.data
-        ? { ...midSettingsRes.data, task_completion_requirement_enabled: false, minimum_completed_tasks: 1 }
+      settingsRow = prevFullSettingsRes.data
+        ? { ...prevFullSettingsRes.data, task_upgrade_requirement_enabled: false }
         : null;
-      settingsError = midSettingsRes.error;
+      settingsError = prevFullSettingsRes.error;
+
+      if (settingsError?.code === '42703') {
+        const midSettingsRes = await supabase
+          .from('withdrawal_settings')
+          .select('free_withdrawal_enabled, minimum_withdrawal_ton, show_next_plan_upgrade_requirement')
+          .eq('id', 1)
+          .maybeSingle();
+        settingsRow = midSettingsRes.data
+          ? {
+              ...midSettingsRes.data,
+              task_completion_requirement_enabled: false,
+              minimum_completed_tasks: 1,
+              task_upgrade_requirement_enabled: false,
+            }
+          : null;
+        settingsError = midSettingsRes.error;
+      }
     }
 
     if (settingsError && settingsError.code !== '42703') {
@@ -152,8 +175,11 @@ Deno.serve(async (req: Request) => {
       !settingsError && settingsRow?.task_completion_requirement_enabled === true,
     );
     const minCompletedTasks = Math.max(1, Math.floor(Number(settingsRow?.minimum_completed_tasks ?? 1) || 1));
+    const requireTaskUpgrade = Boolean(
+      !settingsError && settingsRow?.task_upgrade_requirement_enabled === true,
+    );
 
-    if (requireNextPlanUpgrade || requireTaskCompletion) {
+    if (requireNextPlanUpgrade || requireTaskCompletion || requireTaskUpgrade) {
       const minWithdrawalTon = Number(settingsRow?.minimum_withdrawal_ton);
       if (Number.isFinite(minWithdrawalTon) && minWithdrawalTon > 0 && body.amount < minWithdrawalTon) {
         return response({
@@ -166,6 +192,8 @@ Deno.serve(async (req: Request) => {
         { data: profileRow, error: profileError },
         plansRes,
         taskCompletionsRes,
+        activeTasksRes,
+        paidWithdrawalsRes,
       ] = await Promise.all([
         supabase
           .from('profiles')
@@ -178,18 +206,42 @@ Deno.serve(async (req: Request) => {
               .from('investment_plans')
               .select('id, name, price, sort_order, mining_rate, is_active')
           : Promise.resolve({ data: [], error: null }),
-        requireTaskCompletion
+        requireTaskCompletion || requireTaskUpgrade
           ? supabase
               .from('task_completions')
-              .select('task_id')
+              .select('task_id, channel_id')
               .eq('profile_id', body.profileId)
+          : Promise.resolve({ data: [], error: null }),
+        requireTaskUpgrade
+          ? supabase
+              .from('tasks')
+              .select('id, is_active, verification_type, verification_channel_id')
+              .eq('is_active', true)
+          : Promise.resolve({ data: [], error: null }),
+        requireTaskUpgrade
+          ? supabase
+              .from('withdrawal_requests')
+              .select('id')
+              .eq('profile_id', body.profileId)
+              .eq('status', 'paid')
+              .limit(1)
           : Promise.resolve({ data: [], error: null }),
       ]);
 
-      if (profileError || plansRes.error || taskCompletionsRes.error) {
+      if (
+        profileError
+        || plansRes.error
+        || taskCompletionsRes.error
+        || activeTasksRes.error
+        || paidWithdrawalsRes.error
+      ) {
         console.error(
           'withdrawal requirement check failed:',
-          profileError?.message ?? plansRes.error?.message ?? taskCompletionsRes.error?.message,
+          profileError?.message
+            ?? plansRes.error?.message
+            ?? taskCompletionsRes.error?.message
+            ?? activeTasksRes.error?.message
+            ?? paidWithdrawalsRes.error?.message,
         );
         return response({ error: 'SERVICE_UNAVAILABLE' }, 503);
       }
@@ -206,10 +258,11 @@ Deno.serve(async (req: Request) => {
           )
         : { allowed: true, currentPlan: null, nextPlan: null };
 
+      const completionRows = (taskCompletionsRes.data ?? []) as TaskCompletionForWithdrawal[];
       const completedTasksCount = requireTaskCompletion
         ? new Set(
-            (taskCompletionsRes.data ?? [])
-              .map((row: { task_id?: string | null }) => row.task_id)
+            completionRows
+              .map((row) => row.task_id)
               .filter(Boolean),
           ).size
         : 0;
@@ -218,6 +271,20 @@ Deno.serve(async (req: Request) => {
         minCompletedTasks,
         completedTasksCount,
       );
+
+      const eligibleProgress = requireTaskUpgrade
+        ? countEligibleTaskProgress({
+            tasks: (activeTasksRes.data ?? []) as EligibleTaskForWithdrawal[],
+            completions: completionRows,
+            hasPaidWithdrawal: (paidWithdrawalsRes.data ?? []).length > 0,
+          })
+        : { totalEligibleTasks: 0, completedEligibleTasks: 0 };
+
+      const taskUpgradeEval = evaluateWithdrawalTaskUpgradeRequirement({
+        enabled: requireTaskUpgrade,
+        completedEligibleTasks: eligibleProgress.completedEligibleTasks,
+        totalEligibleTasks: eligibleProgress.totalEligibleTasks,
+      });
 
       const effectiveFreeWithdrawal =
         profileRow.free_withdrawal_override ?? Boolean(settingsRow?.free_withdrawal_enabled);
@@ -230,8 +297,10 @@ Deno.serve(async (req: Request) => {
           nextPlanName: upgradeEval.nextPlan?.name ?? null,
           nextPlanPrice: upgradeEval.nextPlan ? Number(upgradeEval.nextPlan.price) : null,
           taskCompletionRequired: !taskEval.allowed,
-          completedTasks: taskEval.completedTasks,
-          requiredTasks: taskEval.requiredTasks,
+          taskUpgradeRequired: !taskUpgradeEval.allowed,
+          completedTasks: !taskEval.allowed ? taskEval.completedTasks : taskUpgradeEval.completedTasks,
+          requiredTasks: !taskEval.allowed ? taskEval.requiredTasks : taskUpgradeEval.requiredTasks,
+          totalEligibleTasks: taskUpgradeEval.totalEligibleTasks,
         }, 400);
       }
 
@@ -242,8 +311,10 @@ Deno.serve(async (req: Request) => {
           nextPlanName: upgradeEval.nextPlan.name,
           nextPlanPrice: Number(upgradeEval.nextPlan.price),
           taskCompletionRequired: !taskEval.allowed,
-          completedTasks: taskEval.completedTasks,
-          requiredTasks: taskEval.requiredTasks,
+          taskUpgradeRequired: !taskUpgradeEval.allowed,
+          completedTasks: !taskEval.allowed ? taskEval.completedTasks : taskUpgradeEval.completedTasks,
+          requiredTasks: !taskEval.allowed ? taskEval.requiredTasks : taskUpgradeEval.requiredTasks,
+          totalEligibleTasks: taskUpgradeEval.totalEligibleTasks,
         }, 400);
       }
 
@@ -252,6 +323,16 @@ Deno.serve(async (req: Request) => {
           error: 'TASK_COMPLETION_REQUIRED',
           completedTasks: taskEval.completedTasks,
           requiredTasks: taskEval.requiredTasks,
+          taskUpgradeRequired: !taskUpgradeEval.allowed,
+        }, 400);
+      }
+
+      if (requireTaskUpgrade && !taskUpgradeEval.allowed) {
+        return response({
+          error: 'TASK_UPGRADE_REQUIRED',
+          completedTasks: taskUpgradeEval.completedTasks,
+          requiredTasks: taskUpgradeEval.requiredTasks,
+          totalEligibleTasks: taskUpgradeEval.totalEligibleTasks,
         }, 400);
       }
     }
@@ -278,6 +359,7 @@ Deno.serve(async (req: Request) => {
           nextPlanPrice: data.next_plan_price,
           completedTasks: data.completed_tasks,
           requiredTasks: data.required_tasks,
+          totalEligibleTasks: data.total_eligible_tasks,
         }, 400);
       }
       return response({ error: 'WITHDRAWAL_FAILED' }, 400);
