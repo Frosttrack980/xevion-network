@@ -110,7 +110,7 @@ export type Profile = {
   mining_power: number;
   energy: number;
   max_energy: number;
-  last_mine_at: string;
+  last_mine_at: string | null;
   total_mined: number;
   referral_code: string;
   referred_by: string | null;

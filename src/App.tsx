@@ -90,6 +90,13 @@ function AppContent() {
     lastResumeClaimAtRef.current = 0;
   }, [telegramId]);
 
+  useEffect(() => {
+    if (!connected) {
+      miningClaimedRef.current = false;
+      miningClaimInFlightRef.current = false;
+    }
+  }, [connected]);
+
   // Claim mining immediately on connection or when the app returns to the foreground.
   useEffect(() => {
     if (!profileId || !connected || miningClaimedRef.current) return;

@@ -6,7 +6,7 @@ import { isValidTonAddress } from './format';
 import { filterDepositsForRetry, resolveVerifyDepositInvokeResult } from './depositHelpers';
 import { createAsyncCoalescer, createTrailingCooldown, promiseWithTimeout } from './requestCache';
 import { computeSwapQuote, DEFAULT_SWAP_SETTINGS, normalizeSwapSettings } from './swapHelpers';
-import { miningClaimProfilePatch, miningClaimRate, type MiningClaimResult } from './miningHelpers';
+import { miningClaimProfilePatch, miningClaimRate, walletMutationProfilePatch, type MiningClaimResult, type WalletMutationResult } from './miningHelpers';
 
 const DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
 const DEMO_ACTION_ERROR = 'Open AUREVIX in Telegram to use this feature.';
@@ -966,7 +966,7 @@ export async function purchasePlan(profileId: string, planId: string, tgId: numb
   return data;
 }
 
-export { miningClaimProfilePatch, miningClaimRate, type MiningClaimResult };
+export { miningClaimProfilePatch, miningClaimRate, walletMutationProfilePatch, type MiningClaimResult, type WalletMutationResult };
 
 export async function claimMining(profileId: string, tgId: number): Promise<MiningClaimResult> {
   if (isDemoMode()) return { error: DEMO_ACTION_ERROR };
@@ -983,12 +983,6 @@ export async function claimMining(profileId: string, tgId: number): Promise<Mini
     { bypassCache: true },
   );
 }
-
-type WalletMutationResult = {
-  success?: boolean;
-  error?: string;
-  message?: string;
-};
 
 export async function connectWallet(
   profileId: string,

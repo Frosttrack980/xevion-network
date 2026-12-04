@@ -1,38 +1,40 @@
 import { useEffect, useRef, useState } from 'react';
-
-const MAX_ACCRUAL_HOURS = 168;
+import { computeLiveCounterValue } from '@/lib/miningHelpers';
 
 export function useLiveCounter(
   serverValue: number,
   ratePerHour: number,
   active: boolean,
-  lastMineAt?: string,
+  lastMineAt?: string | null,
   allowDecrease = false,
 ): number {
   const [display, setDisplay] = useState(serverValue);
   const displayRef = useRef(serverValue);
   const baseValueRef = useRef(serverValue);
   const baseTimeRef = useRef(0);
+  const wasActiveRef = useRef(active);
   const frameRef = useRef<number | null>(null);
 
-  // When the server value or last_mine_at changes, recompute the starting
-  // display so it reflects mining that accrued while the user was away.
-  // Never let the counter go backwards — a claim resets last_mine_at to "now"
-  // and total_mined jumps forward by the accrued amount, which should land
-  // at roughly the same value the live counter was already showing.
+  // Recompute display anchor from server state whenever wallet connection,
+  // serverValue, ratePerHour, or lastMineAt changes.
+  // While disconnected (!active), stop at serverValue immediately.
+  // When reconnecting (!wasActiveRef.current && active), rebase directly to
+  // the new startingValue so stale pre-disconnect drift cannot carry over.
   useEffect(() => {
     const now = performance.now();
-    let startingValue = serverValue;
+    const startingValue = computeLiveCounterValue({
+      serverValue,
+      ratePerHour,
+      active,
+      lastMineAt,
+    });
 
-    if (active && lastMineAt && ratePerHour > 0) {
-      const elapsedMs = Date.now() - new Date(lastMineAt).getTime();
-      if (elapsedMs > 0) {
-        const elapsedHours = Math.min(elapsedMs / 3_600_000, MAX_ACCRUAL_HOURS);
-        startingValue = serverValue + ratePerHour * elapsedHours;
-      }
-    }
+    const justReconnected = !wasActiveRef.current && active;
+    wasActiveRef.current = active;
 
-    const finalValue = allowDecrease ? startingValue : Math.max(displayRef.current, startingValue);
+    const finalValue = !active || allowDecrease || justReconnected
+      ? startingValue
+      : Math.max(displayRef.current, startingValue);
 
     baseValueRef.current = finalValue;
     baseTimeRef.current = now;

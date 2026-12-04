@@ -1872,8 +1872,10 @@ function OverviewTab({ stats, loading, onStatsRefresh }: { stats: AdminStats | n
 function StatusBadge({ status }: { status: string }) {
   const colors: Record<string, string> = {
     pending: 'bg-orange-500/10 text-orange-400 border-orange-500/20',
+    pending_send: 'bg-orange-500/10 text-orange-400 border-orange-500/20',
     review: 'bg-amber-500/10 text-amber-300 border-amber-500/30',
     confirmed: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
+    credited: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
     approved: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
     paid: 'bg-aurevix-electric/15 text-aurevix-sky border-aurevix-electric/30',
     completed: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
@@ -5422,6 +5424,7 @@ function SpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [reloadTick, setReloadTick] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const requestIdRef = useRef(0);
@@ -5429,8 +5432,10 @@ function SpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
   useEffect(() => {
     const timer = setTimeout(() => {
       const nextSearch = search.trim();
-      setDebouncedSearch(nextSearch);
-      setPage(0);
+      setDebouncedSearch((prev) => {
+        if (prev !== nextSearch) setPage(0);
+        return nextSearch;
+      });
     }, 300);
     return () => clearTimeout(timer);
   }, [search]);
@@ -5453,7 +5458,7 @@ function SpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
       setError(result.error ?? '');
       setLoading(false);
     });
-  }, [debouncedSearch, page]);
+  }, [debouncedSearch, page, reloadTick]);
 
   const totalPages = Math.max(1, Math.ceil(total / SPINS_PAGE_SIZE));
   const rangeStart = total === 0 ? 0 : page * SPINS_PAGE_SIZE + 1;
@@ -5462,7 +5467,7 @@ function SpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
   return (
     <div>
       <SectionHeader title="Spin History" count={total} />
-      {(!loading || totalSpinsAllTime > 0) && (
+      {(!loading || totalSpinsAllTime > 0) && !error && (
         <div className="glass-card rounded-xl p-3 mb-4">
           <p className="text-xs text-gray-500">Total Awarded (All-Time)</p>
           <p className="text-lg font-bold text-emerald-400">{formatBalance(totalAwarded)} AVX</p>
@@ -5489,28 +5494,52 @@ function SpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
           </button>
         )}
       </div>
-      {error && <p className="mb-4 text-xs text-red-400">{error}</p>}
+      {error && (
+        <div className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 p-3 flex items-center justify-between gap-3">
+          <p className="text-xs text-red-300">{error}</p>
+          <button
+            type="button"
+            onClick={() => setReloadTick((tick) => tick + 1)}
+            className="text-xs font-semibold text-white bg-red-500/20 hover:bg-red-500/30 border border-red-500/30 px-2.5 py-1 rounded-lg shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {loading ? (
         <div className="text-center text-gray-500 py-8">Loading...</div>
       ) : spins.length === 0 ? (
-        <EmptyState message="No spins recorded" />
+        error ? null : <EmptyState message={debouncedSearch ? 'No matching spins found' : 'No spins recorded'} />
       ) : (
         <>
           <div className="space-y-1">
-            {spins.map(sp => (
-              <div key={sp.id} className="glass-card rounded-lg p-3 flex items-center justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <button type="button" onClick={() => sp.profile?.id && onUserOpen(sp.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors truncate block max-w-full">
-                    {sp.profile?.username ? `@${sp.profile.username}` : sp.profile?.first_name ?? 'Unknown'}
-                  </button>
-                  <p className="text-[10px] text-gray-500">{formatDateTime(sp.spun_at)}</p>
+            {spins.map(sp => {
+              const displayName = sp.profile?.username
+                ? `@${sp.profile.username}`
+                : sp.profile?.first_name ?? (sp.profile_id ? `User ${sp.profile_id.slice(0, 8)}` : 'Unknown');
+              const profileId = sp.profile?.id ?? sp.profile_id;
+              return (
+                <div key={sp.id} className="glass-card rounded-lg p-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <button type="button" onClick={() => profileId && onUserOpen(profileId)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors truncate block max-w-full">
+                        {displayName}
+                      </button>
+                      {sp.is_bonus && (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded border bg-amber-500/10 text-amber-300 border-amber-500/25 shrink-0">
+                          Bonus
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[10px] text-gray-500">{formatDateTime(sp.spun_at || sp.spin_date)}</p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <StatusBadge status={sp.reward_status || 'credited'} />
+                    <span className="text-sm font-bold text-emerald-400">+{formatBalance(Number(sp.prize_amount ?? 0))}</span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <StatusBadge status={sp.reward_status} />
-                  <span className="text-sm font-bold text-emerald-400">+{formatBalance(sp.prize_amount)}</span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
           <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-500">
             <span>

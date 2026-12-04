@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   buildCorsHeadersFromOrigin,
   computeSwapQuote as computeBackendSwapQuote,
@@ -58,6 +60,10 @@ import {
   resolveSupportActionFeedback,
   selectOfficialChannelTask,
 } from '../src/lib/adminHelpers.ts';
+import {
+  computeLiveCounterValue,
+  walletMutationProfilePatch,
+} from '../src/lib/miningHelpers.ts';
 import {
   dailyRateToHourly,
   getPlanCardColors,
@@ -1904,7 +1910,7 @@ describe('Pre-launch remediation invariants & regression suite', () => {
     const useWalletSrc = fs.readFileSync(path.join(process.cwd(), 'src/hooks/useWallet.tsx'), 'utf8');
     expect(useWalletSrc).toContain('PRE_CONNECT_DISCONNECT_TIMEOUT_MS');
     expect(useWalletSrc).toContain('actionsConfiguration={actionsConfiguration}');
-    expect(useWalletSrc).toContain('updateProfile({ wallet_address: tonRawAddress })');
+    expect(useWalletSrc).toContain('walletMutationProfilePatch(result, \'connect\', tonRawAddress)');
     expect(useWalletSrc).toContain('return createBundledWalletsResponse();');
   });
 });
@@ -4134,4 +4140,159 @@ describe('Admin Dashboard audit fixes', () => {
     }
   });
 });
+
+describe('Wallet disconnection mining pause & Admin Spin History recovery', () => {
+  test('1. Backend migration enforces mining stop on wallet disconnect and fresh restart on reconnect', () => {
+    const migrationSql = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/migrations/20261217000000_enforce_wallet_disconnect_mining_pause.sql'),
+      'utf8',
+    );
+
+    // Existing disconnected users normalized without modifying balances or plans
+    expect(migrationSql).toContain('SET wallet_address = NULL,\n    last_mine_at = NULL\nWHERE wallet_address IS NULL');
+    expect(migrationSql).toContain('ALTER COLUMN last_mine_at SET DEFAULT NULL');
+
+    // Database trigger guarantees disconnected wallets cannot retain a mining anchor
+    // and reconnecting always resets last_mine_at = now()
+    expect(migrationSql).toContain('CREATE OR REPLACE FUNCTION public.enforce_wallet_mining_anchor()');
+    expect(migrationSql).toContain('NEW.wallet_address := NULL;\n    NEW.last_mine_at := NULL;');
+    expect(migrationSql).toContain('NEW.last_mine_at := now();');
+    expect(migrationSql).toContain('CREATE TRIGGER trg_enforce_wallet_mining_anchor');
+
+    // disconnect_wallet accrues only prior active earnings, then clears wallet_address and last_mine_at
+    expect(migrationSql).toContain('CREATE OR REPLACE FUNCTION public.disconnect_wallet(p_profile_id uuid, p_tg_id bigint)');
+    expect(migrationSql).toContain('SET wallet_address = NULL,\n      last_mine_at = NULL');
+    expect(migrationSql).toContain("'wallet_address', NULL,\n    'last_mine_at', NULL");
+
+    // connect_wallet only accrues when switching directly between connected wallets,
+    // never across a disconnected period, and preserves disabled-plan holders in accrue/claim
+    expect(migrationSql).toContain('CREATE OR REPLACE FUNCTION public.connect_wallet(p_profile_id uuid, p_wallet_address text, p_tg_id bigint)');
+    expect(migrationSql).toContain('AND lower(btrim(v_profile.wallet_address)) <> v_wallet_address');
+    expect(migrationSql).toContain('SELECT * INTO v_plan FROM public.investment_plans WHERE id = v_profile.plan_id;');
+
+    // Least-privilege service_role permissions preserved
+    expect(migrationSql).toContain('REVOKE ALL ON FUNCTION public.enforce_wallet_mining_anchor() FROM PUBLIC, anon, authenticated;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.connect_wallet(uuid, text, bigint) TO service_role;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.disconnect_wallet(uuid, bigint) TO service_role;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.accrue_mining_earnings(uuid) TO service_role;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.claim_mining(uuid, bigint) TO service_role;');
+  });
+
+  test('2. Frontend wallet state & live counter stop accruing on disconnect and never credit missed time on reconnect', () => {
+    // Disconnecting clears wallet_address & last_mine_at while keeping earned balance
+    const disconnectPatch = walletMutationProfilePatch(
+      {
+        success: true,
+        wallet_address: null,
+        last_mine_at: null,
+        balance: 12.5,
+        total_mined: 12.5,
+        withdrawable_balance: 12.5,
+        eligible_mnx: 12.5,
+      },
+      'disconnect',
+    );
+    expect(disconnectPatch).toEqual({
+      wallet_address: null,
+      last_mine_at: null,
+      balance: 12.5,
+      total_mined: 12.5,
+      withdrawable_balance: 12.5,
+      eligible_mnx: 12.5,
+    });
+
+    // Live counter freezes at earned balance while disconnected, even if an old last_mine_at exists
+    const tenHoursAgo = new Date(1_700_000_000_000 - 10 * 3_600_000).toISOString();
+    expect(
+      computeLiveCounterValue({
+        serverValue: 12.5,
+        ratePerHour: 0.5,
+        active: false,
+        lastMineAt: tenHoursAgo,
+        nowMs: 1_700_000_000_000,
+      }),
+    ).toBe(12.5);
+
+    // Reconnecting syncs last_mine_at to reconnect timestamp so missed 10h gap adds 0
+    const reconnectIso = new Date(1_700_000_000_000).toISOString();
+    const reconnectPatch = walletMutationProfilePatch(
+      {
+        success: true,
+        wallet_address: '0:abc123',
+        last_mine_at: reconnectIso,
+        balance: 12.5,
+        total_mined: 12.5,
+      },
+      'connect',
+      '0:abc123',
+    );
+    expect(reconnectPatch.wallet_address).toBe('0:abc123');
+    expect(reconnectPatch.last_mine_at).toBe(reconnectIso);
+
+    expect(
+      computeLiveCounterValue({
+        serverValue: 12.5,
+        ratePerHour: 0.5,
+        active: true,
+        lastMineAt: reconnectPatch.last_mine_at,
+        nowMs: 1_700_000_000_000,
+      }),
+    ).toBe(12.5);
+
+    // Accrual resumes normally from reconnect time onward (e.g. 2h after reconnect => +1.0 AVX)
+    expect(
+      computeLiveCounterValue({
+        serverValue: 12.5,
+        ratePerHour: 0.5,
+        active: true,
+        lastMineAt: reconnectPatch.last_mine_at,
+        nowMs: 1_700_000_000_000 + 2 * 3_600_000,
+      }),
+    ).toBe(13.5);
+
+    const useWalletSrc = fs.readFileSync(path.join(process.cwd(), 'src/hooks/useWallet.tsx'), 'utf8');
+    expect(useWalletSrc).toContain('walletMutationProfilePatch');
+    expect(useWalletSrc).toContain('walletMutationEpochRef');
+
+    const liveCounterSrc = fs.readFileSync(path.join(process.cwd(), 'src/hooks/useLiveCounter.ts'), 'utf8');
+    expect(liveCounterSrc).toContain('justReconnected');
+    expect(liveCounterSrc).toContain('!active || allowDecrease || justReconnected');
+
+    const appSrc = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+    expect(appSrc).toContain('if (!connected) {\n      miningClaimedRef.current = false;');
+  });
+
+  test('3. Admin Spin History recovers existing records via service_role grants, resilient queries, and safe UI rendering', () => {
+    const spinPermSql = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/migrations/20261218000000_restore_spin_history_admin_permissions.sql'),
+      'utf8',
+    );
+
+    // Restores explicit service_role access while preserving RLS lockdown & NEVER touching existing spin_history rows
+    expect(spinPermSql).toContain('REVOKE ALL PRIVILEGES ON TABLE public.spin_history FROM PUBLIC, anon, authenticated;');
+    expect(spinPermSql).toContain('GRANT ALL PRIVILEGES ON TABLE public.spin_history TO service_role;');
+    expect(spinPermSql).toContain('spin_history_spun_at_id_idx');
+    const executableSpinPermSql = spinPermSql.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--.*$/gm, '');
+    expect(executableSpinPermSql).not.toMatch(/\b(DELETE|TRUNCATE|UPDATE|INSERT)\b/i);
+
+    const adminReadSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/admin-read/index.ts'),
+      'utf8',
+    );
+    // Direct spin_history query + separate batched profile enrichment (no brittle PostgREST FK join requirement)
+    expect(adminReadSrc).toContain('attachSpinProfiles');
+    expect(adminReadSrc).toContain(".from('spin_history')\n          .select('*', { count: 'exact' })");
+    expect(adminReadSrc).not.toContain(".from('spin_history')\n        .select('*, profile:profiles!profile_id");
+    expect(adminReadSrc).toContain("error.code === '42703'");
+
+    const adminApiSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/adminApi.ts'), 'utf8');
+    expect(adminApiSrc).toContain('prize_amount: Number(row.prize_amount ?? 0)');
+
+    const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+    expect(adminScreenSrc).toContain("credited: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'");
+    expect(adminScreenSrc).toContain('Number(sp.prize_amount ?? 0)');
+    expect(adminScreenSrc).toContain('Retry');
+  });
+});
+
 

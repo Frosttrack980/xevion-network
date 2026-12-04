@@ -72,20 +72,71 @@ async function sumPaginatedSpinHistoryTotals(supabase: ReturnType<typeof createC
   let offset = 0;
   let totalAwarded = 0;
   let totalSpins = 0;
+  let includeRewardStatus = true;
   while (true) {
+    const selectFields = includeRewardStatus ? 'prize_amount, reward_status' : 'prize_amount';
     const { data, error } = await supabase
       .from('spin_history')
-      .select('prize_amount, reward_status')
+      .select(selectFields)
       .order('id', { ascending: true })
       .range(offset, offset + STATS_PAGE_SIZE - 1);
-    if (error) throw error;
-    const rows = data ?? [];
+    if (error) {
+      if (includeRewardStatus && error.code === '42703') {
+        includeRewardStatus = false;
+        continue;
+      }
+      throw error;
+    }
+    const rows = (data ?? []) as Array<{ prize_amount?: number | string | null; reward_status?: string | null }>;
     totalAwarded += calculateAllTimeSpinAwarded(rows);
     totalSpins += rows.length;
     if (rows.length < STATS_PAGE_SIZE) break;
     offset += STATS_PAGE_SIZE;
   }
   return { totalAwarded, totalSpins };
+}
+
+async function attachSpinProfiles(
+  supabase: ReturnType<typeof createClient>,
+  rows: Array<Record<string, unknown>>,
+) {
+  const profileIds = [...new Set(
+    rows
+      .map((row) => (typeof row.profile_id === 'string' ? row.profile_id : null))
+      .filter((id): id is string => Boolean(id)),
+  )];
+  if (profileIds.length === 0) {
+    return rows.map((row) => ({ ...row, profile: null }));
+  }
+
+  const profileMap: Record<string, { id: string; username: string | null; first_name: string | null; tg_id: number }> = {};
+  for (let index = 0; index < profileIds.length; index += 200) {
+    const batch = profileIds.slice(index, index + 200);
+    const { data: profiles, error: profilesError } = await supabase
+      .from('profiles')
+      .select('id, username, first_name, tg_id')
+      .in('id', batch);
+    if (profilesError) {
+      console.error('admin-read spins profile lookup failed:', profilesError.code ?? 'unknown', profilesError.message);
+      continue;
+    }
+    for (const profile of profiles ?? []) {
+      profileMap[profile.id as string] = {
+        id: profile.id as string,
+        username: (profile.username as string | null) ?? null,
+        first_name: (profile.first_name as string | null) ?? null,
+        tg_id: Number(profile.tg_id),
+      };
+    }
+  }
+
+  return rows.map((row) => {
+    const profileId = typeof row.profile_id === 'string' ? row.profile_id : '';
+    return {
+      ...row,
+      profile: profileId ? profileMap[profileId] ?? null : null,
+    };
+  });
 }
 
 async function findMatchingProfileIds(supabase: ReturnType<typeof createClient>, rawSearch: string): Promise<string[]> {
@@ -658,12 +709,16 @@ Deno.serve(async (req: Request) => {
         return response({ error: 'Invalid paging' }, 400);
       }
 
+      let matchingProfileIds: string[] = [];
       let orFilters: string[] = [];
       if (search) {
-        const matchingProfileIds = await findMatchingProfileIds(supabase, search);
+        matchingProfileIds = await findMatchingProfileIds(supabase, search);
         orFilters = buildSpinOrFilters(search, matchingProfileIds);
         if (orFilters.length === 0) {
-          const allTimeTotals = await sumPaginatedSpinHistoryTotals(supabase);
+          const allTimeTotals = await sumPaginatedSpinHistoryTotals(supabase).catch((err) => {
+            console.error('admin-read spins totals failed:', err);
+            return { totalAwarded: 0, totalSpins: 0 };
+          });
           return response({
             spins: [],
             total: 0,
@@ -674,30 +729,59 @@ Deno.serve(async (req: Request) => {
         }
       }
 
-      let query = supabase
-        .from('spin_history')
-        .select('*, profile:profiles!profile_id(id, username, first_name, tg_id)', { count: 'exact' });
-      if (orFilters.length > 0) {
-        query = query.or(orFilters.join(','));
+      const runSpinPageQuery = async (filters: string[]) => {
+        let query = supabase
+          .from('spin_history')
+          .select('*', { count: 'exact' });
+        if (filters.length > 0) {
+          query = query.or(filters.join(','));
+        }
+        return await query
+          .order('spun_at', { ascending: false, nullsFirst: false })
+          .order('id', { ascending: false })
+          .range(offset, offset + limit - 1);
+      };
+
+      const totalsPromise = sumPaginatedSpinHistoryTotals(supabase).catch((err) => {
+        console.error('admin-read spins totals failed:', err);
+        return null;
+      });
+
+      let listResult = await runSpinPageQuery(orFilters);
+      if (listResult.error?.code === '42703' && orFilters.length > 0) {
+        const fallbackFilters = matchingProfileIds.length > 0
+          ? [`profile_id.in.(${matchingProfileIds.join(',')})`]
+          : [];
+        if (isUuid(search)) {
+          fallbackFilters.push(`id.eq.${search}`, `profile_id.eq.${search}`);
+        }
+        listResult = fallbackFilters.length > 0
+          ? await runSpinPageQuery(fallbackFilters)
+          : { data: [], count: 0, error: null, status: 200, statusText: 'OK' };
       }
 
-      const [listResult, allTimeTotals] = await Promise.all([
-        query
-          .order('spun_at', { ascending: false })
-          .order('id', { ascending: false })
-          .range(offset, offset + limit - 1),
-        sumPaginatedSpinHistoryTotals(supabase),
+      if (listResult.error) {
+        console.error('admin-read spins query failed:', listResult.error.code ?? 'unknown', listResult.error.message);
+        return response({ error: 'Could not load spin history' }, 500);
+      }
+
+      const rawRows = (listResult.data ?? []) as Array<Record<string, unknown>>;
+      const [enrichedRows, allTimeTotals] = await Promise.all([
+        attachSpinProfiles(supabase, rawRows),
+        totalsPromise,
       ]);
 
-      if (listResult.error) return response({ error: 'Could not load spin history' }, 500);
-      const rows = listResult.data ?? [];
-      const total = listResult.count ?? rows.length;
+      const total = listResult.count ?? enrichedRows.length;
+      const fallbackAwarded = calculateAllTimeSpinAwarded(
+        rawRows as Array<{ prize_amount?: number | string | null; reward_status?: string | null }>,
+      );
+
       return response({
-        spins: rows,
+        spins: enrichedRows,
         total,
-        hasMore: offset + rows.length < total,
-        totalAwarded: allTimeTotals.totalAwarded,
-        totalSpinsAllTime: allTimeTotals.totalSpins,
+        hasMore: offset + enrichedRows.length < total,
+        totalAwarded: allTimeTotals ? allTimeTotals.totalAwarded : fallbackAwarded,
+        totalSpinsAllTime: allTimeTotals ? allTimeTotals.totalSpins : total,
       });
     }
 

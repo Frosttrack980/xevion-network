@@ -3,7 +3,7 @@ import { TonConnectUIProvider, useTonConnectUI, useTonAddress, useTonWallet } fr
 import type { SendTransactionRequest } from '@tonconnect/ui-react';
 import { TonConnect } from '@tonconnect/sdk';
 import { useProfile } from '@/hooks/useProfile';
-import { connectWallet, disconnectWallet } from '@/lib/api';
+import { connectWallet, disconnectWallet, walletMutationProfilePatch } from '@/lib/api';
 import { toUserFriendlyAddress } from '@/lib/format';
 import { APP_CONFIG } from '@/lib/config';
 import { isInsideTelegram } from '@/lib/telegram';
@@ -152,6 +152,7 @@ function WalletProviderInner({ children }: { children: React.ReactNode }) {
   const lastSavedConnection = useRef<{ profileId: string; address: string } | null>(null);
   const connectRequested = useRef(false);
   const connectingRef = useRef(false);
+  const walletMutationEpochRef = useRef(0);
 
   const tonConnected = !!wallet;
   const tonRawAddress = rawAddress || null;
@@ -223,11 +224,12 @@ function WalletProviderInner({ children }: { children: React.ReactNode }) {
     ) return;
 
     let cancelled = false;
+    const mutationEpoch = ++walletMutationEpochRef.current;
     connectRequested.current = false;
     clearPendingConnect();
     setWalletError(null);
     void connectWallet(profile.id, tonRawAddress, profile.tg_id).then((result) => {
-      if (cancelled) return;
+      if (cancelled || mutationEpoch !== walletMutationEpochRef.current) return;
       if (result.error) {
         lastSavedConnection.current = null;
         void tonConnectUI.disconnect().catch(() => {});
@@ -235,7 +237,8 @@ function WalletProviderInner({ children }: { children: React.ReactNode }) {
         return;
       }
       lastSavedConnection.current = { profileId: profile.id, address: tonRawAddress };
-      updateProfile({ wallet_address: tonRawAddress });
+      const patch = walletMutationProfilePatch(result, 'connect', tonRawAddress);
+      updateProfile(Object.keys(patch).length > 0 ? patch : { wallet_address: tonRawAddress, last_mine_at: new Date().toISOString() });
       void refresh();
     });
 
@@ -289,7 +292,9 @@ function WalletProviderInner({ children }: { children: React.ReactNode }) {
   const clearWalletError = useCallback(() => setWalletError(null), []);
 
   const disconnect = useCallback(() => {
+    const mutationEpoch = ++walletMutationEpochRef.current;
     connectRequested.current = false;
+    lastSavedConnection.current = null;
     clearPendingConnect();
     setWalletError(null);
 
@@ -300,14 +305,17 @@ function WalletProviderInner({ children }: { children: React.ReactNode }) {
     if (profile) {
       disconnectWallet(profile.id, profile.tg_id)
         .then((result) => {
+          if (mutationEpoch !== walletMutationEpochRef.current) return;
           if (result.error) {
             setWalletError(result.error === 'Could not disconnect this wallet' ? result.error : 'Could not disconnect wallet');
           } else {
-            updateProfile({ wallet_address: null });
+            const patch = walletMutationProfilePatch(result, 'disconnect');
+            updateProfile(Object.keys(patch).length > 0 ? patch : { wallet_address: null, last_mine_at: null });
           }
           void refresh();
         })
         .catch(() => {
+          if (mutationEpoch !== walletMutationEpochRef.current) return;
           setWalletError('Could not disconnect wallet. Please try again.');
           void refresh();
         });

@@ -452,6 +452,8 @@ export async function fetchAdminUserPlans(): Promise<(UserPlan & { profile?: Pic
 }
 
 export type AdminSpinHistoryRow = SpinHistory & {
+  prize_label?: string | null;
+  probability_config?: string | null;
   profile?: Pick<Profile, 'id' | 'username' | 'first_name' | 'tg_id'> | null;
 };
 
@@ -489,8 +491,13 @@ export async function fetchAdminSpinHistoryPage(params: {
       error: result.error ?? 'Could not load spin history',
     };
   }
-  const rows = result.data.spins ?? [];
-  const total = result.data.total ?? rows.length;
+  const rows = Array.isArray(result.data.spins)
+    ? result.data.spins.map((row) => ({
+        ...row,
+        prize_amount: Number(row.prize_amount ?? 0),
+      }))
+    : [];
+  const total = Number(result.data.total ?? rows.length);
   return {
     spins: rows,
     total,
