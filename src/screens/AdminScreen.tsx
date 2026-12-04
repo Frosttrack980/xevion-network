@@ -5514,7 +5514,6 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
 function NotificationsAdminTab() {
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
-  const [type, setType] = useState('info');
   const [targetType, setTargetType] = useState<'all' | 'specific'>('all');
   const [deliveryChannel, setDeliveryChannel] = useState<'both' | 'bot' | 'chat'>('both');
   const [search, setSearch] = useState('');
@@ -5552,7 +5551,7 @@ function NotificationsAdminTab() {
     if (!title.trim() || !message.trim() || (targetType === 'specific' && !selectedUser)) return;
     setConfirmAction(null);
     setSending(true);
-    const result = await sendNotificationCampaign({ title: title.trim(), message: message.trim(), type, targetType, targetProfileId: selectedUser?.id, deliveryChannel });
+    const result = await sendNotificationCampaign({ title: title.trim(), message: message.trim(), type: 'info', targetType, targetProfileId: selectedUser?.id, deliveryChannel });
     setSending(false);
     const channelLabel = deliveryChannel === 'chat'
       ? 'Chat-only notification saved'
@@ -5618,7 +5617,6 @@ function NotificationsAdminTab() {
       <div className="glass-card rounded-2xl p-5">
         <div className="flex items-center gap-2 mb-4"><Megaphone size={18} className="text-aurevix-sky" /><p className="text-sm font-semibold text-white">New announcement</p></div>
         <div className="grid sm:grid-cols-2 gap-3 mb-3">
-          <label className="text-xs text-gray-400">Category<select value={type} onChange={(e) => setType(e.target.value)} className="w-full mt-1 bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"><option value="info">Important update</option><option value="success">Reward announcement</option><option value="reward">Promotion</option><option value="support">Technical update</option></select></label>
           <label className="text-xs text-gray-400">Audience<select value={targetType} onChange={(e) => setTargetType(e.target.value as 'all' | 'specific')} className="w-full mt-1 bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"><option value="all">All users</option><option value="specific">Specific user</option></select></label>
           <label className="text-xs text-gray-400">Delivery<select value={deliveryChannel} onChange={(e) => setDeliveryChannel(e.target.value as 'both' | 'bot' | 'chat')} className="w-full mt-1 bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"><option value="both">In-app bot and chat</option><option value="bot">In-app bot only</option><option value="chat">Chat only</option></select></label>
         </div>
