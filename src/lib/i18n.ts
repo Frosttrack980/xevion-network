@@ -1478,7 +1478,7 @@ const faqsEn: FaqItem[] = [
   },
   {
     q: 'How does the Swap feature work?',
-    a: 'Swap lets you convert between AVX and TON at the live TON market price. Open Swap, choose a direction, enter the amount, and confirm. The minimum swap amount is 1 AVX or 1 TON, and a fixed 0.1 fee (in the token you are sending) is charged on every swap. Swap History shows each completed exchange.',
+    a: 'Swap lets you convert between your AVX and TON balances. Open Swap, choose a direction, enter the amount, review the current exchange rate, applicable fee and limits, then confirm your transaction. You can view completed exchanges in Swap History.',
   },
   {
     q: 'How do I withdraw?',
@@ -1553,7 +1553,7 @@ const faqsRu: FaqItem[] = [
   },
   {
     q: 'Как работает функция обмена?',
-    a: 'Обмен позволяет конвертировать AVX и TON по рыночной цене TON. Откройте Обмен, выберите направление, введите сумму и подтвердите. Минимальная сумма обмена — 1 AVX или 1 TON, а комиссия 0.1 (в токене, который вы отправляете) взимается с каждого обмена. История обменов показывает каждую завершённую операцию.',
+    a: 'Обмен позволяет конвертировать средства между вашими балансами AVX и TON. Откройте «Обмен», выберите направление, введите сумму, проверьте актуальный курс обмена, применимую комиссию и лимиты, затем подтвердите операцию. Завершённые обмены отображаются в «Истории обменов».',
   },
   {
     q: 'Как вывести средства?',
@@ -1628,7 +1628,7 @@ const faqsEs: FaqItem[] = [
   },
   {
     q: '¿Cómo funciona la función de Intercambio?',
-    a: 'Intercambio te permite convertir entre AVX y TON al precio de mercado de TON en vivo. Abre Intercambio, elige una dirección, ingresa el monto y confirma. El monto mínimo es 1 AVX o 1 TON, y se cobra una comisión fija de 0.1 (en el token que envías) en cada intercambio. El Historial muestra cada intercambio completado.',
+    a: 'Intercambio te permite convertir entre tus saldos de AVX y TON. Abre Intercambio, elige una dirección, ingresa el monto, revisa la tasa de cambio actual, la comisión aplicable y los límites, y luego confirma tu transacción. Puedes ver los intercambios completados en el Historial de intercambios.',
   },
   {
     q: '¿Cómo retiro?',
