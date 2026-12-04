@@ -210,6 +210,7 @@ export type Translations = {
   inactive: string;
   bonus: string;
   share_text: string;
+  referral_wallet_requirement_notice: string;
   // Tasks
   tasks_title: string;
   completed: string;
@@ -223,6 +224,7 @@ export type Translations = {
   requires_swaps: string;
   requires_normal_referrals: string;
   requires_referrals: string;
+  referral_wallet_required_task_hint: string;
   task_progress: string;
   task_ready_to_claim: string;
   task_visit_to_unlock: string;
@@ -586,6 +588,7 @@ const en: Translations = {
   inactive: 'Inactive',
   bonus: '+Bonus',
   share_text: 'Join AUREVIX and start earning AVX! Use my referral link: {link}',
+  referral_wallet_requirement_notice: 'Only referrals who connect a wallet for the first time appear in Referral History and count toward tasks and rewards.',
   tasks_title: 'Tasks',
   completed: 'Completed',
   claim: 'Claim',
@@ -598,6 +601,7 @@ const en: Translations = {
   requires_swaps: 'Requires {count} completed swaps',
   requires_normal_referrals: 'Requires {count} referrals (no deposit needed)',
   requires_referrals: 'Requires {count} referrals with verified deposits',
+  referral_wallet_required_task_hint: 'Only referrals who connect a wallet count toward this task.',
   task_progress: '{current}/{target} completed',
   task_ready_to_claim: 'Requirement met — ready to claim',
   task_visit_to_unlock: 'Complete the link step above, then tap Claim.',
@@ -950,6 +954,7 @@ const ru: Translations = {
   inactive: 'Неактивен',
   bonus: '+Бонус',
   share_text: 'Присоединяйтесь к AUREVIX и начните зарабатывать AVX! Моя реферальная ссылка: {link}',
+  referral_wallet_requirement_notice: 'В истории рефералов отображаются и учитываются в заданиях и наградах только приглашённые друзья, впервые подключившие кошелёк.',
   tasks_title: 'Задачи',
   completed: 'Выполнено',
   claim: 'Получить',
@@ -962,6 +967,7 @@ const ru: Translations = {
   requires_swaps: 'Требуется {count} завершённых обменов',
   requires_normal_referrals: 'Требуется {count} рефералов (без депозита)',
   requires_referrals: 'Требуется {count} рефералов с депозитами',
+  referral_wallet_required_task_hint: 'Для этого задания засчитываются только рефералы, подключившие кошелёк.',
   task_progress: 'Выполнено {current}/{target}',
   task_ready_to_claim: 'Условие выполнено — можно получить',
   task_visit_to_unlock: 'Откройте ссылку, выполните задание, затем нажмите «Получить».',
@@ -1314,6 +1320,7 @@ const es: Translations = {
   inactive: 'Inactivo',
   bonus: '+Bono',
   share_text: '¡Únete a AUREVIX y empieza a ganar AVX! Usa mi enlace de referido: {link}',
+  referral_wallet_requirement_notice: 'Solo los referidos que conectan una billetera por primera vez aparecen en el historial de referidos y cuentan para tareas y recompensas.',
   tasks_title: 'Tareas',
   completed: 'Completado',
   claim: 'Reclamar',
@@ -1326,6 +1333,7 @@ const es: Translations = {
   requires_swaps: 'Requiere {count} intercambios completados',
   requires_normal_referrals: 'Requiere {count} referidos (sin depósito)',
   requires_referrals: 'Requiere {count} referidos con depósitos verificados',
+  referral_wallet_required_task_hint: 'Solo cuentan para esta tarea los referidos que conecten una billetera.',
   task_progress: '{current}/{target} completado',
   task_ready_to_claim: 'Requisito cumplido — listo para reclamar',
   task_visit_to_unlock: 'Completa el enlace primero y luego pulsa Reclamar.',

@@ -45,6 +45,9 @@ import {
   dailyMiningRateToHourly,
   hourlyMiningRateToDaily,
   validateSpinProbabilityUpdates,
+  hasConnectedWalletForReferral,
+  isReferralCountedForRequirement,
+  isReferralRewardEligible,
 } from './core.ts';
 
 export {
@@ -88,6 +91,9 @@ export {
   dailyMiningRateToHourly,
   hourlyMiningRateToDaily,
   validateSpinProbabilityUpdates,
+  hasConnectedWalletForReferral,
+  isReferralCountedForRequirement,
+  isReferralRewardEligible,
 };
 
 const serviceClientPool = new Map<string, SupabaseClient>();

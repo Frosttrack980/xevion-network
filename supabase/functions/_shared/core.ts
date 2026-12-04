@@ -761,6 +761,7 @@ export const PUBLIC_CATALOG_RESOURCES = [
   'deposit_settings',
   'swap_settings',
   'withdrawal_settings',
+  'referral_settings',
 ] as const;
 
 export type PublicCatalogResource = (typeof PUBLIC_CATALOG_RESOURCES)[number];
@@ -772,6 +773,7 @@ export const PUBLIC_CATALOG_SELECT_FIELDS: Record<PublicCatalogResource, string>
   deposit_settings: 'id, ton_receiving_address, updated_at',
   swap_settings: 'avx_reference_price_usd, mnx_to_ton_rate, ton_to_mnx_rate, rate_mode, swap_fee_mnx, swap_fee_ton, fee_type, fee_percentage, min_swap_amount, max_swap_amount, swaps_enabled',
   withdrawal_settings: 'id, minimum_withdrawal_ton, free_withdrawal_enabled, show_next_plan_upgrade_requirement, task_completion_requirement_enabled, minimum_completed_tasks, task_upgrade_requirement_enabled',
+  referral_settings: 'id, wallet_connection_required',
 };
 
 export function parsePublicCatalogRequest(
@@ -1721,3 +1723,33 @@ export function calculateAllTimeSpinAwarded(
   return total;
 }
 
+export type ReferralWalletProfile = {
+  wallet_address?: string | null;
+  first_wallet_connected_at?: string | null;
+};
+
+export function hasConnectedWalletForReferral(
+  profile: ReferralWalletProfile | null | undefined,
+): boolean {
+  if (!profile) return false;
+  if (typeof profile.first_wallet_connected_at === 'string' && profile.first_wallet_connected_at.trim() !== '') {
+    return true;
+  }
+  return typeof profile.wallet_address === 'string' && profile.wallet_address.trim() !== '';
+}
+
+export function isReferralCountedForRequirement(
+  referredProfile: ReferralWalletProfile | null | undefined,
+  walletConnectionRequired: boolean,
+): boolean {
+  if (!walletConnectionRequired) return true;
+  return hasConnectedWalletForReferral(referredProfile);
+}
+
+export function isReferralRewardEligible(
+  referredProfile: ReferralWalletProfile | null | undefined,
+  walletConnectionRequired: boolean,
+): boolean {
+  if (!walletConnectionRequired) return true;
+  return hasConnectedWalletForReferral(referredProfile);
+}

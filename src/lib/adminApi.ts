@@ -224,6 +224,7 @@ export type AdminUserReferral = {
 export type AdminUserReferralHistory = {
   summary: { total: number; active: number; inactive: number };
   referrals: AdminUserReferral[];
+  walletConnectionRequired?: boolean;
 };
 
 export async function fetchAdminUserReferrals(profileId: string): Promise<{ data: AdminUserReferralHistory | null; error: string | null }> {
@@ -1125,6 +1126,57 @@ export async function updateTaskUpgradeRequirement(
   }
 }
 
+export type AdminReferralSettings = {
+  id: number;
+  wallet_connection_required: boolean;
+  updated_at: string | null;
+  updated_by: string | null;
+  schemaOutdated?: boolean;
+};
+
+export async function fetchReferralSettings(): Promise<AdminReferralSettings | null> {
+  const result = await adminRead<{
+    referralSettings: AdminReferralSettings | null;
+    schemaOutdated?: boolean;
+  }>('referral-settings');
+  const settings = result.data?.referralSettings ?? null;
+  if (!settings) return null;
+  return {
+    ...settings,
+    wallet_connection_required: Boolean(settings.wallet_connection_required),
+    schemaOutdated: Boolean(result.data?.schemaOutdated),
+  };
+}
+
+export async function updateReferralWalletConnectionRequirement(
+  enabled: boolean,
+  updatedBy?: string,
+): Promise<{ error: string | null; settings?: AdminReferralSettings }> {
+  const adminSecret = getAdminSecret();
+  if (!adminSecret) return { error: 'Not authenticated' };
+  try {
+    const { data, error } = await supabase.functions.invoke('admin-referral-action', {
+      body: {
+        action: 'update-wallet-connection-requirement',
+        enabled,
+        updatedBy: updatedBy ?? 'admin',
+      },
+      headers: { 'x-admin-secret': adminSecret },
+    });
+    if (error || data?.error) {
+      return { error: await getFunctionError(error, data, 'Could not update referral wallet connection requirement.') };
+    }
+    const raw = data?.referralSettings as AdminReferralSettings | undefined;
+    return {
+      error: null,
+      settings: raw ? { ...raw, wallet_connection_required: Boolean(raw.wallet_connection_required), schemaOutdated: false } : undefined,
+    };
+  } catch (error) {
+    console.error('referral wallet connection requirement update failed', error);
+    return { error: 'Could not update referral wallet connection requirement. Please try again.' };
+  }
+}
+
 export async function updateMinimumWithdrawal(
   minimumWithdrawalTon: number,
   updatedBy?: string,
@@ -1196,14 +1248,6 @@ export type AdminSwapSettings = SwapSettings & {
   updated_by: string | null;
 };
 
-export type SwapSettingsAuditEntry = {
-  id: number;
-  old_settings: Record<string, unknown> | null;
-  new_settings: Record<string, unknown>;
-  updated_by: string | null;
-  changed_at: string;
-};
-
 type UpdateSwapSettingsPayload = {
   swapsEnabled: boolean;
   rateMode: SwapRateMode;
@@ -1217,8 +1261,6 @@ type UpdateSwapSettingsPayload = {
   minSwapAmount: number;
   maxSwapAmount: number | null;
 };
-
-export const SWAP_AUDIT_PAGE_SIZE = 5;
 
 function parseBooleanSetting(value: unknown, fallback: boolean): boolean {
   if (typeof value === 'boolean') return value;
@@ -1261,24 +1303,6 @@ export async function fetchAdminSwapSettings(): Promise<{
     error: result.error,
     schemaOutdated: Boolean(result.data?.schemaOutdated),
   };
-}
-
-export async function fetchSwapSettingsAuditLog(options?: {
-  limit?: number;
-  offset?: number;
-}): Promise<{ entries: SwapSettingsAuditEntry[]; hasMore: boolean; error: string | null }> {
-  const limit = Math.min(50, Math.max(1, Math.trunc(options?.limit ?? SWAP_AUDIT_PAGE_SIZE)));
-  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
-  const result = await adminRead<{ auditLog: SwapSettingsAuditEntry[]; hasMore?: boolean }>('swap-settings-audit-log', {
-    limit: String(limit),
-    offset: String(offset),
-  });
-  if (result.error || !result.data) {
-    return { entries: [], hasMore: false, error: result.error ?? 'Could not load swap settings change history.' };
-  }
-  const entries = Array.isArray(result.data.auditLog) ? result.data.auditLog : [];
-  const hasMore = typeof result.data.hasMore === 'boolean' ? result.data.hasMore : entries.length >= limit;
-  return { entries, hasMore, error: null };
 }
 
 export async function updateSwapsEnabled(

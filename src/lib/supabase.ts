@@ -44,6 +44,7 @@ function createMockSupabaseClient(): SupabaseClient {
       max_swap_amount: null,
     }],
     deposit_settings: [{ id: 1, ton_receiving_address: 'REPLACE_WITH_AUREVIX_TON_ADDRESS' }],
+    referral_settings: [{ id: 1, wallet_connection_required: false }],
   };
 
   const makeBuilder = (table: string) => {
@@ -123,6 +124,7 @@ export type Profile = {
   total_deposited: number;
   withdrawable_balance: number;
   wallet_address: string | null;
+  first_wallet_connected_at?: string | null;
   withdrawal_verified: boolean;
   verified_deposit: boolean;
   bonus_spins: number;
@@ -201,8 +203,16 @@ export type Referral = {
   referred_last_name: string | null;
   referred_verified_deposit: boolean;
   referred_wallet_address: string | null;
+  referred_first_wallet_connected_at?: string | null;
   referred_total_deposited: number;
   referred_has_confirmed_deposit: boolean;
+};
+
+export type ReferralSettings = {
+  id: number;
+  wallet_connection_required: boolean;
+  updated_at?: string | null;
+  updated_by?: string | null;
 };
 
 export type InvestmentPlan = {

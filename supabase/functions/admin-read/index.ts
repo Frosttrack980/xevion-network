@@ -7,6 +7,7 @@ import {
   corsPreflightResponse,
   createJsonResponder,
   getEnv,
+  hasConnectedWalletForReferral,
   isAdminAuthorized,
   isUuid,
   runWithConcurrency,
@@ -139,6 +140,56 @@ async function attachSpinProfiles(
   });
 }
 
+async function getReferralWalletConnectionRequired(
+  supabase: ReturnType<typeof createClient>,
+): Promise<{ required: boolean; schemaOutdated: boolean }> {
+  const { data, error } = await supabase
+    .from('referral_settings')
+    .select('wallet_connection_required')
+    .eq('id', 1)
+    .maybeSingle();
+  if (error?.code === '42P01' || error?.code === '42703') {
+    return { required: false, schemaOutdated: true };
+  }
+  if (error) throw error;
+  return {
+    required: Boolean(data?.wallet_connection_required),
+    schemaOutdated: false,
+  };
+}
+
+async function countQualifiedReferrals(supabase: ReturnType<typeof createClient>): Promise<number> {
+  let offset = 0;
+  let qualified = 0;
+  let includeFirstWalletCol = true;
+  while (true) {
+    const selectClause = includeFirstWalletCol
+      ? 'id, referred:profiles!referred_id(wallet_address, first_wallet_connected_at)'
+      : 'id, referred:profiles!referred_id(wallet_address)';
+    const { data, error } = await supabase
+      .from('referrals')
+      .select(selectClause)
+      .order('id', { ascending: true })
+      .range(offset, offset + STATS_PAGE_SIZE - 1);
+    if (error?.code === '42703' && includeFirstWalletCol) {
+      includeFirstWalletCol = false;
+      continue;
+    }
+    if (error) throw error;
+    const rows = (data ?? []) as Array<{
+      id: string;
+      referred?: { wallet_address?: string | null; first_wallet_connected_at?: string | null } | Array<{ wallet_address?: string | null; first_wallet_connected_at?: string | null }> | null;
+    }>;
+    for (const row of rows) {
+      const referred = Array.isArray(row.referred) ? row.referred[0] : row.referred;
+      if (hasConnectedWalletForReferral(referred)) qualified += 1;
+    }
+    if (rows.length < STATS_PAGE_SIZE) break;
+    offset += STATS_PAGE_SIZE;
+  }
+  return qualified;
+}
+
 async function findMatchingProfileIds(supabase: ReturnType<typeof createClient>, rawSearch: string): Promise<string[]> {
   const filters = buildProfileSearchFilters(rawSearch);
   if (filters.length === 0) return [];
@@ -216,6 +267,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (resource === 'stats') {
+      const walletRequirement = await getReferralWalletConnectionRequired(supabase);
       const [
         usersCountRes,
         pendingDepositsRes,
@@ -229,7 +281,9 @@ Deno.serve(async (req: Request) => {
         supabase.from('deposit_verifications').select('id', { count: 'exact', head: true }).in('status', ['pending', 'review']),
         supabase.from('withdrawal_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
         supabase.from('user_plans').select('id', { count: 'exact', head: true }).eq('is_active', true),
-        supabase.from('referrals').select('id', { count: 'exact', head: true }),
+        walletRequirement.required
+          ? countQualifiedReferrals(supabase).then((count) => ({ count, error: null }))
+          : supabase.from('referrals').select('id', { count: 'exact', head: true }),
         sumPaginatedProfilesTotals(supabase),
         sumPaginatedPaidWithdrawals(supabase),
       ]);
@@ -497,15 +551,40 @@ Deno.serve(async (req: Request) => {
     if (resource === 'user-referrals') {
       const profileId = url.searchParams.get('profileId');
       if (!isUuid(profileId)) return response({ error: 'Valid profile ID required' }, 400);
-      const { data: rows, error: rowsError } = await supabase
+      const walletRequirement = await getReferralWalletConnectionRequired(supabase);
+      let { data: rows, error: rowsError } = await supabase
         .from('referrals')
-        .select('id, referred_id, created_at, referred:profiles!referred_id(username, first_name, tg_id, wallet_address)')
+        .select('id, referred_id, created_at, referred:profiles!referred_id(username, first_name, tg_id, wallet_address, first_wallet_connected_at)')
         .eq('referrer_id', profileId)
         .order('created_at', { ascending: false })
         .limit(5000);
+      if (rowsError?.code === '42703') {
+        const fallback = await supabase
+          .from('referrals')
+          .select('id, referred_id, created_at, referred:profiles!referred_id(username, first_name, tg_id, wallet_address)')
+          .eq('referrer_id', profileId)
+          .order('created_at', { ascending: false })
+          .limit(5000);
+        rows = (fallback.data ?? []).map((row) => ({
+          ...row,
+          referred: row.referred
+            ? { ...(row.referred as Record<string, unknown>), first_wallet_connected_at: null }
+            : null,
+        })) as typeof rows;
+        rowsError = fallback.error;
+      }
       if (rowsError) return response({ error: 'Could not load referral history' }, 500);
 
-      const referredIds = (rows ?? []).map((row) => row.referred_id as string);
+      const visibleRows = (rows ?? []).filter((row) => {
+        if (!walletRequirement.required) return true;
+        const referred = (Array.isArray(row.referred) ? row.referred[0] : row.referred) as {
+          wallet_address?: string | null;
+          first_wallet_connected_at?: string | null;
+        } | null;
+        return hasConnectedWalletForReferral(referred);
+      });
+
+      const referredIds = visibleRows.map((row) => row.referred_id as string);
       const depositorIds = new Set<string>();
       for (let index = 0; index < referredIds.length; index += 200) {
         const batch = referredIds.slice(index, index + 200);
@@ -520,9 +599,17 @@ Deno.serve(async (req: Request) => {
         (deposits ?? []).forEach((deposit) => depositorIds.add(deposit.profile_id as string));
       }
 
-      const referralRows = (rows ?? []).map((row) => {
-        const referred = row.referred as { username: string | null; first_name: string | null; tg_id: number | null; wallet_address: string | null } | null;
-        const walletConnected = Boolean(referred?.wallet_address?.trim());
+      const referralRows = visibleRows.map((row) => {
+        const referred = (Array.isArray(row.referred) ? row.referred[0] : row.referred) as {
+          username: string | null;
+          first_name: string | null;
+          tg_id: number | null;
+          wallet_address: string | null;
+          first_wallet_connected_at?: string | null;
+        } | null;
+        const walletConnected = walletRequirement.required
+          ? hasConnectedWalletForReferral(referred)
+          : Boolean(referred?.wallet_address?.trim());
         const hasConfirmedDeposit = depositorIds.has(row.referred_id as string);
         return {
           id: row.id as string,
@@ -544,6 +631,7 @@ Deno.serve(async (req: Request) => {
           inactive: referralRows.length - activeCount,
         },
         referrals: referralRows,
+        walletConnectionRequired: walletRequirement.required,
       });
     }
 
@@ -662,6 +750,34 @@ Deno.serve(async (req: Request) => {
       }
       if (settingsError) return response({ error: 'Could not load withdrawal settings' }, 500);
       return response({ withdrawalSettings: settings ?? null });
+    }
+
+    if (resource === 'referral-settings') {
+      const { data: settings, error: settingsError } = await supabase
+        .from('referral_settings')
+        .select('id, wallet_connection_required, updated_at, updated_by')
+        .eq('id', 1)
+        .maybeSingle();
+      if (settingsError?.code === '42P01' || settingsError?.code === '42703') {
+        return response({
+          referralSettings: {
+            id: 1,
+            wallet_connection_required: false,
+            updated_at: null,
+            updated_by: null,
+          },
+          schemaOutdated: true,
+        });
+      }
+      if (settingsError) return response({ error: 'Could not load referral settings' }, 500);
+      return response({
+        referralSettings: settings ?? {
+          id: 1,
+          wallet_connection_required: false,
+          updated_at: null,
+          updated_by: null,
+        },
+      });
     }
 
     if (resource === 'swap-settings') {
@@ -827,6 +943,53 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    if (resource === 'referrals') {
+      const walletRequirement = await getReferralWalletConnectionRequired(supabase);
+      if (!walletRequirement.required) {
+        const { data: rows, error: rowsError } = await supabase
+          .from('referrals')
+          .select('*, referrer:profiles!referrer_id(id, username, first_name, tg_id), referred:profiles!referred_id(id, username, first_name, tg_id)')
+          .order('created_at', { ascending: false })
+          .limit(200);
+        if (rowsError) return response({ error: 'Could not load referrals' }, 500);
+        return response({ referrals: rows ?? [], walletConnectionRequired: false });
+      }
+
+      const qualifiedReferrals: Array<Record<string, unknown>> = [];
+      let offset = 0;
+      let includeFirstWalletCol = true;
+      while (qualifiedReferrals.length < 200) {
+        const referredFields = includeFirstWalletCol
+          ? 'id, username, first_name, tg_id, wallet_address, first_wallet_connected_at'
+          : 'id, username, first_name, tg_id, wallet_address';
+        const { data: rows, error: rowsError } = await supabase
+          .from('referrals')
+          .select(`*, referrer:profiles!referrer_id(id, username, first_name, tg_id), referred:profiles!referred_id(${referredFields})`)
+          .order('created_at', { ascending: false })
+          .range(offset, offset + STATS_PAGE_SIZE - 1);
+        if (rowsError?.code === '42703' && includeFirstWalletCol) {
+          includeFirstWalletCol = false;
+          continue;
+        }
+        if (rowsError) return response({ error: 'Could not load referrals' }, 500);
+        const batch = (rows ?? []) as Array<Record<string, unknown>>;
+        for (const row of batch) {
+          const referredRaw = row.referred;
+          const referred = (Array.isArray(referredRaw) ? referredRaw[0] : referredRaw) as {
+            wallet_address?: string | null;
+            first_wallet_connected_at?: string | null;
+          } | null;
+          if (hasConnectedWalletForReferral(referred)) {
+            qualifiedReferrals.push(row);
+            if (qualifiedReferrals.length >= 200) break;
+          }
+        }
+        if (batch.length < STATS_PAGE_SIZE) break;
+        offset += STATS_PAGE_SIZE;
+      }
+      return response({ referrals: qualifiedReferrals, walletConnectionRequired: true });
+    }
+
     if (status && !ALLOWED_STATUS_FILTERS.has(status)) {
       return response({ error: 'Invalid status filter' }, 400);
     }
@@ -846,7 +1009,6 @@ Deno.serve(async (req: Request) => {
         if (status && status !== 'all') query = query.eq('status', status);
         return query.order('created_at', { ascending: false }).limit(100);
       },
-      referrals: () => supabase.from('referrals').select('*, referrer:profiles!referrer_id(id, username, first_name, tg_id), referred:profiles!referred_id(id, username, first_name, tg_id)').order('created_at', { ascending: false }).limit(200),
       plans: () => supabase.from('investment_plans').select('*').order('sort_order', { ascending: true }),
       'user-plans': () => supabase.from('user_plans').select('*, profile:profiles!profile_id(id, username, first_name, plan_id), plan:investment_plans!plan_id(name)').order('created_at', { ascending: false }).limit(100),
     };

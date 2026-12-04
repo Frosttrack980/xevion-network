@@ -89,7 +89,13 @@ type PublicCatalogResource =
   | 'spin_prizes'
   | 'deposit_settings'
   | 'swap_settings'
-  | 'withdrawal_settings';
+  | 'withdrawal_settings'
+  | 'referral_settings';
+
+export type PublicReferralSettings = {
+  id: number;
+  wallet_connection_required: boolean;
+};
 
 export type PublicWithdrawalSettings = {
   id: number;
@@ -208,6 +214,7 @@ function getDemoProfile(): Profile {
     total_deposited: 25,
     withdrawable_balance: 18.5,
     wallet_address: null,
+    first_wallet_connected_at: null,
     withdrawal_verified: false,
     verified_deposit: true,
     bonus_spins: 2,
@@ -527,6 +534,7 @@ export async function fetchReferralsResult(
         out_referred_wallet_address?: string | null;
         out_referred_total_deposited?: number;
         out_referred_has_confirmed_deposit?: boolean;
+        out_referred_first_wallet_connected_at?: string | null;
       }>>('get_my_referrals', {
         p_profile_id: referrerId,
         p_tg_id: tgId,
@@ -544,6 +552,8 @@ export async function fetchReferralsResult(
           referred_last_name: row.referred_last_name ?? row.out_referred_last_name ?? null,
           referred_verified_deposit: row.referred_verified_deposit ?? row.out_referred_verified_deposit ?? false,
           referred_wallet_address: row.referred_wallet_address ?? row.out_referred_wallet_address ?? null,
+          referred_first_wallet_connected_at:
+            row.referred_first_wallet_connected_at ?? row.out_referred_first_wallet_connected_at ?? null,
           referred_total_deposited: row.referred_total_deposited ?? row.out_referred_total_deposited ?? 0,
           referred_has_confirmed_deposit: row.referred_has_confirmed_deposit ?? row.out_referred_has_confirmed_deposit ?? false,
         })),
@@ -587,6 +597,25 @@ export async function fetchReferralStats(
     },
     { shouldCache: (res) => (res as { error: string | null }).error === null },
   ) as Promise<{ data: ReferralStats | null; error: string | null }>;
+}
+
+export async function fetchReferralDisplaySettings(bypassCache = true): Promise<PublicReferralSettings> {
+  if (isDemoMode()) {
+    return { id: 1, wallet_connection_required: false };
+  }
+  const { data, error } = await invokePublicCatalog<{ item?: PublicReferralSettings | null }>(
+    'referral_settings',
+    undefined,
+    'Could not load referral settings.',
+    bypassCache,
+  );
+  if (error || !data?.item) {
+    return { id: 1, wallet_connection_required: false };
+  }
+  return {
+    id: Number(data.item.id ?? 1),
+    wallet_connection_required: Boolean(data.item.wallet_connection_required),
+  };
 }
 
 export async function claimDailyReward(profileId: string, tgId: number) {

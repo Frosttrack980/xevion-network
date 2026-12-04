@@ -5,10 +5,11 @@ import { useSound } from '@/hooks/useSound';
 import { formatDate, formatBalance } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
 import { haptic, shareOnTelegram } from '@/lib/telegram';
-import { fetchReferrals, fetchReferralStats } from '@/lib/api';
+import { fetchReferrals, fetchReferralStats, fetchReferralDisplaySettings } from '@/lib/api';
+import { computeClientReferralStats, filterVisibleReferrals } from '@/lib/referralHelpers';
 import { getBotReferralLink } from '@/lib/config';
 import type { Referral } from '@/lib/supabase';
-import { Users, Copy, Check, Share2, Gift, UserPlus, TrendingUp } from 'lucide-react';
+import { Users, Copy, Check, Share2, Gift, UserPlus, TrendingUp, Wallet } from 'lucide-react';
 import { PageShell } from '@/components/PageShell';
 
 type ReferralStatsState = {
@@ -23,20 +24,24 @@ export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}
   const { play } = useSound();
   const [referrals, setReferrals] = useState<Referral[]>([]);
   const [stats, setStats] = useState<ReferralStatsState>({ total_referrals: 0, active_referrals: 0, total_earnings: 0 });
+  const [walletConnectionRequired, setWalletConnectionRequired] = useState(false);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const profileId = profile?.id;
   const telegramId = profile?.tg_id;
+  const profileWalletAddress = profile?.wallet_address ?? null;
+  const profileFirstWalletAt = profile?.first_wallet_connected_at ?? null;
 
   const loadReferralData = useCallback(async () => {
     if (!profileId || telegramId === undefined) return;
 
     setLoading(true);
     setLoadError(null);
-    const [referralData, statsResult] = await Promise.all([
+    const [referralData, statsResult, referralSettings] = await Promise.all([
       fetchReferrals(profileId, telegramId),
       fetchReferralStats(profileId, telegramId),
+      fetchReferralDisplaySettings(true),
     ]);
 
     if (statsResult.error) {
@@ -45,15 +50,30 @@ export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}
       return;
     }
 
-    setReferrals(referralData);
-    if (statsResult.data) setStats(statsResult.data as ReferralStatsState);
+    const walletRequired = Boolean(referralSettings?.wallet_connection_required);
+    const visibleReferrals = filterVisibleReferrals(referralData, walletRequired);
+    setWalletConnectionRequired(walletRequired);
+    setReferrals(visibleReferrals);
+    if (statsResult.data) {
+      const serverStats = statsResult.data as ReferralStatsState;
+      if (walletRequired) {
+        const filteredCounts = computeClientReferralStats(visibleReferrals, true);
+        setStats({
+          total_referrals: Math.min(serverStats.total_referrals, filteredCounts.total_referrals),
+          active_referrals: Math.min(serverStats.active_referrals, filteredCounts.active_referrals),
+          total_earnings: serverStats.total_earnings,
+        });
+      } else {
+        setStats(serverStats);
+      }
+    }
     setLoading(false);
   }, [profileId, telegramId]);
 
   useEffect(() => {
     if (!isActive) return;
     void loadReferralData();
-  }, [isActive, loadReferralData]);
+  }, [isActive, profileWalletAddress, profileFirstWalletAt, loadReferralData]);
 
   useEffect(() => {
     if (!isActive) return;
@@ -131,6 +151,15 @@ export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}
           </p>
         </div>
       </div>
+
+      {walletConnectionRequired && (
+        <div className="bg-amber-500/10 border border-amber-500/25 rounded-2xl p-3.5 mb-6 flex items-start gap-2.5">
+          <Wallet size={16} className="text-amber-400 flex-shrink-0 mt-0.5" />
+          <p className="text-[11px] text-amber-200/90 leading-relaxed break-words">
+            {t.referral_wallet_requirement_notice}
+          </p>
+        </div>
+      )}
 
       {/* Referral Link Card */}
       <div className="glass-card-cyan rounded-2xl p-5 mb-6">

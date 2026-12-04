@@ -23,9 +23,10 @@ import {
   fetchAdminSupportMessages, replyToSupportMessage, editSupportMessageReply, deleteSupportMessageReply,
   fetchDepositSettings, updateDepositSettings, validateTonAddress, fetchDepositAddressAuditLog,
   fetchWithdrawalSettings, updateFreeWithdrawal, updateShowNextPlanUpgradeRequirement, updateTaskCompletionRequirement, updateTaskUpgradeRequirement, updateMinimumWithdrawal, updateUserFreeWithdrawalOverride,
-  fetchAdminSwapSettings, fetchSwapSettingsAuditLog, updateSwapSettings, updateSwapsEnabled, SWAP_AUDIT_PAGE_SIZE,
-  type AdminSwapSettings, type SwapSettingsAuditEntry,
-  type DepositSettings, type TonAddressDetails, type DepositAddressAuditEntry, type WithdrawalSettings,
+  fetchReferralSettings, updateReferralWalletConnectionRequirement,
+  fetchAdminSwapSettings, updateSwapSettings, updateSwapsEnabled,
+  type AdminSwapSettings,
+  type DepositSettings, type TonAddressDetails, type DepositAddressAuditEntry, type WithdrawalSettings, type AdminReferralSettings,
   type AdminStats, type AdminUser, type AdminUserDetail, type AdminUserSort, type AdminUserSortDirection, type AdminDeposit, type AdminWithdrawal,
   type AdminTransactionRow, type AdminSpinHistoryRow,
   type AdminSupportMessage, type TelegramStatus,
@@ -45,8 +46,6 @@ import {
 } from '@/lib/adminHelpers';
 import {
   formatUsdPrice,
-  getSwapSettingsAuditDiffs,
-  mergeSwapAuditLogEntries,
   validateAdminSwapSettingsForm,
   type SwapSettingsFormInput,
 } from '@/lib/swapHelpers';
@@ -376,13 +375,12 @@ function AdminSettingsTab() {
   const [withdrawalMessage, setWithdrawalMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [minWithdrawalInput, setMinWithdrawalInput] = useState('');
   const [minWithdrawalSaving, setMinWithdrawalSaving] = useState(false);
+  const [referralSettings, setReferralSettings] = useState<AdminReferralSettings | null>(null);
+  const [referralSaving, setReferralSaving] = useState(false);
+  const [referralMessage, setReferralMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [swapSettings, setSwapSettings] = useState<AdminSwapSettings | null>(null);
   const [swapLoadError, setSwapLoadError] = useState<string | null>(null);
   const [swapSchemaOutdated, setSwapSchemaOutdated] = useState(false);
-  const [swapAuditLog, setSwapAuditLog] = useState<SwapSettingsAuditEntry[]>([]);
-  const [swapAuditHasMore, setSwapAuditHasMore] = useState(false);
-  const [swapAuditLoadingMore, setSwapAuditLoadingMore] = useState(false);
-  const [swapAuditError, setSwapAuditError] = useState<string | null>(null);
   const [swapDraft, setSwapDraft] = useState<SwapSettingsFormInput>({
     swapsEnabled: true,
     rateMode: 'market',
@@ -418,14 +416,14 @@ function AdminSettingsTab() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [telegram, taskRows, deposit, auditEntries, withdrawal, swapResult, swapAuditResult] = await Promise.all([
+    const [telegram, taskRows, deposit, auditEntries, withdrawal, referral, swapResult] = await Promise.all([
       fetchTelegramStatus(),
       fetchAdminTasks(),
       fetchDepositSettings(),
       fetchDepositAddressAuditLog(),
       fetchWithdrawalSettings(),
+      fetchReferralSettings(),
       fetchAdminSwapSettings(),
-      fetchSwapSettingsAuditLog({ limit: SWAP_AUDIT_PAGE_SIZE, offset: 0 }),
     ]);
     if (telegram.status) setStatus(telegram.status);
     const channelTasks = taskRows.filter((task) => isOfficialChannelVerificationType(task.verification_type));
@@ -454,6 +452,8 @@ function AdminSettingsTab() {
       setMinWithdrawalInput(String(withdrawal.minimum_withdrawal_ton));
       setMinCompletedTasksInput(String(withdrawal.minimum_completed_tasks ?? 1));
     }
+    setReferralSettings(referral);
+    setReferralMessage(null);
     setSwapSchemaOutdated(Boolean(swapResult.schemaOutdated));
     if (swapResult.settings) {
       setSwapSettings(swapResult.settings);
@@ -464,15 +464,6 @@ function AdminSettingsTab() {
       setSwapSettings(null);
       setSwapLoadError(swapResult.error ?? 'Could not load swap settings.');
       setSwapMessage(swapResult.error ? { type: 'error', text: swapResult.error } : null);
-    }
-    if (swapAuditResult.error) {
-      setSwapAuditLog([]);
-      setSwapAuditHasMore(false);
-      setSwapAuditError(swapAuditResult.error);
-    } else {
-      setSwapAuditLog(mergeSwapAuditLogEntries([], swapAuditResult.entries));
-      setSwapAuditHasMore(swapAuditResult.hasMore);
-      setSwapAuditError(null);
     }
     setShowConfirm(false);
     setValidatedDetails(null);
@@ -745,6 +736,31 @@ function AdminSettingsTab() {
     setWithdrawalMessage({ type: 'success', text: 'Minimum withdrawal updated.' });
   };
 
+  const handleToggleReferralWalletRequirement = async () => {
+    if (!referralSettings) return;
+    setReferralSaving(true);
+    setReferralMessage(null);
+    const result = await updateReferralWalletConnectionRequirement(
+      !referralSettings.wallet_connection_required,
+      'admin',
+    );
+    setReferralSaving(false);
+    if (result.error || !result.settings) {
+      setReferralMessage({
+        type: 'error',
+        text: result.error ?? 'Could not update referral wallet connection requirement.',
+      });
+      return;
+    }
+    setReferralSettings(result.settings);
+    setReferralMessage({
+      type: 'success',
+      text: result.settings.wallet_connection_required
+        ? 'Referral Wallet Connection Requirement is ON. Referrals now appear and count toward tasks and rewards only after connecting a wallet for the first time.'
+        : 'Referral Wallet Connection Requirement is OFF. Referrals count immediately when someone joins through a referral link.',
+    });
+  };
+
   const handleCancelConfirm = () => {
     setShowConfirm(false);
     setValidatedDetails(null);
@@ -781,14 +797,6 @@ function AdminSettingsTab() {
       : isNumericFieldDifferent(swapDraft.maxSwapAmount, swapSettings.max_swap_amount))
   ) : false;
 
-  const refreshLatestSwapAudit = () => {
-    void fetchSwapSettingsAuditLog({ limit: SWAP_AUDIT_PAGE_SIZE, offset: 0 }).then((res) => {
-      if (res.error) return;
-      setSwapAuditError(null);
-      setSwapAuditLog((prev) => mergeSwapAuditLogEntries(prev, res.entries));
-    });
-  };
-
   const handleToggleSwapsEnabled = async () => {
     if (!swapSettings || swapToggleSaving || swapSaving) return;
     const nextEnabled = !swapSettings.swaps_enabled;
@@ -813,7 +821,6 @@ function AdminSettingsTab() {
         ? 'Swaps are now ON. Both AVX → TON and TON → AVX swaps are enabled.'
         : 'Swaps are now OFF. Both AVX → TON and TON → AVX swaps are paused and rejected by the backend.',
     });
-    refreshLatestSwapAudit();
   };
 
   const handleSaveSwapSettings = async () => {
@@ -845,7 +852,6 @@ function AdminSettingsTab() {
           : 'Swap settings saved. Live market rates and updated settings now apply immediately in the Mini App.')
         : 'Swap settings saved. Swaps remain OFF until re-enabled above.',
     });
-    refreshLatestSwapAudit();
   };
 
   const handleCancelSwapSettings = () => {
@@ -863,23 +869,6 @@ function AdminSettingsTab() {
       setSwapDraft((prev) => ({ ...prev, tonToMnxRate: String(inverse) }));
       setSwapMessage(null);
     }
-  };
-
-  const handleLoadMoreSwapAudit = async () => {
-    if (swapAuditLoadingMore || !swapAuditHasMore) return;
-    setSwapAuditLoadingMore(true);
-    setSwapAuditError(null);
-    const res = await fetchSwapSettingsAuditLog({
-      limit: SWAP_AUDIT_PAGE_SIZE,
-      offset: swapAuditLog.length,
-    });
-    setSwapAuditLoadingMore(false);
-    if (res.error) {
-      setSwapAuditError(res.error);
-      return;
-    }
-    setSwapAuditLog((prev) => mergeSwapAuditLogEntries(prev, res.entries));
-    setSwapAuditHasMore(res.hasMore);
   };
 
   return (
@@ -1260,6 +1249,66 @@ function AdminSettingsTab() {
             className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.show_next_plan_upgrade_requirement ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
           >
             <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${withdrawalSettings?.show_next_plan_upgrade_requirement ? 'translate-x-5' : ''}`} />
+          </button>
+        </div>
+      </div>
+
+      <SectionHeader title="Referral Settings" />
+
+      {referralMessage && (
+        <div
+          role="status"
+          className={`flex items-start gap-2 rounded-xl border px-3 py-2.5 text-xs ${
+            referralMessage.type === 'error'
+              ? 'border-red-500/25 bg-red-500/10 text-red-300'
+              : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
+          }`}
+        >
+          {referralMessage.type === 'error' ? <AlertTriangle size={14} className="mt-0.5 shrink-0" /> : <CheckCircle2 size={14} className="mt-0.5 shrink-0" />}
+          <span className="leading-relaxed">{referralMessage.text}</span>
+        </div>
+      )}
+
+      {referralSettings?.schemaOutdated && (
+        <div className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2.5 text-xs text-amber-300">
+          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+          <span className="leading-relaxed">
+            Database migration <code className="font-mono">20261223000000_referral_wallet_connection_requirement.sql</code> is pending. Apply it before enabling Referral Wallet Connection Requirement.
+          </span>
+        </div>
+      )}
+
+      <div className="glass-card rounded-2xl p-4">
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold text-white">Referral Wallet Connection Requirement</h3>
+            <p className="mt-1 text-xs text-gray-500">
+              When OFF, referrals count immediately when someone joins through a referral link. When ON, a referral counts, appears in Referral History, and unlocks referral tasks and rewards only after the referred user connects a wallet for the first time.
+            </p>
+          </div>
+          <Wallet size={20} className={referralSettings?.wallet_connection_required ? 'text-emerald-400' : 'text-gray-600'} />
+        </div>
+
+        <div className="mb-4 space-y-2 text-xs">
+          <StatusRow
+            label="Current status"
+            value={referralSettings ? (referralSettings.wallet_connection_required ? 'ON - first wallet connection required' : 'OFF - counts on join') : 'Not loaded'}
+            good={Boolean(referralSettings?.wallet_connection_required)}
+          />
+          {referralSettings && <StatusRow label="Last updated" value={referralSettings.updated_at ? formatDateTime(referralSettings.updated_at) : 'Never'} good />}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-navy-50 px-3 py-3">
+          <span className="text-xs text-gray-300">Require wallet connection for referrals</span>
+          <button
+            type="button"
+            onClick={() => void handleToggleReferralWalletRequirement()}
+            disabled={referralSaving || !referralSettings || Boolean(referralSettings?.schemaOutdated)}
+            aria-pressed={Boolean(referralSettings?.wallet_connection_required)}
+            aria-label="Toggle referral wallet connection requirement"
+            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${referralSettings?.wallet_connection_required ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
+          >
+            <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${referralSettings?.wallet_connection_required ? 'translate-x-5' : ''}`} />
           </button>
         </div>
       </div>
@@ -1704,86 +1753,6 @@ function AdminSettingsTab() {
                 </div>
               </div>
             </div>
-          </div>
-
-          {/* Swap Settings Change History (5 per page) */}
-          <div className="glass-card rounded-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <History size={17} className="text-aurevix-sky" />
-                <h3 className="text-sm font-semibold text-white">Swap Settings Change History</h3>
-              </div>
-              {swapAuditLog.length > 0 && (
-                <span className="text-[11px] font-medium tabular-nums text-gray-400">
-                  Showing {swapAuditLog.length}
-                </span>
-              )}
-            </div>
-
-            {swapAuditError && (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-                <span>{swapAuditError}</span>
-                <button
-                  type="button"
-                  onClick={() => void (swapAuditLog.length > 0 ? handleLoadMoreSwapAudit() : load())}
-                  className="font-semibold text-aurevix-sky hover:underline shrink-0"
-                >
-                  Retry
-                </button>
-              </div>
-            )}
-
-            {swapAuditLog.length === 0 && !swapAuditError ? (
-              <p className="rounded-xl border border-white/5 bg-navy-50/50 px-3 py-4 text-center text-xs text-gray-400">
-                No swap configuration changes recorded yet.
-              </p>
-            ) : (
-              <div className="space-y-2.5">
-                {swapAuditLog.map((entry) => {
-                  const diffs = getSwapSettingsAuditDiffs(entry.old_settings, entry.new_settings);
-                  return (
-                    <div key={entry.id} className="rounded-xl border border-white/10 bg-navy-50/50 p-3 text-[11px] space-y-2">
-                      <div className="flex items-center justify-between gap-3 text-[11px] text-gray-400">
-                        <span className="font-medium tabular-nums text-gray-300">{formatDateTime(entry.changed_at)}</span>
-                        <span>by <span className="font-semibold text-aurevix-sky">{entry.updated_by ?? 'admin'}</span></span>
-                      </div>
-                      {diffs.length > 0 ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                          {diffs.map((diff) => (
-                            <div key={diff.key} className="rounded-lg border border-white/5 bg-white/[0.03] px-2.5 py-1.5">
-                              <div className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">{diff.label}</div>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
-                                <span className="text-gray-400 line-through decoration-gray-500">{diff.previous}</span>
-                                <span className="text-gray-500">→</span>
-                                <span className="font-semibold text-emerald-400">{diff.next}</span>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="text-[11px] text-gray-400">Settings saved (no tracked field differences)</div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {swapAuditHasMore ? (
-              <button
-                type="button"
-                onClick={() => void handleLoadMoreSwapAudit()}
-                disabled={swapAuditLoadingMore}
-                className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-navy-50 px-4 py-2 text-xs font-semibold text-aurevix-sky hover:border-aurevix-electric/40 disabled:opacity-50"
-              >
-                {swapAuditLoadingMore ? <Loader2 size={14} className="animate-spin" /> : <History size={14} />}
-                {swapAuditLoadingMore ? 'Loading more entries...' : 'Load More'}
-              </button>
-            ) : swapAuditLog.length > 0 ? (
-              <div className="pt-1 text-center text-[11px] text-gray-500 tabular-nums">
-                End of change history · All {swapAuditLog.length} {swapAuditLog.length === 1 ? 'entry' : 'entries'} loaded
-              </div>
-            ) : null}
           </div>
         </div>
       )}

@@ -10,9 +10,11 @@ import {
   fetchWithdrawalRequests,
   fetchSwapHistoryResult,
   fetchReferralsResult,
+  fetchReferralDisplaySettings,
   completeTask,
   verifyChannelAndCompleteTask,
 } from '@/lib/api';
+import { countReferralTaskProgress } from '@/lib/referralHelpers';
 import {
   countAvailableTasks,
   getChannelTaskUrl,
@@ -90,17 +92,26 @@ export function TasksScreen() {
   const [success, setSuccess] = useState<string | null>(null);
   const [channelReadyToVerify, setChannelReadyToVerify] = useState<string | null>(null);
   const [visitedLinkTasks, setVisitedLinkTasks] = useState<Record<string, boolean>>({});
+  const [referralWalletRequired, setReferralWalletRequired] = useState(false);
 
   const profileId = profile?.id;
   const profileTgId = profile?.tg_id;
+  const profileWalletAddress = profile?.wallet_address ?? null;
+  const profileFirstWalletAt = profile?.first_wallet_connected_at ?? null;
 
   const fetchProgressState = useCallback(async (id: string, tgId: number) => {
-    const [depositRes, withdrawalRes, swapRes, referralRes] = await Promise.allSettled([
+    const [depositRes, withdrawalRes, swapRes, referralRes, referralSettingsRes] = await Promise.allSettled([
       fetchDepositVerificationsResult(id, tgId),
       fetchWithdrawalRequests(id, tgId),
       fetchSwapHistoryResult(id, tgId),
       fetchReferralsResult(id, tgId),
+      fetchReferralDisplaySettings(true),
     ]);
+
+    const walletRequired = referralSettingsRes.status === 'fulfilled'
+      ? Boolean(referralSettingsRes.value.wallet_connection_required)
+      : false;
+    setReferralWalletRequired(walletRequired);
 
     const nextSnapshot: TaskProgressSnapshot = { ...EMPTY_PROGRESS_SNAPSHOT };
     const nextLoaded: TaskProgressLoadedMap = { ...EMPTY_PROGRESS_LOADED };
@@ -123,17 +134,9 @@ export function TasksScreen() {
     }
 
     if (referralRes.status === 'fulfilled' && !referralRes.value.error) {
-      const distinctReferrals = new Set(
-        referralRes.value.data.map((item) => item.referred_id).filter(Boolean),
-      );
-      const qualifiedReferrals = new Set(
-        referralRes.value.data
-          .filter((item) => item.referred_has_confirmed_deposit)
-          .map((item) => item.referred_id)
-          .filter(Boolean),
-      );
-      nextSnapshot.totalReferrals = distinctReferrals.size;
-      nextSnapshot.depositedReferrals = qualifiedReferrals.size;
+      const counts = countReferralTaskProgress(referralRes.value.data, walletRequired);
+      nextSnapshot.totalReferrals = counts.totalReferrals;
+      nextSnapshot.depositedReferrals = counts.depositedReferrals;
       nextLoaded.referral_count = true;
       nextLoaded.referral_deposit_count = true;
     }
@@ -173,7 +176,25 @@ export function TasksScreen() {
   useEffect(() => {
     if (!profileId || !profileTgId) return;
     void loadTasksData();
-  }, [profileId, profileTgId, loadTasksData]);
+  }, [profileId, profileTgId, profileWalletAddress, profileFirstWalletAt, loadTasksData]);
+
+  useEffect(() => {
+    if (!profileId || !profileTgId) return;
+    let lastResumeAt = 0;
+    const handleResume = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastResumeAt < 1500) return;
+      lastResumeAt = now;
+      void fetchProgressState(profileId, profileTgId);
+    };
+    window.addEventListener('focus', handleResume);
+    document.addEventListener('visibilitychange', handleResume);
+    return () => {
+      window.removeEventListener('focus', handleResume);
+      document.removeEventListener('visibilitychange', handleResume);
+    };
+  }, [fetchProgressState, profileId, profileTgId]);
 
   const getRequirementLabel = useCallback((req: TaskRequirementProgress): string => {
     switch (req.kind) {
@@ -411,6 +432,11 @@ export function TasksScreen() {
                   {reqProgress && (
                     <p className={`text-[11px] mt-1 break-words ${isRequirementMet && !isDone ? 'text-emerald-400' : 'text-amber-400/90'}`}>
                       {getRequirementLabel(reqProgress)}
+                    </p>
+                  )}
+                  {referralWalletRequired && reqProgress && (reqProgress.kind === 'referral_count' || reqProgress.kind === 'referral_deposit_count') && (
+                    <p className="text-[10px] text-gray-400 mt-0.5 break-words">
+                      {t.referral_wallet_required_task_hint}
                     </p>
                   )}
                   {!isDone && reqProgress && isMetricLoaded && (

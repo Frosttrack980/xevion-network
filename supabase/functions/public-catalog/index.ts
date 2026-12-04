@@ -187,6 +187,27 @@ Deno.serve(async (req: Request) => {
         return { resource: parsed.resource, item: data ?? null };
       }
 
+      if (parsed.resource === 'referral_settings') {
+        const { data, error } = await supabase
+          .from('referral_settings')
+          .select(selectFields)
+          .eq('id', 1)
+          .maybeSingle();
+        if (error?.code === '42P01' || error?.code === '42703') {
+          return {
+            resource: parsed.resource,
+            item: { id: 1, wallet_connection_required: false },
+          };
+        }
+        if (error) {
+          throw new Error(`Could not load referral settings.:${error.code ?? 'unknown'}`);
+        }
+        return {
+          resource: parsed.resource,
+          item: data ?? { id: 1, wallet_connection_required: false },
+        };
+      }
+
       const { data, error } = await supabase
         .from('swap_settings')
         .select(selectFields)
@@ -200,6 +221,7 @@ Deno.serve(async (req: Request) => {
       parsed.resource === 'investment_plans'
       || parsed.resource === 'swap_settings'
       || parsed.resource === 'withdrawal_settings'
+      || parsed.resource === 'referral_settings'
     ));
 
     return response(
@@ -208,6 +230,7 @@ Deno.serve(async (req: Request) => {
       parsed.resource === 'investment_plans'
       || parsed.resource === 'swap_settings'
       || parsed.resource === 'withdrawal_settings'
+      || parsed.resource === 'referral_settings'
         ? { 'Cache-Control': 'no-store, no-cache, must-revalidate', Pragma: 'no-cache' }
         : undefined,
     );

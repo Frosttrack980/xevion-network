@@ -20,9 +20,12 @@ import {
   evaluateWithdrawalTaskUpgradeRequirement,
   fetchWithTimeout,
   getEnvValue,
+  hasConnectedWalletForReferral,
   hourlyMiningRateToDaily,
   isAdminSecretMatch,
   isPlaceholderValue,
+  isReferralCountedForRequirement,
+  isReferralRewardEligible,
   isTelegramAuthDateValid,
   isTerminalDepositCreditError,
   isUuid,
@@ -83,8 +86,6 @@ import {
   DEFAULT_SWAP_SETTINGS,
   formatSwapTxRef,
   formatUsdPrice,
-  getSwapSettingsAuditDiffs,
-  mergeSwapAuditLogEntries,
   normalizeSwapSettings,
   resolveHistoricalSwapRate,
   validateAdminSwapSettingsForm,
@@ -118,6 +119,14 @@ import {
   serializePendingWalletConnect,
   WALLET_CONNECT_PENDING_TTL_MS,
 } from '../src/lib/walletHelpers.ts';
+import {
+  computeClientReferralStats,
+  countReferralTaskProgress,
+  filterVisibleReferrals,
+  hasProfileConnectedWallet,
+  hasReferredConnectedWallet,
+  isReferralCountedForSetting,
+} from '../src/lib/referralHelpers.ts';
 import {
   clearCachedInitData,
   getInitData,
@@ -2397,10 +2406,10 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
     expect(adminReadSrc).toContain('hasMore: rows.length > limit');
 
     const adminApiSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/adminApi.ts'), 'utf8');
-    expect(adminApiSrc).toContain('export const SWAP_AUDIT_PAGE_SIZE = 5');
     expect(adminApiSrc).toContain('export async function updateSwapsEnabled');
     expect(adminApiSrc).toContain("action: 'toggle-swaps'");
     expect(adminApiSrc).toContain('normalized.swaps_enabled !== swapsEnabled');
+    expect(adminApiSrc).not.toContain('fetchSwapSettingsAuditLog');
 
     const swapScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/SwapScreen.tsx'), 'utf8');
     expect(swapScreenSrc).toContain('computeSwapPreview');
@@ -2414,12 +2423,9 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
     expect(adminScreenSrc).toContain('updateSwapsEnabled');
     expect(adminScreenSrc).toContain('handleSaveSwapSettings');
     expect(adminScreenSrc).toContain('handleCancelSwapSettings');
-    expect(adminScreenSrc).toContain('handleLoadMoreSwapAudit');
-    expect(adminScreenSrc).toContain('SWAP_AUDIT_PAGE_SIZE');
-    expect(adminScreenSrc).toContain('mergeSwapAuditLogEntries');
-    expect(adminScreenSrc).toContain('Load More');
-    expect(adminScreenSrc).toContain('End of change history');
-    expect(adminScreenSrc).toContain('Swap Settings Change History');
+    expect(adminScreenSrc).not.toContain('handleLoadMoreSwapAudit');
+    expect(adminScreenSrc).not.toContain('fetchSwapSettingsAuditLog');
+    expect(adminScreenSrc).not.toContain('Swap Settings Change History');
     expect(adminScreenSrc).toContain('AVX Reference Price (USD)');
     expect(adminScreenSrc).toContain('id="avx-reference-price-usd"');
 
@@ -2451,46 +2457,12 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
     expect(swapScreenSrc).toContain('if (!result.error)');
     expect(swapScreenSrc).toContain("window.addEventListener('focus', onResume)");
     expect(swapScreenSrc).toContain("window.addEventListener('pageshow', onResume)");
-    expect(adminScreenSrc).toContain('getSwapSettingsAuditDiffs');
+    expect(adminScreenSrc).not.toContain('getSwapSettingsAuditDiffs');
     expect(adminScreenSrc).toContain('Switch to Custom Fixed Rates');
     expect(adminScreenSrc).toContain('invalidateSwapSettingsCache');
   });
 
-  test('mergeSwapAuditLogEntries paginates batches of 5 cleanly without duplicate IDs and preserves newest-first ordering', () => {
-    const mkEntry = (id: number, minuteOffset: number) => ({
-      id,
-      old_settings: { swaps_enabled: true },
-      new_settings: { swaps_enabled: false },
-      updated_by: 'admin',
-      changed_at: new Date(Date.UTC(2026, 11, 4, 2, minuteOffset, 0)).toISOString(),
-    });
-
-    // Server holds 12 entries (id 12 = newest down to id 1 = oldest)
-    const serverEntries = Array.from({ length: 12 }, (_, idx) => mkEntry(12 - idx, 50 - idx));
-
-    // Initial load: batch 1 (5 entries)
-    const page1 = serverEntries.slice(0, 5);
-    let accumulated = mergeSwapAuditLogEntries([], page1);
-    expect(accumulated.map((e) => e.id)).toEqual([12, 11, 10, 9, 8]);
-
-    // Simulate a new entry arriving before Load More causes an overlapping offset fetch
-    const prependedNewEntry = mkEntry(13, 55);
-    accumulated = mergeSwapAuditLogEntries(accumulated, [prependedNewEntry]);
-    expect(accumulated.map((e) => e.id)).toEqual([13, 12, 11, 10, 9, 8]);
-
-    // Overlapping page2 still deduplicates cleanly and appends older entries in newest-first order
-    const overlappingPage2 = serverEntries.slice(4, 10); // includes id 8 again
-    accumulated = mergeSwapAuditLogEntries(accumulated, overlappingPage2);
-    expect(accumulated.map((e) => e.id)).toEqual([13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
-    expect(new Set(accumulated.map((e) => e.id)).size).toBe(accumulated.length);
-
-    // Final batch loads remaining entries cleanly
-    const page3 = serverEntries.slice(10, 12);
-    accumulated = mergeSwapAuditLogEntries(accumulated, page3);
-    expect(accumulated.map((e) => e.id)).toEqual([13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
-  });
-
-  test('Historical swap rate resolution, reference formatting, and admin audit diffs work accurately without recalculating from current rates', () => {
+  test('Historical swap rate resolution and reference formatting work accurately without recalculating from current rates', () => {
     expect(formatSwapTxRef('550e8400-e29b-41d4-a716-446655440000')).toBe('#550E8400');
 
     // AVX -> TON stores 1 AVX = rate TON
@@ -2538,90 +2510,10 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
       label: '1 TON = 1.600000 AVX',
     });
 
-    // Admin audit diff reports only changed fields with formatted previous -> next values (including avx_reference_price_usd, without false diffs on legacy entries)
+    // USD price formatting helper
     expect(formatUsdPrice(1)).toBe('1.00');
     expect(formatUsdPrice(0.5)).toBe('0.50');
     expect(formatUsdPrice(0.125)).toBe('0.125');
-
-    const diffs = getSwapSettingsAuditDiffs(
-      {
-        swaps_enabled: true,
-        rate_mode: 'market',
-        avx_reference_price_usd: 1,
-        mnx_to_ton_rate: 1,
-        ton_to_mnx_rate: 1,
-        fee_type: 'fixed',
-        swap_fee_mnx: 0.1,
-        swap_fee_ton: 0.1,
-        fee_percentage: 0,
-        min_swap_amount: 1,
-        max_swap_amount: null,
-      },
-      {
-        swaps_enabled: true,
-        rate_mode: 'fixed',
-        avx_reference_price_usd: 0.5,
-        mnx_to_ton_rate: 0.75,
-        ton_to_mnx_rate: 1.333333,
-        fee_type: 'fixed',
-        swap_fee_mnx: 0.1,
-        swap_fee_ton: 0.1,
-        fee_percentage: 0,
-        min_swap_amount: 2,
-        max_swap_amount: 500,
-      },
-    );
-    expect(diffs).toEqual([
-      {
-        key: 'rate_mode',
-        label: 'Exchange Rate Source',
-        previous: 'Live Market Price',
-        next: 'Custom Fixed Rates',
-      },
-      {
-        key: 'avx_reference_price_usd',
-        label: 'AVX Reference Price (USD)',
-        previous: '$1.00',
-        next: '$0.50',
-      },
-      {
-        key: 'mnx_to_ton_rate',
-        label: 'AVX → TON Rate',
-        previous: '1 AVX = 1.000000 TON',
-        next: '1 AVX = 0.750000 TON',
-      },
-      {
-        key: 'ton_to_mnx_rate',
-        label: 'TON → AVX Rate',
-        previous: '1 TON = 1.000000 AVX',
-        next: '1 TON = 1.333333 AVX',
-      },
-      {
-        key: 'min_swap_amount',
-        label: 'Minimum Swap',
-        previous: '1',
-        next: '2',
-      },
-      {
-        key: 'max_swap_amount',
-        label: 'Maximum Swap',
-        previous: 'No limit',
-        next: '500',
-      },
-    ]);
-
-    const legacyDiffs = getSwapSettingsAuditDiffs(
-      { swaps_enabled: true, rate_mode: 'market' },
-      { swaps_enabled: false, rate_mode: 'market' },
-    );
-    expect(legacyDiffs).toEqual([
-      {
-        key: 'swaps_enabled',
-        label: 'Swaps Status',
-        previous: 'Enabled',
-        next: 'Paused',
-      },
-    ]);
   });
 
   test('Light-mode CSS overrides cover every amber, navy, and orange status class used across screens', async () => {
@@ -5242,6 +5134,236 @@ describe('Task Upgrade Requirement withdrawal setting & enforcement', () => {
       expect(translations[locale].task_upgrade_required_desc_one).toContain('{completed}');
       expect(translations[locale].task_upgrade_required_desc).toContain('{required}');
       expect(translations[locale].task_upgrade_required_desc).toContain('{completed}');
+    }
+  });
+});
+
+describe('Referral Wallet Connection Requirement (OFF vs ON, first-time wallet tracking, DB/Backend/UI/i18n)', () => {
+  test('helper functions preserve existing behavior when OFF and enforce first-time wallet connection when ON', () => {
+    const joinedOnly = {
+      id: 'ref-1',
+      referrer_id: 'user-main',
+      referred_id: 'ref-user-1',
+      bonus_paid: false,
+      created_at: '2026-12-23T00:00:00Z',
+      referred_username: 'joined_only',
+      referred_first_name: 'Joined',
+      referred_last_name: null,
+      referred_verified_deposit: false,
+      referred_wallet_address: null,
+      referred_first_wallet_connected_at: null,
+      referred_total_deposited: 0,
+      referred_has_confirmed_deposit: false,
+    };
+
+    const depositedNoWallet = {
+      ...joinedOnly,
+      id: 'ref-2',
+      referred_id: 'ref-user-2',
+      referred_username: 'dep_no_wallet',
+      referred_verified_deposit: true,
+      referred_total_deposited: 10,
+      referred_has_confirmed_deposit: true,
+    };
+
+    const connectedFirstTime = {
+      ...joinedOnly,
+      id: 'ref-3',
+      referred_id: 'ref-user-3',
+      referred_username: 'connected_active',
+      referred_wallet_address: 'uq_connected_wallet',
+      referred_first_wallet_connected_at: '2026-12-23T01:00:00Z',
+      referred_verified_deposit: true,
+      referred_total_deposited: 15,
+      referred_has_confirmed_deposit: true,
+    };
+
+    const connectedThenDisconnected = {
+      ...joinedOnly,
+      id: 'ref-4',
+      referred_id: 'ref-user-4',
+      referred_username: 'connected_then_disconnected',
+      referred_wallet_address: null,
+      referred_first_wallet_connected_at: '2026-12-23T00:30:00Z',
+      referred_verified_deposit: false,
+      referred_total_deposited: 0,
+      referred_has_confirmed_deposit: false,
+    };
+
+    const allReferrals = [joinedOnly, depositedNoWallet, connectedFirstTime, connectedThenDisconnected];
+
+    // OFF: Existing behavior preserved — all referrals appear and count immediately on join
+    expect(isReferralCountedForSetting(joinedOnly, false)).toBe(true);
+    expect(isReferralCountedForSetting(depositedNoWallet, false)).toBe(true);
+    expect(filterVisibleReferrals(allReferrals, false).map((r) => r.id)).toEqual([
+      'ref-1',
+      'ref-2',
+      'ref-3',
+      'ref-4',
+    ]);
+    expect(countReferralTaskProgress(allReferrals, false)).toEqual({
+      totalReferrals: 4,
+      depositedReferrals: 2,
+    });
+    expect(computeClientReferralStats(allReferrals, false)).toEqual({
+      total_referrals: 4,
+      active_referrals: 1,
+    });
+
+    // ON: Only referrals who have connected a wallet for the first time count & appear
+    // (including users who connected once and later disconnected)
+    expect(hasReferredConnectedWallet(joinedOnly)).toBe(false);
+    expect(hasReferredConnectedWallet(depositedNoWallet)).toBe(false);
+    expect(hasReferredConnectedWallet(connectedFirstTime)).toBe(true);
+    expect(hasReferredConnectedWallet(connectedThenDisconnected)).toBe(true);
+    expect(hasProfileConnectedWallet({ wallet_address: null, first_wallet_connected_at: '2026-12-23T00:30:00Z' })).toBe(true);
+    expect(hasProfileConnectedWallet({ wallet_address: null, first_wallet_connected_at: null })).toBe(false);
+
+    expect(isReferralCountedForSetting(joinedOnly, true)).toBe(false);
+    expect(isReferralCountedForSetting(depositedNoWallet, true)).toBe(false);
+    expect(isReferralCountedForSetting(connectedFirstTime, true)).toBe(true);
+    expect(isReferralCountedForSetting(connectedThenDisconnected, true)).toBe(true);
+
+    expect(filterVisibleReferrals(allReferrals, true).map((r) => r.id)).toEqual([
+      'ref-3',
+      'ref-4',
+    ]);
+    expect(countReferralTaskProgress(allReferrals, true)).toEqual({
+      totalReferrals: 2,
+      depositedReferrals: 1,
+    });
+    expect(computeClientReferralStats(allReferrals, true)).toEqual({
+      total_referrals: 2,
+      active_referrals: 1,
+    });
+
+    // Backend shared helpers match
+    expect(hasConnectedWalletForReferral({ wallet_address: null, first_wallet_connected_at: null })).toBe(false);
+    expect(hasConnectedWalletForReferral({ wallet_address: null, first_wallet_connected_at: '2026-12-23T00:30:00Z' })).toBe(true);
+    expect(hasConnectedWalletForReferral({ wallet_address: 'EQAbc', first_wallet_connected_at: null })).toBe(true);
+
+    expect(isReferralCountedForRequirement({ wallet_address: null, first_wallet_connected_at: null }, false)).toBe(true);
+    expect(isReferralCountedForRequirement({ wallet_address: null, first_wallet_connected_at: null }, true)).toBe(false);
+    expect(isReferralCountedForRequirement({ wallet_address: null, first_wallet_connected_at: '2026-12-23T00:30:00Z' }, true)).toBe(true);
+
+    expect(isReferralRewardEligible({ wallet_address: null, first_wallet_connected_at: null }, false)).toBe(true);
+    expect(isReferralRewardEligible({ wallet_address: null, first_wallet_connected_at: null }, true)).toBe(false);
+    expect(isReferralRewardEligible({ wallet_address: 'EQAbc', first_wallet_connected_at: '2026-12-23T00:30:00Z' }, true)).toBe(true);
+  });
+
+  test('public-catalog schema includes referral_settings with no PII fields', () => {
+    expect(PUBLIC_CATALOG_RESOURCES).toContain('referral_settings');
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.referral_settings).toBe('id, wallet_connection_required');
+    const parsed = parsePublicCatalogRequest({
+      initData: 'auth_date=1700000000&hash=abc',
+      resource: 'referral_settings',
+    });
+    expect(parsed.ok).toBe(true);
+  });
+
+  test('SQL migration configures referral_settings (default OFF), tracks first_wallet_connected_at permanently, and gates all referral RPCs securely', () => {
+    const migrationSql = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/migrations/20261223000000_referral_wallet_connection_requirement.sql'),
+      'utf8',
+    );
+
+    // Table & security
+    expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS public.referral_settings');
+    expect(migrationSql).toContain('wallet_connection_required boolean NOT NULL DEFAULT false');
+    expect(migrationSql).toContain("VALUES (1, false, 'system')");
+    expect(migrationSql).toContain('ALTER TABLE public.referral_settings ENABLE ROW LEVEL SECURITY;');
+    expect(migrationSql).toContain('REVOKE ALL PRIVILEGES ON TABLE public.referral_settings FROM PUBLIC, anon, authenticated;');
+
+    // Permanent first-time wallet connection tracking
+    expect(migrationSql).toContain('ADD COLUMN IF NOT EXISTS first_wallet_connected_at timestamptz DEFAULT NULL');
+    expect(migrationSql).toContain('NEW.first_wallet_connected_at := COALESCE(OLD.first_wallet_connected_at, NEW.first_wallet_connected_at, now())');
+    expect(migrationSql).toContain('first_wallet_connected_at = COALESCE(v_profile.first_wallet_connected_at, v_now)');
+
+    // RPC enforcement across history, stats, tasks, 15% deposit bonus, and admin user counts
+    expect(migrationSql).toContain('CREATE FUNCTION public.get_my_referrals');
+    expect(migrationSql).toContain('out_referred_first_wallet_connected_at timestamp with time zone');
+    expect(migrationSql).toContain('CREATE FUNCTION public.get_referral_stats');
+    expect(migrationSql).toContain('CREATE OR REPLACE FUNCTION public.complete_task');
+    expect(migrationSql).toContain('CREATE OR REPLACE FUNCTION public.credit_verified_deposit');
+    expect(migrationSql).toContain('CREATE OR REPLACE FUNCTION public.admin_list_users');
+    expect(migrationSql).toContain('NOT v_wallet_required');
+    expect(migrationSql).toContain('rp.first_wallet_connected_at IS NOT NULL');
+
+    // Least privilege function grants
+    expect(migrationSql).toContain('REVOKE ALL ON FUNCTION public.get_my_referrals(uuid, bigint) FROM PUBLIC, anon, authenticated;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.get_my_referrals(uuid, bigint) TO service_role;');
+    expect(migrationSql).toContain('REVOKE ALL ON FUNCTION public.get_referral_stats(uuid, bigint) FROM PUBLIC, anon, authenticated;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.get_referral_stats(uuid, bigint) TO service_role;');
+    expect(migrationSql).toContain('REVOKE ALL ON FUNCTION public.complete_task(uuid, uuid, bigint, uuid) FROM PUBLIC, anon, authenticated;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.complete_task(uuid, uuid, bigint, uuid) TO service_role;');
+    expect(migrationSql).toContain('REVOKE ALL ON FUNCTION public.credit_verified_deposit(uuid, text, text, numeric, text, bigint, uuid, text) FROM PUBLIC, anon, authenticated;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.credit_verified_deposit(uuid, text, text, numeric, text, bigint, uuid, text) TO service_role;');
+    expect(migrationSql).toContain('REVOKE ALL ON FUNCTION public.admin_list_users(text, text, text, integer, integer) FROM PUBLIC, anon, authenticated;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.admin_list_users(text, text, text, integer, integer) TO service_role;');
+  });
+
+  test('Edge Functions and Frontend wire Admin toggle, Referral History, Referral Tasks, and EN/RU/ES translations consistently', () => {
+    const adminReferralActionSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/admin-referral-action/index.ts'),
+      'utf8',
+    );
+    expect(adminReferralActionSrc).toContain('isAdminAuthorized(req)');
+    expect(adminReferralActionSrc).toContain("body.action === 'update-wallet-connection-requirement'");
+    expect(adminReferralActionSrc).toContain("typeof body.enabled !== 'boolean'");
+    expect(adminReferralActionSrc).toContain('wallet_connection_required: body.enabled');
+
+    const adminReadSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/admin-read/index.ts'),
+      'utf8',
+    );
+    expect(adminReadSrc).toContain("if (resource === 'referral-settings')");
+    expect(adminReadSrc).toContain("if (resource === 'user-referrals')");
+    expect(adminReadSrc).toContain("if (resource === 'referrals')");
+    expect(adminReadSrc).toContain('getReferralWalletConnectionRequired');
+    expect(adminReadSrc).toContain('countQualifiedReferrals');
+    expect(adminReadSrc).toContain('hasConnectedWalletForReferral');
+
+    const publicCatalogSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/public-catalog/index.ts'),
+      'utf8',
+    );
+    expect(publicCatalogSrc).toContain("parsed.resource === 'referral_settings'");
+    expect(publicCatalogSrc).toContain('wallet_connection_required: false');
+
+    const adminScreenSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/screens/AdminScreen.tsx'),
+      'utf8',
+    );
+    expect(adminScreenSrc).toContain('fetchReferralSettings');
+    expect(adminScreenSrc).toContain('updateReferralWalletConnectionRequirement');
+    expect(adminScreenSrc).toContain('Referral Wallet Connection Requirement');
+    expect(adminScreenSrc).toContain('aria-label="Toggle referral wallet connection requirement"');
+
+    const adminHistorySrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/AdminReferralHistory.tsx'),
+      'utf8',
+    );
+    expect(adminHistorySrc).toContain('walletConnectionRequired');
+
+    const referralsScreenSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/screens/ReferralsScreen.tsx'),
+      'utf8',
+    );
+    expect(referralsScreenSrc).toContain('fetchReferralDisplaySettings');
+    expect(referralsScreenSrc).toContain('filterVisibleReferrals');
+    expect(referralsScreenSrc).toContain('t.referral_wallet_requirement_notice');
+
+    const tasksScreenSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/screens/TasksScreen.tsx'),
+      'utf8',
+    );
+    expect(tasksScreenSrc).toContain('fetchReferralDisplaySettings');
+    expect(tasksScreenSrc).toContain('countReferralTaskProgress');
+    expect(tasksScreenSrc).toContain('t.referral_wallet_required_task_hint');
+
+    for (const locale of ['en', 'ru', 'es'] as const) {
+      expect(translations[locale].referral_wallet_requirement_notice.trim().length).toBeGreaterThan(10);
+      expect(translations[locale].referral_wallet_required_task_hint.trim().length).toBeGreaterThan(10);
     }
   });
 });

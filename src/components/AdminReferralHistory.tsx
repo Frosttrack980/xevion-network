@@ -74,6 +74,11 @@ export function AdminReferralHistory({ profileId, onReferralOpen }: { profileId:
 
       {history && (
         <>
+          {history.walletConnectionRequired && (
+            <p className="mb-2.5 text-[11px] text-amber-300/90">
+              Wallet Connection Requirement is ON — showing only referrals who have connected a wallet for the first time.
+            </p>
+          )}
           <div className="grid grid-cols-3 gap-2 mb-3">
             <SummaryTile label="Total Referrals" value={history.summary.total} tone="text-white" />
             <SummaryTile label="Active" value={history.summary.active} tone="text-emerald-400" />
