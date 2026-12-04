@@ -1,27 +1,58 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { faqTranslations } from '@/lib/i18n';
-import { fetchWithdrawalMinimum } from '@/lib/api';
+import { formatFaqMiningPlansAnswer } from '@/lib/faqHelpers';
+import { fetchInvestmentPlansResult, fetchWithdrawalMinimum } from '@/lib/api';
+import type { InvestmentPlan } from '@/lib/supabase';
 import { haptic } from '@/lib/telegram';
 import { useSound } from '@/hooks/useSound';
 import { ChevronDown, ArrowLeft } from 'lucide-react';
 import { PageShell } from '@/components/PageShell';
 
-export function FaqScreen({ onBack }: { onBack: () => void }) {
+export function FaqScreen({ onBack, isActive = true }: { onBack: () => void; isActive?: boolean }) {
   const { t, lang } = useLanguage();
   const { play } = useSound();
   const [expanded, setExpanded] = useState<number | null>(0);
   const [minimum, setMinimum] = useState<number | null | undefined>(undefined);
+  const [plans, setPlans] = useState<InvestmentPlan[] | null | undefined>(undefined);
 
-  useEffect(() => {
-    let active = true;
-    void fetchWithdrawalMinimum().then((value) => {
-      if (active) setMinimum(value);
-    });
-    return () => { active = false; };
+  const loadFaqDynamicData = useCallback(async () => {
+    const [minValue, plansResult] = await Promise.all([
+      fetchWithdrawalMinimum(),
+      fetchInvestmentPlansResult(true),
+    ]);
+    setMinimum(minValue);
+    setPlans(plansResult.error ? null : plansResult.data);
   }, []);
 
+  useEffect(() => {
+    if (!isActive) return;
+    let active = true;
+    void (async () => {
+      const [minValue, plansResult] = await Promise.all([
+        fetchWithdrawalMinimum(),
+        fetchInvestmentPlansResult(true),
+      ]);
+      if (!active) return;
+      setMinimum(minValue);
+      setPlans(plansResult.error ? null : plansResult.data);
+    })();
+
+    const refreshOnFocus = () => {
+      if (document.visibilityState !== 'visible') return;
+      void loadFaqDynamicData();
+    };
+    window.addEventListener('focus', refreshOnFocus);
+    document.addEventListener('visibilitychange', refreshOnFocus);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refreshOnFocus);
+      document.removeEventListener('visibilitychange', refreshOnFocus);
+    };
+  }, [isActive, loadFaqDynamicData]);
+
   const faqs = faqTranslations[lang] ?? faqTranslations.en;
+  const miningPlansText = formatFaqMiningPlansAnswer(plans, lang, t.loading_plans, t.plans_load_error);
 
   return (
     <PageShell>
@@ -53,10 +84,12 @@ export function FaqScreen({ onBack }: { onBack: () => void }) {
               </button>
               {isOpen && (
                 <div className="px-4 pb-4 text-sm text-gray-400 leading-relaxed animate-slide-up">
-                  {faq.a.replace(
-                    /\{minimum\}/g,
-                    minimum === undefined ? t.loading_dots : minimum === null ? t.min_withdrawal_unavailable : String(minimum),
-                  )}
+                  {faq.a
+                    .replace(
+                      /\{minimum\}/g,
+                      minimum === undefined ? t.loading_dots : minimum === null ? t.min_withdrawal_unavailable : String(minimum),
+                    )
+                    .replace(/\{mining_plans\}/g, miningPlansText)}
                 </div>
               )}
             </div>

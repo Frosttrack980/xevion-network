@@ -46,7 +46,7 @@ function uniqueDeposits(deposits: DepositVerification[]) {
 }
 
 export function DepositScreen({ onBack, isActive = true }: { onBack: () => void; isActive?: boolean }) {
-  const { profile, refresh, miningRate } = useProfile();
+  const { profile, refresh, syncMiningRate, miningRate } = useProfile();
   const { connected, needsReconnect, walletAddress, connect, disconnect, sendTransaction, walletError } = useWallet();
   const { t, lang } = useLanguage();
   const { play } = useSound();
@@ -81,11 +81,20 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
         setPlansError(t.plans_load_error);
       } else {
         setPlans(result.data.filter((pl) => pl.price > 0));
-        if (profilePlanId && !result.data.some((plan) => plan.id === profilePlanId)) {
+        const activeMatch = profilePlanId
+          ? result.data.find((plan) => plan.id === profilePlanId) ?? null
+          : null;
+        if (profilePlanId && !activeMatch) {
           const currentResult = await fetchInvestmentPlanById(profilePlanId, true);
           setFallbackCurrentPlan(currentResult.data);
+          if (typeof currentResult.data?.mining_rate === 'number') {
+            syncMiningRate(currentResult.data.mining_rate);
+          }
         } else {
           setFallbackCurrentPlan(null);
+          if (typeof activeMatch?.mining_rate === 'number') {
+            syncMiningRate(activeMatch.mining_rate);
+          }
         }
       }
     } catch {
@@ -95,7 +104,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
     } finally {
       setPlansLoading(false);
     }
-  }, [profilePlanId, t.plans_load_error]);
+  }, [profilePlanId, syncMiningRate, t.plans_load_error]);
 
   const loadHistory = useCallback(async (retryPending = false, showSpinner = false) => {
     if (!profileId || profileTgId === undefined) return;
@@ -118,8 +127,9 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
   }, [profileId, profileTgId, refresh, t.deposit_history_load_error]);
 
   useEffect(() => {
+    if (!isActive) return;
     void loadPlans();
-  }, [loadPlans]);
+  }, [isActive, loadPlans]);
 
   useEffect(() => {
     if (!profileId || profileTgId === undefined || !isActive) return;
@@ -468,7 +478,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
           )}
 
           {plans.map((plan) => {
-            const Icon = resolvePlanIcon(plan.icon, plan.name);
+            const Icon = resolvePlanIcon(plan.icon, plan.name, plan.sort_order);
             const colors = getPlanCardColors(plan.name);
             const isCurrent = profile.plan_id === plan.id;
             const isSelected = selectedPlan?.id === plan.id;

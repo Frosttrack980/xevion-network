@@ -59,7 +59,7 @@ const transactionColors: Record<string, string> = {
 };
 
 export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (s: Screen) => void; isActive?: boolean }) {
-  const { profile, miningRate } = useProfile();
+  const { profile, miningRate, syncMiningRate } = useProfile();
   const { connected, connect, walletError } = useWallet();
   const { t, lang } = useLanguage();
   const { play } = useSound();
@@ -72,14 +72,17 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
       setPlanName(t.free);
       return;
     }
+    if (!isActive) return;
     let active = true;
     void fetchInvestmentPlanById(profile.plan_id, true).then(({ data }) => {
-      if (active && data?.name) setPlanName(data.name);
+      if (!active || !data) return;
+      if (data.name) setPlanName(data.name);
+      if (typeof data.mining_rate === 'number') syncMiningRate(data.mining_rate);
     });
     return () => {
       active = false;
     };
-  }, [profile?.plan_id, t.free]);
+  }, [profile?.plan_id, isActive, syncMiningRate, t.free]);
 
   useEffect(() => {
     if (!profile) return;

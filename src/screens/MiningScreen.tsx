@@ -14,8 +14,8 @@ import { PageShell } from '@/components/PageShell';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
 import { resolveWalletErrorMessage } from '@/lib/walletHelpers';
 
-export function MiningScreen() {
-  const { profile, refresh, miningRate } = useProfile();
+export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
+  const { profile, refresh, syncMiningRate, miningRate } = useProfile();
   const { connected, walletAddress, connect, walletError } = useWallet();
   const { t, lang } = useLanguage();
   const { play } = useSound();
@@ -43,11 +43,20 @@ export function MiningScreen() {
         setPlansError(t.plans_load_error);
       } else {
         setPlans(result.data);
-        if (profilePlanId && !result.data.some((plan) => plan.id === profilePlanId)) {
+        const activeMatch = profilePlanId
+          ? result.data.find((plan) => plan.id === profilePlanId) ?? null
+          : null;
+        if (profilePlanId && !activeMatch) {
           const currentResult = await fetchInvestmentPlanById(profilePlanId, true);
           setFallbackCurrentPlan(currentResult.data);
+          if (typeof currentResult.data?.mining_rate === 'number') {
+            syncMiningRate(currentResult.data.mining_rate);
+          }
         } else {
           setFallbackCurrentPlan(null);
+          if (typeof activeMatch?.mining_rate === 'number') {
+            syncMiningRate(activeMatch.mining_rate);
+          }
         }
       }
     } catch {
@@ -57,12 +66,12 @@ export function MiningScreen() {
     } finally {
       setPlansLoading(false);
     }
-  }, [profileId, profilePlanId, t.plans_load_error]);
+  }, [profileId, profilePlanId, syncMiningRate, t.plans_load_error]);
 
   useEffect(() => {
-    if (!profileId) return;
+    if (!profileId || !isActive) return;
     void loadPlans();
-  }, [profileId, loadPlans]);
+  }, [profileId, isActive, loadPlans]);
 
   // Mining accrual is now handled globally in AppContent so it continues on every screen
 
@@ -242,7 +251,7 @@ export function MiningScreen() {
 
         <div className="space-y-2.5">
           {plans.map((plan) => {
-            const Icon = resolvePlanIcon(plan.icon, plan.name);
+            const Icon = resolvePlanIcon(plan.icon, plan.name, plan.sort_order);
             const colors = getPlanCardColors(plan.name);
             const isCurrent = profile.plan_id === plan.id;
             const canAfford = plan.price === 0 || profile.ton_balance >= plan.price;

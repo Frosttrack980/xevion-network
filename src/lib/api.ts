@@ -6,6 +6,7 @@ import { isValidTonAddress } from './format';
 import { filterDepositsForRetry, resolveVerifyDepositInvokeResult } from './depositHelpers';
 import { createAsyncCoalescer, createTrailingCooldown, promiseWithTimeout } from './requestCache';
 import { computeSwapQuote, DEFAULT_SWAP_SETTINGS, normalizeSwapSettings } from './swapHelpers';
+import { miningClaimProfilePatch, miningClaimRate, type MiningClaimResult } from './miningHelpers';
 
 const DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
 const DEMO_ACTION_ERROR = 'Open AUREVIX in Telegram to use this feature.';
@@ -965,18 +966,7 @@ export async function purchasePlan(profileId: string, planId: string, tgId: numb
   return data;
 }
 
-export type MiningClaimResult = {
-  success?: boolean;
-  earned?: number;
-  rate?: number;
-  balance?: number;
-  total_mined?: number;
-  withdrawable_balance?: number;
-  eligible_mnx?: number;
-  last_mine_at?: string;
-  error?: string;
-  message?: string;
-};
+export { miningClaimProfilePatch, miningClaimRate, type MiningClaimResult };
 
 export async function claimMining(profileId: string, tgId: number): Promise<MiningClaimResult> {
   if (isDemoMode()) return { error: DEMO_ACTION_ERROR };
@@ -992,17 +982,6 @@ export async function claimMining(profileId: string, tgId: number): Promise<Mini
     },
     { bypassCache: true },
   );
-}
-
-export function miningClaimProfilePatch(result: MiningClaimResult): Partial<Profile> {
-  const patch: Partial<Profile> = {};
-  if (!result.success || result.error) return patch;
-  if (typeof result.balance === 'number') patch.balance = result.balance;
-  if (typeof result.total_mined === 'number') patch.total_mined = result.total_mined;
-  if (typeof result.withdrawable_balance === 'number') patch.withdrawable_balance = result.withdrawable_balance;
-  if (typeof result.eligible_mnx === 'number') patch.eligible_mnx = result.eligible_mnx;
-  if (typeof result.last_mine_at === 'string') patch.last_mine_at = result.last_mine_at;
-  return patch;
 }
 
 type WalletMutationResult = {

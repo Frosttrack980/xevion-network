@@ -25,7 +25,7 @@ import { AdminScreen } from '@/screens/AdminScreen';
 import { AurevixBrandLockup, AurevixLogo } from '@/components/Logo';
 import { APP_CONFIG, getBotHandle } from '@/lib/config';
 import { getInitData, isInsideTelegram, openTelegramLink } from '@/lib/telegram';
-import { claimMining, miningClaimProfilePatch, retryPendingDeposits } from '@/lib/api';
+import { claimMining, miningClaimProfilePatch, miningClaimRate, retryPendingDeposits } from '@/lib/api';
 import { useInterval } from '@/hooks/useInterval';
 import { Info } from 'lucide-react';
 
@@ -44,7 +44,7 @@ function initialScreen(): Screen {
 }
 
 function AppContent() {
-  const { profile, loading, error, refresh, updateProfile } = useProfile();
+  const { profile, loading, error, refresh, updateProfile, syncMiningRate } = useProfile();
   const { connected } = useWallet();
   const [screen, setScreen] = useState<Screen>(initialScreen);
   const [visitedScreens, setVisitedScreens] = useState<Screen[]>(() => [initialScreen()]);
@@ -67,10 +67,12 @@ function AppContent() {
       const result = await claimMining(profileId, telegramId);
       const patch = miningClaimProfilePatch(result);
       if (Object.keys(patch).length > 0) updateProfile(patch);
+      const latestRate = miningClaimRate(result);
+      if (latestRate !== null) syncMiningRate(latestRate);
     } finally {
       miningClaimInFlightRef.current = false;
     }
-  }, [profileId, telegramId, connected, updateProfile]);
+  }, [profileId, telegramId, connected, updateProfile, syncMiningRate]);
 
   useEffect(() => {
     miningClaimedRef.current = false;
@@ -182,6 +184,11 @@ function AppContent() {
     const exitAdmin = () => {
       window.location.hash = '';
       setAdminMode(false);
+      if (connected && profileId) {
+        void doMiningClaim();
+      } else {
+        void refresh();
+      }
     };
     return <AdminScreen onExit={exitAdmin} />;
   }
@@ -253,7 +260,7 @@ function AppContent() {
           </div>
         )}
       {renderVisitedScreen('dashboard', <DashboardScreen onNavigate={navigate} isActive={screen === 'dashboard'} />)}
-      {renderVisitedScreen('mining', <MiningScreen />)}
+      {renderVisitedScreen('mining', <MiningScreen isActive={screen === 'mining'} />)}
       {renderVisitedScreen('earnings', <EarningsScreen onNavigate={navigate} isActive={screen === 'earnings'} />)}
       {renderVisitedScreen('tasks', <TasksScreen />)}
       {renderVisitedScreen('referrals', <ReferralsScreen isActive={screen === 'referrals'} />)}
@@ -276,7 +283,7 @@ function AppContent() {
       }} onOpenReferrals={() => {
         navigate('referrals');
       }} />)}
-      {renderVisitedScreen('faq', <FaqScreen onBack={goBack} />)}
+      {renderVisitedScreen('faq', <FaqScreen onBack={goBack} isActive={screen === 'faq'} />)}
       {renderVisitedScreen('support', <SupportScreen onBack={goBack} focusMessageId={supportMessageId} />)}
       </div>
       {showBottomNav && (

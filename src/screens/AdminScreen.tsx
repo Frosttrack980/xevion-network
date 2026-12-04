@@ -4615,6 +4615,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
   const [editingPlan, setEditingPlan] = useState<InvestmentPlan | null>(null);
   const [editPlanName, setEditPlanName] = useState('');
   const [editPlanIcon, setEditPlanIcon] = useState<PlanIconId>('pickaxe');
+  const [editPlanInitialIcon, setEditPlanInitialIcon] = useState<PlanIconId>('pickaxe');
   const [editPlanPrice, setEditPlanPrice] = useState('');
   const [editPlanDailyRate, setEditPlanDailyRate] = useState('');
   const [editPlanDailyRoi, setEditPlanDailyRoi] = useState('');
@@ -4635,9 +4636,11 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
   }, [loadPlansData]);
 
   const openPlanEditor = (plan: InvestmentPlan) => {
+    const resolvedIcon = resolvePlanIconId(plan.icon, plan.name, plan.sort_order);
     setEditingPlan(plan);
     setEditPlanName(plan.name);
-    setEditPlanIcon(resolvePlanIconId(plan.icon, plan.name));
+    setEditPlanIcon(resolvedIcon);
+    setEditPlanInitialIcon(resolvedIcon);
     setEditPlanPrice(String(plan.price));
     setEditPlanDailyRate(String(hourlyRateToDaily(plan.mining_rate)));
     setEditPlanDailyRoi(String(plan.daily_roi));
@@ -4694,7 +4697,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
     const { error, plan: updatedPlan } = await updateAdminPlan(editingPlan.id, {
       isActive: editPlanActive,
       name: trimmedName,
-      icon: editPlanIcon,
+      ...(editPlanIcon !== editPlanInitialIcon ? { icon: editPlanIcon } : {}),
       price: parsedPrice,
       dailyMiningRate: parsedDailyRate,
       dailyRoi: parsedDailyRoi,
@@ -4710,6 +4713,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
     setPlans((prev) => prev.map((item) => (item.id === editingPlan.id ? updatedPlan : item)));
     setEditingPlan(null);
     setPlanNotice({ type: 'success', message: `${updatedPlan.name} mining plan updated.` });
+    void fetchAdminUserPlans().then((up) => setUserPlans(up));
   };
 
   if (loading) return <div className="text-center text-gray-500 py-8">Loading...</div>;
@@ -4741,7 +4745,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
       {subTab === 'plans' ? (
         <div className="space-y-2">
           {plans.map((p) => {
-            const PlanIcon = resolvePlanIcon(p.icon, p.name);
+            const PlanIcon = resolvePlanIcon(p.icon, p.name, p.sort_order);
             const dailyRate = hourlyRateToDaily(p.mining_rate);
             const isToggling = togglingPlanId === p.id;
             return (

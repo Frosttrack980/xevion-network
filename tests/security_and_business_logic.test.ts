@@ -110,6 +110,11 @@ import {
   isTaskCompleted,
   isTelegramTaskActionUrl,
 } from '../src/lib/tasks.ts';
+import {
+  miningClaimProfilePatch,
+  miningClaimRate,
+} from '../src/lib/miningHelpers.ts';
+import { formatFaqMiningPlansAnswer } from '../src/lib/faqHelpers.ts';
 
 async function signTelegramInitData(params: Record<string, string>, botToken: string): Promise<string> {
   const search = new URLSearchParams(params);
@@ -3427,9 +3432,380 @@ describe('Admin Mining Plans editing controls, validation & preservation', () =>
     expect(adminScreenSrc).toContain('updateAdminPlan');
 
     const miningScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/MiningScreen.tsx'), 'utf8');
-    expect(miningScreenSrc).toContain('resolvePlanIcon(plan.icon, plan.name)');
+    expect(miningScreenSrc).toContain('resolvePlanIcon(plan.icon, plan.name, plan.sort_order)');
     expect(miningScreenSrc).toContain('fetchInvestmentPlansResult(true)');
     expect(miningScreenSrc).toContain('fetchInvestmentPlanById(profilePlanId, true)');
   });
 });
+
+describe('Admin Mining Plan Rate & ROI Propagation to Existing Holders', () => {
+  test('miningClaimRate and miningClaimProfilePatch extract authoritative live rate and balances safely', () => {
+    expect(miningClaimRate(null)).toBeNull();
+    expect(miningClaimRate(undefined)).toBeNull();
+    expect(miningClaimRate({ success: false, rate: 0.5 })).toBeNull();
+    expect(miningClaimRate({ success: true, error: 'Profile not found', rate: 0.5 })).toBeNull();
+    expect(miningClaimRate({ success: true, rate: -0.1 })).toBeNull();
+    expect(miningClaimRate({ success: true, rate: Number.NaN })).toBeNull();
+    expect(miningClaimRate({ success: true, rate: 0 })).toBe(0);
+    expect(miningClaimRate({ success: true, rate: 0.5 })).toBe(0.5);
+
+    const patch = miningClaimProfilePatch({
+      success: true,
+      earned: 1.25,
+      rate: 0.5,
+      balance: 21.25,
+      total_mined: 11.25,
+      withdrawable_balance: 15.25,
+      eligible_mnx: 11.25,
+      last_mine_at: '2026-12-04T12:00:00.000Z',
+    });
+    expect(patch).toEqual({
+      balance: 21.25,
+      total_mined: 11.25,
+      withdrawable_balance: 15.25,
+      eligible_mnx: 11.25,
+      last_mine_at: '2026-12-04T12:00:00.000Z',
+    });
+  });
+
+  test('rate edit settles existing holder accrued earnings at old rate, applies new rate only to edited plan holders, and prevents reset or double-credit', () => {
+    type SimPlan = {
+      id: string;
+      name: string;
+      mining_rate: number;
+      daily_roi: number;
+      price: number;
+      sort_order: number;
+      is_active: boolean;
+    };
+    type SimProfile = {
+      id: string;
+      plan_id: string | null;
+      wallet_address: string | null;
+      balance: number;
+      total_mined: number;
+      withdrawable_balance: number;
+      eligible_mnx: number;
+      last_mine_at_ms: number | null;
+    };
+    type SimUserPlan = {
+      id: string;
+      profile_id: string;
+      plan_id: string;
+      amount_paid: number;
+      mining_rate: number;
+      is_active: boolean;
+    };
+
+    const plans = new Map<string, SimPlan>([
+      ['plan-free', { id: 'plan-free', name: 'Free Plan', mining_rate: 0.002, daily_roi: 5, price: 0, sort_order: 0, is_active: true }],
+      ['plan-bronze', { id: 'plan-bronze', name: 'Bronze', mining_rate: 0.04, daily_roi: 6.5, price: 15, sort_order: 2, is_active: true }],
+      ['plan-gold', { id: 'plan-gold', name: 'Gold', mining_rate: 0.15, daily_roi: 7.5, price: 50, sort_order: 4, is_active: true }],
+    ]);
+
+    const t0 = 1_700_000_000_000;
+    const profiles = new Map<string, SimProfile>([
+      // User A holds Gold with connected wallet & existing mining history/balance
+      ['user-gold', { id: 'user-gold', plan_id: 'plan-gold', wallet_address: '0:aaa', balance: 10, total_mined: 4, withdrawable_balance: 6, eligible_mnx: 4, last_mine_at_ms: t0 }],
+      // User B holds Bronze (different plan — must NOT be modified)
+      ['user-bronze', { id: 'user-bronze', plan_id: 'plan-bronze', wallet_address: '0:bbb', balance: 5, total_mined: 2, withdrawable_balance: 3, eligible_mnx: 2, last_mine_at_ms: t0 }],
+      // User C holds Gold without a connected wallet (cannot accrue yet, history untouched, active user_plan rate updates)
+      ['user-gold-no-wallet', { id: 'user-gold-no-wallet', plan_id: 'plan-gold', wallet_address: null, balance: 2, total_mined: 1, withdrawable_balance: 1, eligible_mnx: 1, last_mine_at_ms: null }],
+    ]);
+
+    const userPlans: SimUserPlan[] = [
+      // Historical plan entry from when User A previously held Bronze before upgrading
+      { id: 'up-a-old', profile_id: 'user-gold', plan_id: 'plan-bronze', amount_paid: 15, mining_rate: 0.04, is_active: true },
+      // Current Gold plan entry for User A
+      { id: 'up-a-curr', profile_id: 'user-gold', plan_id: 'plan-gold', amount_paid: 50, mining_rate: 0.15, is_active: true },
+      // Current Bronze plan entry for User B
+      { id: 'up-b-curr', profile_id: 'user-bronze', plan_id: 'plan-bronze', amount_paid: 15, mining_rate: 0.04, is_active: true },
+      // Current Gold plan entry for User C
+      { id: 'up-c-curr', profile_id: 'user-gold-no-wallet', plan_id: 'plan-gold', amount_paid: 50, mining_rate: 0.15, is_active: true },
+    ];
+
+    const accrueMiningEarnings = (profileId: string, nowMs: number): number => {
+      const prof = profiles.get(profileId);
+      if (!prof || !prof.wallet_address) return 0;
+      if (prof.last_mine_at_ms === null) {
+        prof.last_mine_at_ms = nowMs;
+        return 0;
+      }
+      const hours = Math.min(Math.max((nowMs - prof.last_mine_at_ms) / 3_600_000, 0), 168);
+      const plan = (prof.plan_id ? plans.get(prof.plan_id) : undefined)
+        ?? Array.from(plans.values()).find((p) => p.sort_order === 0);
+      const earned = (plan?.mining_rate ?? 0) * hours;
+      prof.balance += earned;
+      prof.total_mined += earned;
+      prof.withdrawable_balance += earned;
+      prof.eligible_mnx += earned;
+      prof.last_mine_at_ms = nowMs;
+      return earned;
+    };
+
+    const claimMiningSim = (profileId: string, nowMs: number) => {
+      const earned = accrueMiningEarnings(profileId, nowMs);
+      const prof = profiles.get(profileId)!;
+      const plan = (prof.plan_id ? plans.get(prof.plan_id) : undefined)
+        ?? Array.from(plans.values()).find((p) => p.sort_order === 0);
+      return {
+        success: true,
+        earned,
+        rate: plan?.mining_rate ?? 0,
+        balance: prof.balance,
+        total_mined: prof.total_mined,
+      };
+    };
+
+    const adminUpdateMiningPlanSim = (
+      planId: string,
+      updates: Partial<Pick<SimPlan, 'mining_rate' | 'daily_roi'>>,
+      nowMs: number,
+    ) => {
+      const plan = plans.get(planId)!;
+      const rateChanged = updates.mining_rate !== undefined && updates.mining_rate !== plan.mining_rate;
+      if (rateChanged) {
+        for (const prof of profiles.values()) {
+          const matchesPlan = prof.plan_id === planId || (prof.plan_id === null && plan.sort_order === 0);
+          if (matchesPlan && prof.wallet_address) {
+            accrueMiningEarnings(prof.id, nowMs);
+          }
+        }
+      }
+      if (updates.mining_rate !== undefined) plan.mining_rate = updates.mining_rate;
+      if (updates.daily_roi !== undefined) plan.daily_roi = updates.daily_roi;
+      if (rateChanged) {
+        for (const up of userPlans) {
+          const holder = profiles.get(up.profile_id);
+          if (holder?.plan_id === planId && up.plan_id === planId && up.is_active) {
+            up.mining_rate = plan.mining_rate;
+          }
+        }
+      }
+    };
+
+    // 3 hours pass at the original Gold rate (0.15 AVX/hr), then Admin updates Gold to 0.50 AVX/hr (12 AVX/day) & 9.0% ROI
+    const tEdit = t0 + 3 * 3_600_000;
+    adminUpdateMiningPlanSim('plan-gold', { mining_rate: 0.5, daily_roi: 9.0 }, tEdit);
+
+    // User A's prior 3h accrued cleanly at 0.15/hr = +0.45 AVX (preserving initial balance 10 -> 10.45 and total_mined 4 -> 4.45)
+    const goldUserAfterEdit = profiles.get('user-gold')!;
+    expect(goldUserAfterEdit.balance).toBeCloseTo(10.45, 9);
+    expect(goldUserAfterEdit.total_mined).toBeCloseTo(4.45, 9);
+    expect(goldUserAfterEdit.last_mine_at_ms).toBe(tEdit);
+
+    // User B (Bronze) was NOT settled or touched by Gold edit
+    const bronzeUserAfterEdit = profiles.get('user-bronze')!;
+    expect(bronzeUserAfterEdit.balance).toBe(5);
+    expect(bronzeUserAfterEdit.total_mined).toBe(2);
+    expect(bronzeUserAfterEdit.last_mine_at_ms).toBe(t0);
+
+    // User C (no wallet) preserved prior balances/timestamp, while active Gold user_plans entry synced to 0.50
+    const noWalletUser = profiles.get('user-gold-no-wallet')!;
+    expect(noWalletUser.balance).toBe(2);
+    expect(noWalletUser.last_mine_at_ms).toBeNull();
+    expect(userPlans.find((u) => u.id === 'up-a-curr')?.mining_rate).toBe(0.5);
+    expect(userPlans.find((u) => u.id === 'up-c-curr')?.mining_rate).toBe(0.5);
+    // Historical Bronze row on User A & User B's Bronze row keep 0.04 and original amount_paid
+    expect(userPlans.find((u) => u.id === 'up-a-old')?.mining_rate).toBe(0.04);
+    expect(userPlans.find((u) => u.id === 'up-a-curr')?.amount_paid).toBe(50);
+    expect(userPlans.find((u) => u.id === 'up-b-curr')?.mining_rate).toBe(0.04);
+
+    // 2 more hours pass after edit; User A & User B claim
+    const tClaim = tEdit + 2 * 3_600_000;
+    const goldClaim = claimMiningSim('user-gold', tClaim);
+    expect(goldClaim.rate).toBe(0.5);
+    expect(goldClaim.earned).toBeCloseTo(1.0, 9);
+    expect(goldClaim.balance).toBeCloseTo(11.45, 9);
+    expect(goldClaim.total_mined).toBeCloseTo(5.45, 9);
+
+    // Immediate duplicate claim at the same timestamp yields 0 earned (no double credit)
+    const duplicateGoldClaim = claimMiningSim('user-gold', tClaim);
+    expect(duplicateGoldClaim.earned).toBe(0);
+    expect(duplicateGoldClaim.balance).toBeCloseTo(11.45, 9);
+
+    // User B (Bronze) accrued all 5 hours at unchanged Bronze rate (0.04/hr * 5 = 0.20 AVX)
+    const bronzeClaim = claimMiningSim('user-bronze', tClaim);
+    expect(bronzeClaim.rate).toBe(0.04);
+    expect(bronzeClaim.earned).toBeCloseTo(0.2, 9);
+    expect(bronzeClaim.balance).toBeCloseTo(5.2, 9);
+  });
+
+  test('migration 20261214000000, admin-plan-action, and live UI hooks propagate updated rates securely', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const migrationsDir = path.join(process.cwd(), 'supabase/migrations');
+    const migrationFiles = fs.readdirSync(migrationsDir).filter((name) => name.endsWith('.sql')).sort();
+    const timestamps = migrationFiles.map((name) => name.split('_')[0]);
+    expect(new Set(timestamps).size).toBe(timestamps.length);
+
+    const migrationSql = fs.readFileSync(
+      path.join(migrationsDir, '20261214000000_propagate_mining_plan_rate_to_existing_holders.sql'),
+      'utf8',
+    );
+    expect(migrationSql).toContain('CREATE OR REPLACE FUNCTION public.admin_update_mining_plan(');
+    expect(migrationSql).toContain('SECURITY DEFINER');
+    expect(migrationSql).toContain("SET search_path TO 'public'");
+    expect(migrationSql).toContain('PERFORM public.accrue_mining_earnings(v_holder.id);');
+    expect(migrationSql.indexOf('PERFORM public.accrue_mining_earnings(v_holder.id);')).toBeLessThan(
+      migrationSql.indexOf('UPDATE public.investment_plans'),
+    );
+    expect(migrationSql).toContain('AND p.plan_id = p_plan_id');
+    expect(migrationSql).toContain('AND up.plan_id = p_plan_id');
+    expect(migrationSql).toContain('AND up.is_active = true;');
+    expect(migrationSql).toContain(
+      'REVOKE ALL ON FUNCTION public.admin_update_mining_plan(uuid, boolean, text, text, numeric, numeric, numeric) FROM PUBLIC, anon, authenticated;',
+    );
+    expect(migrationSql).toContain(
+      'GRANT EXECUTE ON FUNCTION public.admin_update_mining_plan(uuid, boolean, text, text, numeric, numeric, numeric) TO service_role;',
+    );
+
+    const adminPlanFn = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/admin-plan-action/index.ts'),
+      'utf8',
+    );
+    expect(adminPlanFn).toContain("supabase.rpc('admin_update_mining_plan'");
+    expect(adminPlanFn).toContain('isAdminAuthorized(req)');
+    expect(adminPlanFn).toContain('validateAdminPlanUpdatePayload(body)');
+
+    const useProfileSrc = fs.readFileSync(path.join(process.cwd(), 'src/hooks/useProfile.tsx'), 'utf8');
+    expect(useProfileSrc).toContain('syncMiningRate');
+    expect(useProfileSrc).toContain('miningClaimRate');
+
+    const appSrc = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+    expect(appSrc).toContain('syncMiningRate');
+    expect(appSrc).toContain('miningClaimRate(result)');
+    expect(appSrc).toContain('<MiningScreen isActive={screen === \'mining\'} />');
+
+    const miningScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/MiningScreen.tsx'), 'utf8');
+    expect(miningScreenSrc).toContain('syncMiningRate');
+    expect(miningScreenSrc).toContain('isActive');
+
+    const depositScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/DepositScreen.tsx'), 'utf8');
+    expect(depositScreenSrc).toContain('syncMiningRate');
+
+    const dashboardScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/DashboardScreen.tsx'), 'utf8');
+    expect(dashboardScreenSrc).toContain('syncMiningRate');
+
+    const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+    expect(adminScreenSrc).toContain('fetchAdminUserPlans()');
+  });
+});
+
+describe('Mining plan icon restoration and preservation', () => {
+  test('resolvePlanIconId restores original icons for every tier and falls back cleanly by sortOrder', () => {
+    const expectedByTier: Array<[string, number, string]> = [
+      ['Free Plan', 0, 'pickaxe'],
+      ['Starter', 1, 'rocket'],
+      ['Bronze', 2, 'award'],
+      ['Silver', 3, 'star'],
+      ['Gold', 4, 'crown'],
+      ['Platinum', 5, 'sparkles'],
+      ['Diamond', 6, 'diamond'],
+      ['Emerald', 7, 'gem'],
+      ['Ruby', 8, 'gem'],
+      ['Whale', 9, 'crown'],
+    ];
+    for (const [name, sortOrder, expectedIcon] of expectedByTier) {
+      expect(resolvePlanIconId(null, name, sortOrder)).toBe(expectedIcon);
+      expect(resolvePlanIconId('', name, sortOrder)).toBe(expectedIcon);
+      expect(resolvePlanIconId(null, `Renamed ${name}`, sortOrder)).toBe(expectedIcon);
+    }
+    // Explicit Admin choice is always honored consistently
+    expect(resolvePlanIconId('flame', 'Diamond', 6)).toBe('flame');
+    expect(resolvePlanIconId('pickaxe', 'Gold', 4)).toBe('pickaxe');
+  });
+
+  test('migration 20261215000000 drops DEFAULT pickaxe and restores original tier icons while AdminScreen only submits changed icons', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const migrationsDir = path.join(process.cwd(), 'supabase/migrations');
+    const migrationSql = fs.readFileSync(
+      path.join(migrationsDir, '20261215000000_restore_original_mining_plan_icons.sql'),
+      'utf8',
+    );
+    expect(migrationSql).toContain('ALTER COLUMN icon DROP DEFAULT');
+    expect(migrationSql).toContain("WHEN name = 'Starter' OR sort_order = 1 THEN 'rocket'");
+    expect(migrationSql).toContain("WHEN name = 'Bronze' OR sort_order = 2 THEN 'award'");
+    expect(migrationSql).toContain("WHEN name = 'Silver' OR sort_order = 3 THEN 'star'");
+    expect(migrationSql).toContain("WHEN name = 'Gold' OR sort_order = 4 THEN 'crown'");
+    expect(migrationSql).toContain("WHEN name = 'Platinum' OR sort_order = 5 THEN 'sparkles'");
+    expect(migrationSql).toContain("WHEN name = 'Diamond' OR sort_order = 6 THEN 'diamond'");
+    expect(migrationSql).toContain("WHEN name = 'Emerald' OR sort_order = 7 THEN 'gem'");
+    expect(migrationSql).toContain("WHEN name = 'Ruby' OR sort_order = 8 THEN 'gem'");
+    expect(migrationSql).toContain("WHEN name = 'Whale' OR sort_order = 9 THEN 'crown'");
+    expect(migrationSql).toContain("btrim(icon) = 'pickaxe'");
+
+    const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+    expect(adminScreenSrc).toContain('editPlanInitialIcon');
+    expect(adminScreenSrc).toContain('editPlanIcon !== editPlanInitialIcon ? { icon: editPlanIcon } : {}');
+    expect(adminScreenSrc).toContain('resolvePlanIcon(p.icon, p.name, p.sort_order)');
+
+    const depositScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/DepositScreen.tsx'), 'utf8');
+    expect(depositScreenSrc).toContain('resolvePlanIcon(plan.icon, plan.name, plan.sort_order)');
+  });
+});
+
+describe('Dynamic FAQ Mining Plans answer', () => {
+  test('formatFaqMiningPlansAnswer formats active plans in EN/RU/ES, excludes disabled plans, and reflects Admin updates', () => {
+    const now = new Date().toISOString();
+    const plans = [
+      { id: 'p-1', name: 'Free Plan', description: '', icon: 'pickaxe', mining_rate: 0.05 / 24, price: 0, daily_roi: 5, duration_days: 0, is_active: true, sort_order: 0, created_at: now },
+      { id: 'p-2', name: 'Starter', description: '', icon: 'rocket', mining_rate: 0.3 / 24, price: 5, daily_roi: 6, duration_days: 0, is_active: true, sort_order: 1, created_at: now },
+      { id: 'p-3', name: 'Bronze', description: '', icon: 'award', mining_rate: 0.975 / 24, price: 15, daily_roi: 6.5, duration_days: 0, is_active: false, sort_order: 2, created_at: now },
+      { id: 'p-4', name: 'Gold Boost', description: '', icon: 'crown', mining_rate: 12 / 24, price: 75, daily_roi: 8.25, duration_days: 0, is_active: true, sort_order: 4, created_at: now },
+    ];
+
+    const enText = formatFaqMiningPlansAnswer(plans, 'en', 'Loading...', 'Unavailable');
+    expect(enText).toBe(
+      'AUREVIX offers three plans, each with a daily return rate and a fixed AVX-per-day output. ' +
+      'Free Plan costs 0 TON and outputs 0.05 AVX/day at 5%. ' +
+      'Starter costs 5 TON, 0.30 AVX/day at 6%. ' +
+      'Gold Boost 75 TON, 12.00 AVX/day at 8.25%.',
+    );
+    expect(enText).not.toContain('Bronze');
+
+    const ruText = formatFaqMiningPlansAnswer(plans, 'ru', 'Загрузка...', 'Недоступно');
+    expect(ruText).toBe(
+      'AUREVIX предлагает три тарифа, каждый со своей дневной доходностью и фиксированным выходом AVX в день. ' +
+      'Бесплатный тариф: 0 TON, 0.05 AVX/день, 5%. ' +
+      'Starter: 5 TON, 0.30 AVX/день, 6%. ' +
+      'Gold Boost: 75 TON, 12.00 AVX/день, 8.25%.',
+    );
+    expect(ruText).not.toContain('Bronze');
+
+    const esText = formatFaqMiningPlansAnswer(plans, 'es', 'Cargando...', 'No disponible');
+    expect(esText).toBe(
+      'AUREVIX ofrece tres planes, cada uno con una tasa de retorno diario y una producción fija de AVX por día. ' +
+      'Plan Gratis: 0 TON, 0.05 AVX/día, 5%. ' +
+      'Starter: 5 TON, 0.30 AVX/día, 6%. ' +
+      'Gold Boost: 75 TON, 12.00 AVX/día, 8.25%.',
+    );
+    expect(esText).not.toContain('Bronze');
+
+    // Loading, error, and zero active plans states
+    expect(formatFaqMiningPlansAnswer(undefined, 'en', 'Loading plans...', 'Could not load')).toBe('Loading plans...');
+    expect(formatFaqMiningPlansAnswer(null, 'en', 'Loading plans...', 'Could not load')).toBe('Could not load');
+    expect(
+      formatFaqMiningPlansAnswer(plans.map((p) => ({ ...p, is_active: false })), 'en', 'Loading...', 'Error'),
+    ).toBe('There are currently no active mining plans available.');
+  });
+
+  test('i18n FAQ placeholder and FaqScreen live data loading preserve question text without hardcoded plan values', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    expect(faqTranslations.en.find((item) => item.q === 'What mining plans are available?')?.a).toBe('{mining_plans}');
+    expect(faqTranslations.ru.find((item) => item.q === 'Какие тарифы майнинга доступны?')?.a).toBe('{mining_plans}');
+    expect(faqTranslations.es.find((item) => item.q === '¿Qué planes de minería están disponibles?')?.a).toBe('{mining_plans}');
+
+    const faqScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/FaqScreen.tsx'), 'utf8');
+    expect(faqScreenSrc).toContain('fetchInvestmentPlansResult(true)');
+    expect(faqScreenSrc).toContain('formatFaqMiningPlansAnswer');
+    expect(faqScreenSrc).toContain('/\\{mining_plans\\}/g');
+  });
+});
+
+
+
 

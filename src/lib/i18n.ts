@@ -1474,7 +1474,7 @@ const faqsEn: FaqItem[] = [
   },
   {
     q: 'What mining plans are available?',
-    a: 'AUREVIX offers ten plans, each with a daily return rate and a fixed AVX-per-day output. Free Plan costs 0 TON and outputs 0.05 AVX/day. Starter costs 5 TON, 0.30 AVX/day at 6%. Bronze 15 TON, 0.975 AVX/day at 6.5%. Silver 30 TON, 2.10 AVX/day at 7%. Gold 50 TON, 3.75 AVX/day at 7.5%. Platinum 100 TON, 8.00 AVX/day at 8%. Diamond 250 TON, 21.25 AVX/day at 8.5%. Emerald 500 TON, 45.00 AVX/day at 9%. Ruby 1,000 TON, 95.00 AVX/day at 9.5%. Whale 2,500 TON, 250.00 AVX/day at 10%.',
+    a: '{mining_plans}',
   },
   {
     q: 'How do mining plans work?',
@@ -1549,7 +1549,7 @@ const faqsRu: FaqItem[] = [
   },
   {
     q: 'Какие тарифы майнинга доступны?',
-    a: 'AUREVIX предлагает десять тарифов, каждый со своей дневной доходностью и фиксированным выходом AVX в день. Бесплатный: 0 TON, 0.05 AVX/день. Starter: 5 TON, 0.30 AVX/день, 6%. Bronze: 15 TON, 0.975 AVX/день, 6.5%. Silver: 30 TON, 2.10 AVX/день, 7%. Gold: 50 TON, 3.75 AVX/день, 7.5%. Platinum: 100 TON, 8.00 AVX/день, 8%. Diamond: 250 TON, 21.25 AVX/день, 8.5%. Emerald: 500 TON, 45.00 AVX/день, 9%. Ruby: 1,000 TON, 95.00 AVX/день, 9.5%. Whale: 2,500 TON, 250.00 AVX/день, 10%.',
+    a: '{mining_plans}',
   },
   {
     q: 'Как работают тарифы майнинга?',
@@ -1624,7 +1624,7 @@ const faqsEs: FaqItem[] = [
   },
   {
     q: '¿Qué planes de minería están disponibles?',
-    a: 'AUREVIX ofrece diez planes, cada uno con una tasa de retorno diario y una producción fija de AVX por día. Plan Gratis: 0 TON, 0.05 AVX/día. Starter: 5 TON, 0.30 AVX/día, 6%. Bronze: 15 TON, 0.975 AVX/día, 6.5%. Silver: 30 TON, 2.10 AVX/día, 7%. Gold: 50 TON, 3.75 AVX/día, 7.5%. Platinum: 100 TON, 8.00 AVX/día, 8%. Diamond: 250 TON, 21.25 AVX/día, 8.5%. Emerald: 500 TON, 45.00 AVX/día, 9%. Ruby: 1,000 TON, 95.00 AVX/día, 9.5%. Whale: 2,500 TON, 250.00 AVX/día, 10%.',
+    a: '{mining_plans}',
   },
   {
     q: '¿Cómo funcionan los planes de minería?',

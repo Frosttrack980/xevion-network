@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, createContext, useContext } from 'react';
 import type { Profile } from '@/lib/supabase';
-import { getOrCreateProfile, claimMining, miningClaimProfilePatch, fetchInvestmentPlanById } from '@/lib/api';
+import { getOrCreateProfile, claimMining, miningClaimProfilePatch, miningClaimRate, fetchInvestmentPlanById } from '@/lib/api';
 import { initTelegram, getTGUser } from '@/lib/telegram';
 
 type ProfileContextValue = {
@@ -9,18 +9,22 @@ type ProfileContextValue = {
   error: string | null;
   refresh: () => Promise<void>;
   updateProfile: (patch: Partial<Profile>) => void;
+  syncMiningRate: (rate: number) => void;
   miningRate: number;
 };
 
 const FREE_MINING_RATE = 0.05 / 24;
 
-async function creditBackgroundMining(profile: Profile): Promise<Profile> {
-  if (!profile.wallet_address) return profile;
+async function creditBackgroundMining(profile: Profile): Promise<{ profile: Profile; rate: number | null }> {
+  if (!profile.wallet_address) return { profile, rate: null };
   const result = await Promise.race([
     claimMining(profile.id, profile.tg_id).catch(() => null),
     new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 1000)),
   ]);
-  return result ? { ...profile, ...miningClaimProfilePatch(result) } : profile;
+  return {
+    profile: result ? { ...profile, ...miningClaimProfilePatch(result) } : profile,
+    rate: miningClaimRate(result),
+  };
 }
 
 async function fetchMiningRate(planId: string | null | undefined): Promise<number> {
@@ -63,10 +67,13 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
           setProfile(null);
           setError('This account has been banned. Contact support if you believe this is a mistake.');
         } else if (p) {
-          const [credited, rate] = await Promise.all([creditBackgroundMining(p), fetchMiningRate(p.plan_id)]);
+          const [claimOutcome, fetchedRate] = await Promise.all([
+            creditBackgroundMining(p),
+            fetchMiningRate(p.plan_id),
+          ]);
           hasProfileRef.current = true;
-          setMiningRate(rate);
-          setProfile(credited);
+          setMiningRate(claimOutcome.rate ?? fetchedRate);
+          setProfile(claimOutcome.profile);
           setError(null);
         } else {
           hasProfileRef.current = false;
@@ -114,8 +121,13 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     setProfile((prev) => (prev ? { ...prev, ...patch } : prev));
   }, []);
 
+  const syncMiningRate = useCallback((rate: number) => {
+    if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0) return;
+    setMiningRate((prev) => (prev === rate ? prev : rate));
+  }, []);
+
   return (
-    <ProfileContext.Provider value={{ profile, loading, error, refresh, updateProfile, miningRate }}>
+    <ProfileContext.Provider value={{ profile, loading, error, refresh, updateProfile, syncMiningRate, miningRate }}>
       {children}
     </ProfileContext.Provider>
   );

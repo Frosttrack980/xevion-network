@@ -48,6 +48,19 @@ const LEGACY_PLAN_ICON_BY_NAME: Record<string, PlanIconId> = {
   Whale: 'crown',
 };
 
+const LEGACY_PLAN_ICON_BY_SORT_ORDER: Record<number, PlanIconId> = {
+  0: 'pickaxe',
+  1: 'rocket',
+  2: 'award',
+  3: 'star',
+  4: 'crown',
+  5: 'sparkles',
+  6: 'diamond',
+  7: 'gem',
+  8: 'gem',
+  9: 'crown',
+};
+
 const DEFAULT_PLAN_COLORS = {
   text: 'text-aurevix-silver',
   bg: 'bg-aurevix-silver/10',
@@ -67,7 +80,11 @@ const PLAN_COLORS_BY_NAME: Record<string, { text: string; bg: string; border: st
   Whale: { text: 'text-violet-400', bg: 'bg-violet-400/10', border: 'border-violet-400/30' },
 };
 
-export function resolvePlanIconId(icon?: string | null, planName?: string | null): PlanIconId {
+export function resolvePlanIconId(
+  icon?: string | null,
+  planName?: string | null,
+  sortOrder?: number | null,
+): PlanIconId {
   const normalized = typeof icon === 'string' ? icon.trim() : '';
   if (normalized && normalized in PLAN_ICON_MAP) {
     return normalized as PlanIconId;
@@ -75,11 +92,18 @@ export function resolvePlanIconId(icon?: string | null, planName?: string | null
   if (planName && planName in LEGACY_PLAN_ICON_BY_NAME) {
     return LEGACY_PLAN_ICON_BY_NAME[planName];
   }
+  if (typeof sortOrder === 'number' && Number.isInteger(sortOrder) && sortOrder in LEGACY_PLAN_ICON_BY_SORT_ORDER) {
+    return LEGACY_PLAN_ICON_BY_SORT_ORDER[sortOrder];
+  }
   return 'pickaxe';
 }
 
-export function resolvePlanIcon(icon?: string | null, planName?: string | null): LucideIcon {
-  const id = resolvePlanIconId(icon, planName);
+export function resolvePlanIcon(
+  icon?: string | null,
+  planName?: string | null,
+  sortOrder?: number | null,
+): LucideIcon {
+  const id = resolvePlanIconId(icon, planName, sortOrder);
   return PLAN_ICON_MAP[id] ?? Pickaxe;
 }
 

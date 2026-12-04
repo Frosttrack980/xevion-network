@@ -45,43 +45,41 @@ Deno.serve(async (req: Request) => {
 
     const supabase = getServiceSupabaseClient(supabaseUrl, serviceKey);
 
-    const { data: existingPlan, error: lookupError } = await supabase
-      .from('investment_plans')
-      .select('id')
-      .eq('id', body.planId)
-      .maybeSingle();
+    const updates = validated.updates;
+    const { data: rpcData, error: rpcError } = await supabase.rpc('admin_update_mining_plan', {
+      p_plan_id: body.planId,
+      p_is_active: updates.is_active ?? null,
+      p_name: updates.name ?? null,
+      p_icon: updates.icon ?? null,
+      p_price: updates.price ?? null,
+      p_mining_rate: updates.mining_rate ?? null,
+      p_daily_roi: updates.daily_roi ?? null,
+    });
 
-    if (lookupError) {
-      console.error('Mining plan lookup failed:', lookupError);
-      return response({ error: 'Could not update mining plan' }, 500);
-    }
-    if (!existingPlan) {
-      return response({ error: 'Mining plan not found' }, 404);
-    }
-
-    const { data: updatedPlan, error: updateError } = await supabase
-      .from('investment_plans')
-      .update(validated.updates)
-      .eq('id', body.planId)
-      .select('*')
-      .maybeSingle();
-
-    if (updateError?.code === '42703' && validated.updates.icon !== undefined) {
+    if (rpcError?.code === '42703' && updates.icon !== undefined) {
       return response({
         error: 'Database schema is missing the icon column on investment_plans. Apply the latest migration first.',
       }, 400);
     }
 
-    if (updateError) {
-      console.error('Mining plan update failed:', updateError);
+    if (rpcError) {
+      console.error('Mining plan update RPC failed:', rpcError);
       return response({ error: 'Could not update mining plan' }, 500);
     }
 
-    if (!updatedPlan) {
+    const result = (rpcData ?? null) as { success?: boolean; error?: string; plan?: Record<string, unknown> } | null;
+    if (result?.error) {
+      if (result.error === 'PLAN_NOT_FOUND') {
+        return response({ error: 'Mining plan not found' }, 404);
+      }
+      return response({ error: result.error }, 400);
+    }
+
+    if (!result?.plan) {
       return response({ error: 'Mining plan not found' }, 404);
     }
 
-    return response({ plan: updatedPlan });
+    return response({ plan: result.plan });
   } catch (error) {
     console.error('admin-plan-action error:', error);
     return response({ error: 'Could not update mining plan' }, 500);
