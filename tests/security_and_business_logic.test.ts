@@ -64,7 +64,7 @@ import {
 import {
   formatPlanPrice,
   resolveNextUpgradePlan,
-  resolveWithdrawalNoticeOrder,
+  resolvePrimaryWithdrawalWarning,
   sortPlansByHierarchy,
 } from '../src/lib/planUpgradeHelpers.ts';
 import {
@@ -3048,93 +3048,206 @@ describe('Show Next Plan Upgrade Requirement withdrawal setting', () => {
     expect(translations.es.next_plan_upgrade_desc).toContain('{nextPlan}');
     expect(translations.es.next_plan_upgrade_desc).toContain('{price}');
 
-    // WithdrawScreen UI orders deposit warning first and next-plan warning second with identical warning styling & AlertTriangle icon
+    // WithdrawScreen UI renders AT MOST ONE warning at a time using identical red AlertCircle styling (no AlertTriangle or amber cards)
     const withdrawScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/WithdrawScreen.tsx'), 'utf8');
     expect(withdrawScreenSrc).toContain('resolveNextUpgradePlan');
-    expect(withdrawScreenSrc).toContain('resolveWithdrawalNoticeOrder');
+    expect(withdrawScreenSrc).toContain('resolvePrimaryWithdrawalWarning');
+    expect(withdrawScreenSrc).toContain('showMinimumWarning');
     expect(withdrawScreenSrc).toContain('showDepositWarning');
     expect(withdrawScreenSrc).toContain('showNextPlanUpgradeNotice');
     expect(withdrawScreenSrc).toContain("result.error === 'NEXT_PLAN_UPGRADE_REQUIRED'");
     expect(withdrawScreenSrc).toContain("result.error === 'FREE_MEMBER_BLOCKED'");
     expect(withdrawScreenSrc).toContain('disabled={submitting || hasBlockingWarning}');
-    expect(withdrawScreenSrc).toContain('if (freshShowNextPlanUpgrade && noticeKinds.length > 0)');
+    expect(withdrawScreenSrc).not.toContain('AlertTriangle');
+    expect(withdrawScreenSrc).not.toContain('bg-amber-500/10');
+    expect(withdrawScreenSrc).not.toContain('border-amber-500/25');
+    expect(withdrawScreenSrc).not.toContain('text-amber-200');
+    expect(withdrawScreenSrc).not.toContain('text-amber-300');
 
-    const depositWarningIdx = withdrawScreenSrc.indexOf('{showDepositWarning && (');
-    const nextPlanWarningIdx = withdrawScreenSrc.indexOf('{showNextPlanUpgradeNotice && upgradeNoticeDetails && (');
-    expect(depositWarningIdx).toBeGreaterThan(-1);
-    expect(nextPlanWarningIdx).toBeGreaterThan(depositWarningIdx);
+    const activeWarningIdx = withdrawScreenSrc.indexOf('const activeWarning = error ? (');
+    const activeWarningEndIdx = withdrawScreenSrc.indexOf(') : null;', activeWarningIdx);
+    expect(activeWarningIdx).toBeGreaterThan(-1);
+    expect(activeWarningEndIdx).toBeGreaterThan(activeWarningIdx);
 
-    const warningBlock = withdrawScreenSrc.slice(depositWarningIdx, nextPlanWarningIdx + 900);
-    const cardClassMatches = warningBlock.match(/bg-amber-500\/10 border border-amber-500\/25 rounded-2xl p-3\.5/g) ?? [];
-    const iconMatches = warningBlock.match(/<AlertTriangle size=\{17\} className="text-amber-400 flex-shrink-0 mt-0\.5" \/>/g) ?? [];
-    expect(cardClassMatches.length).toBe(2);
-    expect(iconMatches.length).toBe(2);
+    const warningBlock = withdrawScreenSrc.slice(activeWarningIdx, activeWarningEndIdx + 10);
+    const cardClassMatches = warningBlock.match(/flex items-start gap-2 mb-3 text-red-400 bg-red-500\/10 border border-red-500\/20 rounded-xl p-3/g) ?? [];
+    const iconMatches = warningBlock.match(/<AlertCircle size=\{15\} className="flex-shrink-0 mt-0\.5" \/>/g) ?? [];
+    expect(cardClassMatches.length).toBe(4);
+    expect(iconMatches.length).toBe(4);
+
+    // Mutually exclusive ternary chain renders only one activeWarning in form and confirm screens
+    expect(withdrawScreenSrc.match(/\{activeWarning\}/g)?.length ?? 0).toBe(2);
 
     const dashboardScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/DashboardScreen.tsx'), 'utf8');
     expect(dashboardScreenSrc).not.toContain('show_next_plan_upgrade_requirement');
     expect(dashboardScreenSrc).not.toContain('next_plan_upgrade');
   });
 
-  test('resolveWithdrawalNoticeOrder orders deposit warning before next-plan warning when Free Withdrawal is OFF and Next Plan Upgrade Requirement is ON', () => {
-    // Free Withdrawal OFF + un-deposited user + Next Plan Upgrade ON + below highest plan -> BOTH in exact order
-    expect(resolveWithdrawalNoticeOrder({
+  test('resolvePrimaryWithdrawalWarning enforces strict single-warning priority across all setting & plan combinations', () => {
+    // Priority 1: Amount below minimum ALWAYS wins and hides deposit + next-plan warnings
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 3.6412,
+      minWithdrawal: 5,
       freeWithdrawalEnabled: false,
       freeWithdrawalOverride: null,
       verifiedDeposit: false,
       totalDeposited: 0,
       showNextPlanUpgradeRequirement: true,
       hasNextPlan: true,
-    })).toEqual(['deposit_required', 'next_plan_upgrade']);
+    })).toBe('minimum_withdrawal');
 
-    // Free Withdrawal OFF + un-deposited user + Next Plan Upgrade ON + on highest active plan (Whale) -> ONLY deposit warning
-    expect(resolveWithdrawalNoticeOrder({
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 4.99,
+      minWithdrawal: 5,
+      freeWithdrawalEnabled: true,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: true,
+      totalDeposited: 100,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: true,
+    })).toBe('minimum_withdrawal');
+
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 0,
+      minWithdrawal: 5,
+      freeWithdrawalEnabled: false,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: false,
+      totalDeposited: 0,
+      showNextPlanUpgradeRequirement: false,
+      hasNextPlan: false,
+    })).toBe('minimum_withdrawal');
+
+    // Priority 2: Amount meets minimum, Free Withdrawal OFF, deposit missing -> ONLY deposit_required (hides next_plan_upgrade)
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 5,
+      minWithdrawal: 5,
+      freeWithdrawalEnabled: false,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: false,
+      totalDeposited: 0,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: true,
+    })).toBe('deposit_required');
+
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 10,
+      minWithdrawal: 5,
+      freeWithdrawalEnabled: false,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: false,
+      totalDeposited: 0,
+      showNextPlanUpgradeRequirement: false,
+      hasNextPlan: false,
+    })).toBe('deposit_required');
+
+    // Priority 2 on highest active plan (Whale) when Free Withdrawal is OFF & deposit missing -> ONLY deposit_required
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 10,
+      minWithdrawal: 5,
       freeWithdrawalEnabled: false,
       freeWithdrawalOverride: null,
       verifiedDeposit: false,
       totalDeposited: 0,
       showNextPlanUpgradeRequirement: true,
       hasNextPlan: false,
-    })).toEqual(['deposit_required']);
+    })).toBe('deposit_required');
 
-    // Free Withdrawal OFF + verified deposit user + Next Plan Upgrade ON + Ruby -> ONLY next-plan upgrade warning
-    expect(resolveWithdrawalNoticeOrder({
+    // Priority 3: Amount meets minimum, deposit completed, Free Withdrawal OFF, Next Plan Upgrade ON, non-highest plan -> ONLY next_plan_upgrade
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 5,
+      minWithdrawal: 5,
       freeWithdrawalEnabled: false,
       freeWithdrawalOverride: null,
       verifiedDeposit: true,
       totalDeposited: 1000,
       showNextPlanUpgradeRequirement: true,
       hasNextPlan: true,
-    })).toEqual(['next_plan_upgrade']);
+    })).toBe('next_plan_upgrade');
 
-    // Free Withdrawal ON + Next Plan Upgrade ON + below highest plan -> ONLY next-plan upgrade warning
-    expect(resolveWithdrawalNoticeOrder({
+    // Deposit completed, Free Withdrawal OFF, Next Plan Upgrade OFF -> no warning
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 5,
+      minWithdrawal: 5,
+      freeWithdrawalEnabled: false,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: true,
+      totalDeposited: 1000,
+      showNextPlanUpgradeRequirement: false,
+      hasNextPlan: true,
+    })).toBeNull();
+
+    // Highest active plan with deposit completed & Next Plan Upgrade ON -> no warning
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 5,
+      minWithdrawal: 5,
+      freeWithdrawalEnabled: false,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: true,
+      totalDeposited: 2500,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: false,
+    })).toBeNull();
+
+    // Free Withdrawal ON + Next Plan Upgrade ON + below highest plan -> ONLY next_plan_upgrade
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 5,
+      minWithdrawal: 5,
       freeWithdrawalEnabled: true,
       freeWithdrawalOverride: null,
       verifiedDeposit: false,
       totalDeposited: 0,
       showNextPlanUpgradeRequirement: true,
       hasNextPlan: true,
-    })).toEqual(['next_plan_upgrade']);
+    })).toBe('next_plan_upgrade');
 
-    // Per-user freeWithdrawalOverride = false forces deposit check even when global Free Withdrawal is ON
-    expect(resolveWithdrawalNoticeOrder({
+    // Free Withdrawal ON + Next Plan Upgrade OFF -> no warning
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 5,
+      minWithdrawal: 5,
+      freeWithdrawalEnabled: true,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: false,
+      totalDeposited: 0,
+      showNextPlanUpgradeRequirement: false,
+      hasNextPlan: true,
+    })).toBeNull();
+
+    // Free Withdrawal ON + Highest active plan + Next Plan Upgrade ON -> no warning
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 5,
+      minWithdrawal: 5,
+      freeWithdrawalEnabled: true,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: false,
+      totalDeposited: 0,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: false,
+    })).toBeNull();
+
+    // Per-user freeWithdrawalOverride = false forces deposit_required (Priority 2) over next_plan_upgrade (Priority 3)
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 5,
+      minWithdrawal: 5,
       freeWithdrawalEnabled: true,
       freeWithdrawalOverride: false,
       verifiedDeposit: false,
       totalDeposited: 0,
       showNextPlanUpgradeRequirement: true,
       hasNextPlan: true,
-    })).toEqual(['deposit_required', 'next_plan_upgrade']);
+    })).toBe('deposit_required');
 
-    // Per-user freeWithdrawalOverride = true waives deposit check even when global Free Withdrawal is OFF
-    expect(resolveWithdrawalNoticeOrder({
+    // Per-user freeWithdrawalOverride = true satisfies deposit check and falls through to next_plan_upgrade when ON
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 5,
+      minWithdrawal: 5,
       freeWithdrawalEnabled: false,
       freeWithdrawalOverride: true,
       verifiedDeposit: false,
       totalDeposited: 0,
       showNextPlanUpgradeRequirement: true,
       hasNextPlan: true,
-    })).toEqual(['next_plan_upgrade']);
+    })).toBe('next_plan_upgrade');
   });
 });
 

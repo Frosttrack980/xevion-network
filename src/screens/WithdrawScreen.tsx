@@ -16,12 +16,12 @@ import { haptic } from '@/lib/telegram';
 import { formatBalance, isValidTonAddress, toUserFriendlyAddress } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
 import { getPlanName } from '@/lib/planNames';
-import { resolveNextUpgradePlan, formatPlanPrice, resolveWithdrawalNoticeOrder } from '@/lib/planUpgradeHelpers';
+import { resolveNextUpgradePlan, formatPlanPrice, resolvePrimaryWithdrawalWarning } from '@/lib/planUpgradeHelpers';
 import type { InvestmentPlan, WithdrawalRequest } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
 import { resolveWalletErrorMessage } from '@/lib/walletHelpers';
 import {
-  ArrowLeft, Wallet, Check, Copy, AlertCircle, AlertTriangle,
+  ArrowLeft, Wallet, Check, Copy, AlertCircle,
   Clock, XCircle, Loader2,
 } from 'lucide-react';
 
@@ -214,6 +214,9 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
   const handleSubmit = async () => {
     if (!profile) return;
     setWithdrawalInitiated(true);
+    setBlockedByDeposit(false);
+    setBlockedUpgradeInfo(null);
+    setError(null);
 
     if (!connected || !rawAddress) {
       haptic('error');
@@ -258,12 +261,16 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
     if (amountNum < minimum) {
       haptic('error');
       play('error');
+      setBlockedByDeposit(false);
+      setBlockedUpgradeInfo(null);
       setError(t.min_withdrawal.replace('{amount}', String(minimum)));
       return;
     }
     if (amountNum > withdrawableLimit) {
       haptic('error');
       play('error');
+      setBlockedByDeposit(false);
+      setBlockedUpgradeInfo(null);
       setError(t.exceeds_withdrawable);
       return;
     }
@@ -276,7 +283,9 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       hierarchyFallback,
     );
 
-    const noticeKinds = resolveWithdrawalNoticeOrder({
+    const primaryWarningKind = resolvePrimaryWithdrawalWarning({
+      amount: amountNum,
+      minWithdrawal: minimum,
       freeWithdrawalEnabled: freshFreeWithdrawalEnabled,
       freeWithdrawalOverride: profile.free_withdrawal_override ?? null,
       verifiedDeposit: profile.verified_deposit,
@@ -285,21 +294,27 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       hasNextPlan: Boolean(freshNextPlan),
     });
 
-    if (freshShowNextPlanUpgrade && noticeKinds.length > 0) {
+    if (freshShowNextPlanUpgrade && primaryWarningKind === 'deposit_required') {
       haptic('error');
       play('error');
       setError(null);
       setConfirming(false);
-      setBlockedByDeposit(noticeKinds.includes('deposit_required'));
-      setBlockedUpgradeInfo(
-        noticeKinds.includes('next_plan_upgrade') && freshNextPlan
-          ? {
-              currentPlanName: freshCurrentPlan?.name ?? null,
-              nextPlanName: freshNextPlan.name,
-              nextPlanPrice: freshNextPlan.price,
-            }
-          : null,
-      );
+      setBlockedByDeposit(true);
+      setBlockedUpgradeInfo(null);
+      return;
+    }
+
+    if (freshShowNextPlanUpgrade && primaryWarningKind === 'next_plan_upgrade' && freshNextPlan) {
+      haptic('error');
+      play('error');
+      setError(null);
+      setConfirming(false);
+      setBlockedByDeposit(false);
+      setBlockedUpgradeInfo({
+        currentPlanName: freshCurrentPlan?.name ?? null,
+        nextPlanName: freshNextPlan.name,
+        nextPlanPrice: freshNextPlan.price,
+      });
       return;
     }
 
@@ -320,44 +335,51 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
     if (result.error) {
       haptic('error');
       play('error');
-      if (result.error === 'FREE_MEMBER_BLOCKED' && (result.nextPlanUpgradeRequired || showNextPlanUpgrade)) {
+      if (result.error === 'FREE_MEMBER_BLOCKED') {
         setWithdrawalInitiated(true);
         setBlockedByDeposit(true);
-        if (result.nextPlanName && typeof result.nextPlanPrice === 'number') {
+        setBlockedUpgradeInfo(null);
+        if (result.nextPlanUpgradeRequired) {
           setShowNextPlanUpgrade(true);
-          setBlockedUpgradeInfo({
-            currentPlanName: result.currentPlanName ?? null,
-            nextPlanName: result.nextPlanName,
-            nextPlanPrice: result.nextPlanPrice,
-          });
         }
-        setError(null);
+        setError(t.deposit_required_withdraw);
         void loadMinimum();
         void loadPlanHierarchy();
       } else if (result.error === 'NEXT_PLAN_UPGRADE_REQUIRED') {
-        setShowNextPlanUpgrade(true);
-        setWithdrawalInitiated(true);
         const depositUnmet =
           Boolean(result.depositRequired)
           || (!((profile.free_withdrawal_override ?? freeWithdrawalEnabled))
             && (!profile.verified_deposit || (profile.total_deposited ?? 0) <= 0));
-        setBlockedByDeposit(depositUnmet);
-        if (result.nextPlanName && typeof result.nextPlanPrice === 'number') {
-          setBlockedUpgradeInfo({
-            currentPlanName: result.currentPlanName ?? null,
-            nextPlanName: result.nextPlanName,
-            nextPlanPrice: result.nextPlanPrice,
-          });
-          setError(null);
+        setShowNextPlanUpgrade(true);
+        setWithdrawalInitiated(true);
+        if (depositUnmet) {
+          setBlockedByDeposit(true);
+          setBlockedUpgradeInfo(null);
+          setError(t.deposit_required_withdraw);
         } else {
-          setError(t.next_plan_upgrade_title);
+          setBlockedByDeposit(false);
+          if (result.nextPlanName && typeof result.nextPlanPrice === 'number') {
+            setBlockedUpgradeInfo({
+              currentPlanName: result.currentPlanName ?? null,
+              nextPlanName: result.nextPlanName,
+              nextPlanPrice: result.nextPlanPrice,
+            });
+            setError(null);
+          } else {
+            setBlockedUpgradeInfo(null);
+            setError(t.next_plan_upgrade_title);
+          }
         }
         void loadMinimum();
         void loadPlanHierarchy();
       } else if (result.error === 'MINIMUM_WITHDRAWAL' && result.min) {
         setMinWithdrawal(Number(result.min));
+        setBlockedByDeposit(false);
+        setBlockedUpgradeInfo(null);
         setError(t.min_withdrawal.replace('{amount}', String(result.min)));
       } else {
+        setBlockedByDeposit(false);
+        setBlockedUpgradeInfo(null);
         setError(withdrawalErrorText(result.error, t));
       }
       setConfirming(false);
@@ -397,8 +419,10 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
   const hasInitiatedWithdrawal = Boolean(
     confirming || withdrawalInitiated || blockedByDeposit || blockedUpgradeInfo,
   );
-  const activeNoticeOrder = hasInitiatedWithdrawal && showNextPlanUpgrade && !success
-    ? resolveWithdrawalNoticeOrder({
+  const primaryWarning = hasInitiatedWithdrawal && !success && !error
+    ? resolvePrimaryWithdrawalWarning({
+        amount: amountNum,
+        minWithdrawal: minWithdrawal ?? null,
         freeWithdrawalEnabled,
         freeWithdrawalOverride: profile.free_withdrawal_override ?? null,
         verifiedDeposit: profile.verified_deposit,
@@ -406,46 +430,46 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
         showNextPlanUpgradeRequirement: showNextPlanUpgrade,
         hasNextPlan: Boolean(upgradeNoticeDetails),
       })
-    : [];
-  const showDepositWarning =
-    hasInitiatedWithdrawal
-    && showNextPlanUpgrade
-    && !success
-    && (blockedByDeposit || activeNoticeOrder.includes('deposit_required'));
-  const showNextPlanUpgradeNotice = Boolean(
-    showNextPlanUpgrade
-    && upgradeNoticeDetails
-    && hasInitiatedWithdrawal
-    && !success,
-  );
-  const hasBlockingWarning = showDepositWarning || showNextPlanUpgradeNotice;
+    : null;
 
-  const nextPlanUpgradeNotice = hasBlockingWarning ? (
-    <div className="space-y-3 mb-4">
-      {showDepositWarning && (
-        <div className="flex items-start gap-2.5 text-amber-200 bg-amber-500/10 border border-amber-500/25 rounded-2xl p-3.5">
-          <AlertTriangle size={17} className="text-amber-400 flex-shrink-0 mt-0.5" />
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-amber-200 leading-relaxed">
-              {t.deposit_required_withdraw}
-            </p>
-          </div>
-        </div>
-      )}
-      {showNextPlanUpgradeNotice && upgradeNoticeDetails && (
-        <div className="flex items-start gap-2.5 text-amber-200 bg-amber-500/10 border border-amber-500/25 rounded-2xl p-3.5">
-          <AlertTriangle size={17} className="text-amber-400 flex-shrink-0 mt-0.5" />
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-amber-300">{t.next_plan_upgrade_title}</p>
-            <p className="text-xs text-amber-200 mt-0.5 leading-relaxed">
-              {(upgradeNoticeDetails.currentPlanName ? t.next_plan_upgrade_desc : t.next_plan_upgrade_desc_no_current)
-                .replace('{currentPlan}', upgradeNoticeDetails.currentPlanName ? getPlanName(upgradeNoticeDetails.currentPlanName, lang) : '')
-                .replace('{nextPlan}', getPlanName(upgradeNoticeDetails.nextPlanName, lang))
-                .replace('{price}', formatPlanPrice(upgradeNoticeDetails.nextPlanPrice))}
-            </p>
-          </div>
-        </div>
-      )}
+  const showMinimumWarning = primaryWarning === 'minimum_withdrawal' && minWithdrawal !== null && minWithdrawal !== undefined;
+  const showDepositWarning = primaryWarning === 'deposit_required' && (showNextPlanUpgrade || blockedByDeposit);
+  const showNextPlanUpgradeNotice = Boolean(
+    primaryWarning === 'next_plan_upgrade'
+    && showNextPlanUpgrade
+    && upgradeNoticeDetails,
+  );
+  const hasBlockingWarning = Boolean(
+    error || showMinimumWarning || showDepositWarning || showNextPlanUpgradeNotice,
+  );
+
+  const activeWarning = error ? (
+    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
+      <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
+      <p className="text-sm">{error}</p>
+    </div>
+  ) : showMinimumWarning ? (
+    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
+      <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
+      <p className="text-sm">{t.min_withdrawal.replace('{amount}', String(minWithdrawal))}</p>
+    </div>
+  ) : showDepositWarning ? (
+    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
+      <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
+      <p className="text-sm">{t.deposit_required_withdraw}</p>
+    </div>
+  ) : showNextPlanUpgradeNotice && upgradeNoticeDetails ? (
+    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
+      <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
+      <div className="min-w-0">
+        <p className="text-sm font-semibold">{t.next_plan_upgrade_title}</p>
+        <p className="text-sm mt-0.5">
+          {(upgradeNoticeDetails.currentPlanName ? t.next_plan_upgrade_desc : t.next_plan_upgrade_desc_no_current)
+            .replace('{currentPlan}', upgradeNoticeDetails.currentPlanName ? getPlanName(upgradeNoticeDetails.currentPlanName, lang) : '')
+            .replace('{nextPlan}', getPlanName(upgradeNoticeDetails.nextPlanName, lang))
+            .replace('{price}', formatPlanPrice(upgradeNoticeDetails.nextPlanPrice))}
+        </p>
+      </div>
     </div>
   ) : null;
 
@@ -498,14 +522,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
           </div>
         </div>
 
-        {nextPlanUpgradeNotice}
-
-        {error && (
-          <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
-            <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
-            <p className="text-sm">{error}</p>
-          </div>
-        )}
+        {activeWarning}
 
         <button
           onClick={handleConfirm}
@@ -577,7 +594,13 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
             type="number"
             inputMode="decimal"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => {
+              setAmount(e.target.value);
+              setError(null);
+              setBlockedByDeposit(false);
+              setBlockedUpgradeInfo(null);
+              setWithdrawalInitiated(false);
+            }}
             placeholder={t.enter_amount}
             className="min-w-0 flex-1 bg-transparent text-2xl font-bold text-white outline-none placeholder:text-gray-600"
           />
@@ -593,7 +616,14 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
               : t.min_withdrawal.replace('{amount}', String(minWithdrawal))}
         </span>
         <button
-          onClick={() => { haptic('light'); setAmount(formatBalance(withdrawableLimit)); }}
+          onClick={() => {
+            haptic('light');
+            setAmount(formatBalance(withdrawableLimit));
+            setError(null);
+            setBlockedByDeposit(false);
+            setBlockedUpgradeInfo(null);
+            setWithdrawalInitiated(false);
+          }}
           className="text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric shrink-0"
         >
           {t.withdraw_max.replace('{amount}', formatBalance(withdrawableLimit))}
@@ -606,7 +636,13 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
         <input
           type="text"
           value={wallet}
-          onChange={(e) => setWallet(e.target.value)}
+          onChange={(e) => {
+            setWallet(e.target.value);
+            setError(null);
+            setBlockedByDeposit(false);
+            setBlockedUpgradeInfo(null);
+            setWithdrawalInitiated(false);
+          }}
           placeholder={t.your_wallet}
           className="w-full bg-transparent text-sm text-white outline-none placeholder:text-gray-600 font-mono"
         />
@@ -621,14 +657,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
         </div>
       )}
 
-      {nextPlanUpgradeNotice}
-
-      {error && (
-        <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
-          <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
-          <p className="text-sm">{error}</p>
-        </div>
-      )}
+      {activeWarning}
 
       <button
         onClick={handleSubmit}
