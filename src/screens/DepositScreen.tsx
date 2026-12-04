@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useProfile } from '@/hooks/useProfile';
 import { useWallet } from '@/hooks/useWallet';
+import { usePlanRefreshSignal } from '@/hooks/usePlanRefreshSignal';
 import { useLanguage } from '@/hooks/useLanguage';
 import { getPlanName } from '@/lib/planNames';
 import { getPlanCardColors, resolvePlanIcon } from '@/lib/planIcons';
@@ -65,22 +66,44 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [walletCopied, setWalletCopied] = useState(false);
+  const hasLoadedPlansRef = useRef(false);
 
   const profileId = profile?.id;
   const profileTgId = profile?.tg_id;
   const profilePlanId = profile?.plan_id;
 
-  const loadPlans = useCallback(async () => {
-    setPlansLoading(true);
-    setPlansError(null);
+  const loadPlans = useCallback(async (showSpinner = false) => {
+    if (showSpinner || !hasLoadedPlansRef.current) {
+      setPlansLoading(true);
+    }
+    if (showSpinner) {
+      setPlansError(null);
+    }
     try {
       const result = await fetchInvestmentPlansResult(true);
       if (result.error) {
-        setPlans([]);
-        setFallbackCurrentPlan(null);
-        setPlansError(t.plans_load_error);
+        if (!hasLoadedPlansRef.current || showSpinner) {
+          setPlans([]);
+          setFallbackCurrentPlan(null);
+          setPlansError(t.plans_load_error);
+        }
       } else {
-        setPlans(result.data.filter((pl) => pl.price > 0));
+        hasLoadedPlansRef.current = true;
+        setPlansError(null);
+        const paidPlans = result.data.filter((pl) => pl.price > 0);
+        setPlans(paidPlans);
+        setSelectedPlan((prev) => {
+          if (!prev) return null;
+          const refreshed = paidPlans.find((pl) => pl.id === prev.id) ?? null;
+          if (!refreshed) {
+            setAmount('');
+            return null;
+          }
+          if (refreshed.price !== prev.price) {
+            setAmount(String(refreshed.price));
+          }
+          return refreshed;
+        });
         const activeMatch = profilePlanId
           ? result.data.find((plan) => plan.id === profilePlanId) ?? null
           : null;
@@ -98,9 +121,11 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
         }
       }
     } catch {
-      setPlans([]);
-      setFallbackCurrentPlan(null);
-      setPlansError(t.plans_load_error);
+      if (!hasLoadedPlansRef.current || showSpinner) {
+        setPlans([]);
+        setFallbackCurrentPlan(null);
+        setPlansError(t.plans_load_error);
+      }
     } finally {
       setPlansLoading(false);
     }
@@ -128,8 +153,12 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
 
   useEffect(() => {
     if (!isActive) return;
-    void loadPlans();
+    void loadPlans(!hasLoadedPlansRef.current);
   }, [isActive, loadPlans]);
+
+  usePlanRefreshSignal(isActive, () => {
+    void loadPlans(false);
+  });
 
   useEffect(() => {
     if (!profileId || profileTgId === undefined || !isActive) return;

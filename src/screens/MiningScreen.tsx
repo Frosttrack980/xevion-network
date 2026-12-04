@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useProfile } from '@/hooks/useProfile';
 import { useWallet } from '@/hooks/useWallet';
+import { usePlanRefreshSignal } from '@/hooks/usePlanRefreshSignal';
 import { formatBalance, formatMiningRate } from '@/lib/format';
 import { haptic } from '@/lib/telegram';
 import { fetchInvestmentPlansResult, fetchInvestmentPlanById, purchasePlan } from '@/lib/api';
@@ -26,22 +27,31 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
   const [purchasing, setPurchasing] = useState<string | null>(null);
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
   const [purchaseSuccess, setPurchaseSuccess] = useState<string | null>(null);
+  const hasLoadedPlansRef = useRef(false);
 
   const displayMined = useLiveCounter(profile?.total_mined ?? 0, miningRate, Boolean(profile && connected), profile?.last_mine_at);
   const profileId = profile?.id;
   const profilePlanId = profile?.plan_id;
 
-  const loadPlans = useCallback(async () => {
+  const loadPlans = useCallback(async (showSpinner = false) => {
     if (!profileId) return;
-    setPlansLoading(true);
-    setPlansError(null);
+    if (showSpinner || !hasLoadedPlansRef.current) {
+      setPlansLoading(true);
+    }
+    if (showSpinner) {
+      setPlansError(null);
+    }
     try {
       const result = await fetchInvestmentPlansResult(true);
       if (result.error) {
-        setPlans([]);
-        setFallbackCurrentPlan(null);
-        setPlansError(t.plans_load_error);
+        if (!hasLoadedPlansRef.current || showSpinner) {
+          setPlans([]);
+          setFallbackCurrentPlan(null);
+          setPlansError(t.plans_load_error);
+        }
       } else {
+        hasLoadedPlansRef.current = true;
+        setPlansError(null);
         setPlans(result.data);
         const activeMatch = profilePlanId
           ? result.data.find((plan) => plan.id === profilePlanId) ?? null
@@ -60,9 +70,11 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
         }
       }
     } catch {
-      setPlans([]);
-      setFallbackCurrentPlan(null);
-      setPlansError(t.plans_load_error);
+      if (!hasLoadedPlansRef.current || showSpinner) {
+        setPlans([]);
+        setFallbackCurrentPlan(null);
+        setPlansError(t.plans_load_error);
+      }
     } finally {
       setPlansLoading(false);
     }
@@ -70,8 +82,12 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
 
   useEffect(() => {
     if (!profileId || !isActive) return;
-    void loadPlans();
+    void loadPlans(!hasLoadedPlansRef.current);
   }, [profileId, isActive, loadPlans]);
+
+  usePlanRefreshSignal(Boolean(profileId && isActive), () => {
+    void loadPlans(false);
+  });
 
   // Mining accrual is now handled globally in AppContent so it continues on every screen
 
@@ -88,12 +104,13 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
       haptic('success');
       play('reward');
       setPurchaseSuccess(t.activated_plan.replace('{plan}', getPlanName(plan.name, lang)));
-      await refresh();
+      await Promise.all([refresh(), loadPlans(false)]);
       setTimeout(() => setPurchaseSuccess(null), 3000);
     } else {
       haptic('error');
       play('error');
       setPurchaseError(result?.error || t.failed_activate);
+      void loadPlans(false);
       setTimeout(() => setPurchaseError(null), 4000);
     }
     setPurchasing(null);

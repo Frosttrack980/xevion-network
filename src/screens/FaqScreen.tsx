@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLanguage } from '@/hooks/useLanguage';
+import { usePlanRefreshSignal } from '@/hooks/usePlanRefreshSignal';
 import { faqTranslations } from '@/lib/i18n';
 import { formatFaqMiningPlansAnswer } from '@/lib/faqHelpers';
 import { fetchInvestmentPlansResult, fetchWithdrawalMinimum } from '@/lib/api';
@@ -37,19 +38,14 @@ export function FaqScreen({ onBack, isActive = true }: { onBack: () => void; isA
       setMinimum(minValue);
       setPlans(plansResult.error ? null : plansResult.data);
     })();
-
-    const refreshOnFocus = () => {
-      if (document.visibilityState !== 'visible') return;
-      void loadFaqDynamicData();
-    };
-    window.addEventListener('focus', refreshOnFocus);
-    document.addEventListener('visibilitychange', refreshOnFocus);
     return () => {
       active = false;
-      window.removeEventListener('focus', refreshOnFocus);
-      document.removeEventListener('visibilitychange', refreshOnFocus);
     };
-  }, [isActive, loadFaqDynamicData]);
+  }, [isActive]);
+
+  usePlanRefreshSignal(isActive, () => {
+    void loadFaqDynamicData();
+  });
 
   const faqs = faqTranslations[lang] ?? faqTranslations.en;
   const miningPlansText = formatFaqMiningPlansAnswer(plans, lang, t.loading_plans, t.plans_load_error);

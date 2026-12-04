@@ -1,6 +1,7 @@
 import { useCallback, useState, useEffect } from 'react';
 import { useProfile } from '@/hooks/useProfile';
 import { useWallet } from '@/hooks/useWallet';
+import { usePlanRefreshSignal } from '@/hooks/usePlanRefreshSignal';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
 import {
@@ -107,12 +108,12 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
   }, [profile?.free_withdrawal_override]);
 
   const loadPlanHierarchy = useCallback(async () => {
-    const result = await fetchInvestmentPlansResult();
+    const result = await fetchInvestmentPlansResult(true);
     if (!result.error) {
       setPlans(result.data);
       let resolvedFallback: InvestmentPlan | null = null;
       if (profile?.plan_id && !result.data.some((plan) => plan.id === profile.plan_id)) {
-        const currentResult = await fetchInvestmentPlanById(profile.plan_id);
+        const currentResult = await fetchInvestmentPlanById(profile.plan_id, true);
         resolvedFallback = currentResult.data;
       }
       setFallbackCurrentPlan(resolvedFallback);
@@ -179,6 +180,10 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       window.removeEventListener('focus', refreshOnResume);
     };
   }, [profileId, profileTgId, isActive, refresh, loadMinimum, loadPlanHierarchy]);
+
+  usePlanRefreshSignal(Boolean(isActive && profileId), () => {
+    void loadPlanHierarchy();
+  });
 
   useEffect(() => {
     if (focusRequestId && requests.length > 0) {

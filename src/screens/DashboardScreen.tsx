@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useProfile } from '@/hooks/useProfile';
 import { useWallet } from '@/hooks/useWallet';
+import { usePlanRefreshSignal } from '@/hooks/usePlanRefreshSignal';
 import { useLanguage } from '@/hooks/useLanguage';
 import { getPlanName } from '@/lib/planNames';
 import { formatBalance, formatMiningRate } from '@/lib/format';
@@ -67,22 +68,28 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
   const [planName, setPlanName] = useState(t.free);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
+  const refreshCurrentPlan = useCallback(() => {
+    if (!profile?.plan_id) {
+      setPlanName(t.free);
+      return;
+    }
+    void fetchInvestmentPlanById(profile.plan_id, true).then(({ data }) => {
+      if (!data) return;
+      if (data.name) setPlanName(data.name);
+      if (typeof data.mining_rate === 'number') syncMiningRate(data.mining_rate);
+    });
+  }, [profile?.plan_id, syncMiningRate, t.free]);
+
   useEffect(() => {
     if (!profile?.plan_id) {
       setPlanName(t.free);
       return;
     }
     if (!isActive) return;
-    let active = true;
-    void fetchInvestmentPlanById(profile.plan_id, true).then(({ data }) => {
-      if (!active || !data) return;
-      if (data.name) setPlanName(data.name);
-      if (typeof data.mining_rate === 'number') syncMiningRate(data.mining_rate);
-    });
-    return () => {
-      active = false;
-    };
-  }, [profile?.plan_id, isActive, syncMiningRate, t.free]);
+    refreshCurrentPlan();
+  }, [profile?.plan_id, isActive, refreshCurrentPlan, t.free]);
+
+  usePlanRefreshSignal(Boolean(profile?.plan_id && isActive), refreshCurrentPlan);
 
   useEffect(() => {
     if (!profile) return;

@@ -25,7 +25,16 @@ import { AdminScreen } from '@/screens/AdminScreen';
 import { AurevixBrandLockup, AurevixLogo } from '@/components/Logo';
 import { APP_CONFIG, getBotHandle } from '@/lib/config';
 import { getInitData, isInsideTelegram, openTelegramLink } from '@/lib/telegram';
-import { claimMining, miningClaimProfilePatch, miningClaimRate, retryPendingDeposits } from '@/lib/api';
+import {
+  claimMining,
+  fetchInvestmentPlanById,
+  invalidateInvestmentPlansCache,
+  miningClaimProfilePatch,
+  miningClaimRate,
+  retryPendingDeposits,
+} from '@/lib/api';
+import { supabase } from '@/lib/supabase';
+import { dispatchPlansChangedEvent } from '@/hooks/usePlanRefreshSignal';
 import { useInterval } from '@/hooks/useInterval';
 import { Info } from 'lucide-react';
 
@@ -59,6 +68,7 @@ function AppContent() {
   const pendingDepositCheckRef = useRef(false);
   const profileId = profile?.id;
   const telegramId = profile?.tg_id;
+  const profilePlanId = profile?.plan_id;
 
   const doMiningClaim = useCallback(async () => {
     if (!profileId || telegramId === undefined || !connected || miningClaimInFlightRef.current) return;
@@ -111,6 +121,35 @@ function AppContent() {
       void doMiningClaim();
     }
   }, profileId && connected ? 10000 : null);
+
+  useEffect(() => {
+    if (!profileId || adminMode) return;
+    const handlePlansUpdate = () => {
+      invalidateInvestmentPlansCache();
+      dispatchPlansChangedEvent();
+      if (connected) {
+        void doMiningClaim();
+      } else if (profilePlanId) {
+        void fetchInvestmentPlanById(profilePlanId, true).then(({ data }) => {
+          if (typeof data?.mining_rate === 'number') syncMiningRate(data.mining_rate);
+        });
+      }
+    };
+
+    const channel = supabase
+      .channel('catalog-events')
+      .on('broadcast', { event: 'plans:changed' }, handlePlansUpdate)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'investment_plans' },
+        handlePlansUpdate,
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [profileId, profilePlanId, adminMode, connected, doMiningClaim, syncMiningRate]);
 
   const checkPendingDeposits = useCallback(async () => {
     if (!profileId || pendingDepositCheckRef.current) return;
@@ -184,6 +223,8 @@ function AppContent() {
     const exitAdmin = () => {
       window.location.hash = '';
       setAdminMode(false);
+      invalidateInvestmentPlansCache();
+      dispatchPlansChangedEvent();
       if (connected && profileId) {
         void doMiningClaim();
       } else {

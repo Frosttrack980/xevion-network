@@ -3806,6 +3806,85 @@ describe('Dynamic FAQ Mining Plans answer', () => {
   });
 });
 
+describe('Real-time Mining Plan status & updates sync', () => {
+  test('migration 20261216000000 publishes investment_plans to supabase_realtime with unique timestamp', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const migrationsDir = path.join(process.cwd(), 'supabase/migrations');
+    const migrationFiles = fs.readdirSync(migrationsDir).filter((name) => name.endsWith('.sql')).sort();
+    const timestamps = migrationFiles.map((name) => name.split('_')[0]);
+    expect(new Set(timestamps).size).toBe(timestamps.length);
 
+    const migrationSql = fs.readFileSync(
+      path.join(migrationsDir, '20261216000000_enable_realtime_investment_plans.sql'),
+      'utf8',
+    );
+    expect(migrationSql).toContain('ALTER TABLE public.investment_plans REPLICA IDENTITY FULL;');
+    expect(migrationSql).toContain('ALTER PUBLICATION supabase_realtime ADD TABLE public.investment_plans;');
+  });
 
+  test('admin-plan-action broadcasts plans:changed on catalog-events and safely supports non-rate toggles if RPC migration lags', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const adminPlanSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/admin-plan-action/index.ts'),
+      'utf8',
+    );
+    expect(adminPlanSrc).toContain('broadcastCatalogPlansChanged');
+    expect(adminPlanSrc).toContain("channel('catalog-events'");
+    expect(adminPlanSrc).toContain("event: 'plans:changed'");
+    expect(adminPlanSrc).toContain("rpcError?.code === 'PGRST202' || rpcError?.code === '42883'");
+    expect(adminPlanSrc).toContain('if (updates.mining_rate !== undefined)');
+    expect(adminPlanSrc).toContain(".from('investment_plans')");
+    expect(adminPlanSrc).toContain('isAdminAuthorized(req)');
+    expect(adminPlanSrc).toContain('validateAdminPlanUpdatePayload(body)');
+  });
 
+  test('App, usePlanRefreshSignal, AdminScreen, and all user screens synchronize plan ON/OFF state in real time', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    const hookSrc = fs.readFileSync(path.join(process.cwd(), 'src/hooks/usePlanRefreshSignal.ts'), 'utf8');
+    expect(hookSrc).toContain("export const PLANS_CHANGED_EVENT = 'aurevix:plans-changed';");
+    expect(hookSrc).toContain('export function dispatchPlansChangedEvent');
+    expect(hookSrc).toContain("window.addEventListener('focus', handleResume)");
+    expect(hookSrc).toContain("window.addEventListener('pageshow', handleResume)");
+    expect(hookSrc).toContain("document.addEventListener('visibilitychange', handleResume)");
+    expect(hookSrc).toContain("document.visibilityState === 'visible'");
+
+    const appSrc = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+    expect(appSrc).toContain(".channel('catalog-events')");
+    expect(appSrc).toContain(".on('broadcast', { event: 'plans:changed' }, handlePlansUpdate)");
+    expect(appSrc).toContain("table: 'investment_plans'");
+    expect(appSrc).toContain('invalidateInvestmentPlansCache()');
+    expect(appSrc).toContain('dispatchPlansChangedEvent()');
+
+    const miningSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/MiningScreen.tsx'), 'utf8');
+    expect(miningSrc).toContain('hasLoadedPlansRef');
+    expect(miningSrc).toContain('fetchInvestmentPlansResult(true)');
+    expect(miningSrc).toContain('usePlanRefreshSignal(Boolean(profileId && isActive)');
+
+    const depositSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/DepositScreen.tsx'), 'utf8');
+    expect(depositSrc).toContain('hasLoadedPlansRef');
+    expect(depositSrc).toContain('fetchInvestmentPlansResult(true)');
+    expect(depositSrc).toContain('usePlanRefreshSignal(isActive');
+    expect(depositSrc).toContain("if (!refreshed) {\n            setAmount('');\n            return null;\n          }");
+
+    const dashboardSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/DashboardScreen.tsx'), 'utf8');
+    expect(dashboardSrc).toContain('fetchInvestmentPlanById(profile.plan_id, true)');
+    expect(dashboardSrc).toContain('usePlanRefreshSignal(Boolean(profile?.plan_id && isActive), refreshCurrentPlan)');
+
+    const withdrawSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/WithdrawScreen.tsx'), 'utf8');
+    expect(withdrawSrc).toContain('fetchInvestmentPlansResult(true)');
+    expect(withdrawSrc).toContain('fetchInvestmentPlanById(profile.plan_id, true)');
+    expect(withdrawSrc).toContain('usePlanRefreshSignal(Boolean(isActive && profileId)');
+
+    const faqSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/FaqScreen.tsx'), 'utf8');
+    expect(faqSrc).toContain('usePlanRefreshSignal(isActive');
+
+    const adminSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+    expect(adminSrc).toContain('const nextActive = !(plan.is_active !== false);');
+    expect(adminSrc).toContain('const pActive = p.is_active !== false;');
+    expect(adminSrc).toContain('dispatchPlansChangedEvent();');
+  });
+});

@@ -36,6 +36,7 @@ import {
   type SwapSettingsFormInput,
 } from '@/lib/swapHelpers';
 import { invalidateInvestmentPlansCache, invalidateSwapSettingsCache } from '@/lib/api';
+import { dispatchPlansChangedEvent } from '@/hooks/usePlanRefreshSignal';
 import type { Transaction, Task, Referral, InvestmentPlan, UserPlan, SpinHistory, SpinPrize } from '@/lib/supabase';
 import { getTaskRewardCurrency, type TaskRewardCurrency } from '@/lib/tasks';
 import { PLAN_ICON_OPTIONS, hourlyRateToDaily, resolvePlanIcon, resolvePlanIconId, type PlanIconId } from '@/lib/planIcons';
@@ -4650,7 +4651,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
 
   const handleTogglePlan = async (plan: InvestmentPlan) => {
     if (togglingPlanId) return;
-    const nextActive = !plan.is_active;
+    const nextActive = !(plan.is_active !== false);
     setTogglingPlanId(plan.id);
     setPlanNotice(null);
     const { error, plan: updatedPlan } = await updateAdminPlan(plan.id, { isActive: nextActive });
@@ -4660,6 +4661,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
       return;
     }
     invalidateInvestmentPlansCache();
+    dispatchPlansChangedEvent();
     setPlans((prev) => prev.map((item) => (
       item.id === plan.id ? (updatedPlan ?? { ...item, is_active: nextActive }) : item
     )));
@@ -4710,6 +4712,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
     }
 
     invalidateInvestmentPlansCache();
+    dispatchPlansChangedEvent();
     setPlans((prev) => prev.map((item) => (item.id === editingPlan.id ? updatedPlan : item)));
     setEditingPlan(null);
     setPlanNotice({ type: 'success', message: `${updatedPlan.name} mining plan updated.` });
@@ -4748,6 +4751,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
             const PlanIcon = resolvePlanIcon(p.icon, p.name, p.sort_order);
             const dailyRate = hourlyRateToDaily(p.mining_rate);
             const isToggling = togglingPlanId === p.id;
+            const pActive = p.is_active !== false;
             return (
               <div key={p.id} className="glass-card rounded-xl p-4">
                 <div className="flex items-center justify-between gap-2 mb-2">
@@ -4757,8 +4761,8 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
                     </span>
                     <span className="text-sm font-bold text-white truncate">{p.name}</span>
                   </div>
-                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded shrink-0 ${p.is_active ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
-                    {p.is_active ? 'Active' : 'Inactive'}
+                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded shrink-0 ${pActive ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
+                    {pActive ? 'Active' : 'Inactive'}
                   </span>
                 </div>
                 <p className="text-xs text-gray-500 mb-2">{p.description}</p>
@@ -4784,9 +4788,9 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
                     type="button"
                     disabled={Boolean(togglingPlanId)}
                     onClick={() => void handleTogglePlan(p)}
-                    className={`px-3 py-1 rounded-lg text-xs border transition-colors disabled:opacity-50 ${p.is_active ? 'border-red-500/20 bg-red-500/10 text-red-400' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'}`}
+                    className={`px-3 py-1 rounded-lg text-xs border transition-colors disabled:opacity-50 ${pActive ? 'border-red-500/20 bg-red-500/10 text-red-400' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'}`}
                   >
-                    {isToggling ? 'Updating...' : p.is_active ? 'Turn off' : 'Turn on'}
+                    {isToggling ? 'Updating...' : pActive ? 'Turn off' : 'Turn on'}
                   </button>
                   <button
                     type="button"

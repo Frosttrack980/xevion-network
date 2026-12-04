@@ -8,6 +8,40 @@ import {
   validateAdminPlanUpdatePayload,
 } from '../_shared/config.ts';
 
+async function broadcastCatalogPlansChanged(
+  supabase: ReturnType<typeof getServiceSupabaseClient>,
+  payload: { planId: string; isActive: boolean },
+): Promise<void> {
+  try {
+    const channel = supabase.channel('catalog-events', { broadcast: { self: false } });
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (!settled) {
+          settled = true;
+          resolve();
+        }
+      };
+      channel.subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') {
+          await channel.send({
+            type: 'broadcast',
+            event: 'plans:changed',
+            payload: { ...payload, updatedAt: new Date().toISOString() },
+          });
+          done();
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          done();
+        }
+      });
+      setTimeout(done, 2500);
+    });
+    await channel.unsubscribe();
+  } catch (err) {
+    console.error('broadcastCatalogPlansChanged failed:', err);
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return corsPreflightResponse(req, 'POST, OPTIONS', 'X-Admin-Secret');
@@ -62,6 +96,43 @@ Deno.serve(async (req: Request) => {
       }, 400);
     }
 
+    if (rpcError?.code === 'PGRST202' || rpcError?.code === '42883') {
+      if (updates.mining_rate !== undefined) {
+        return response({
+          error: 'Database migration for mining rate propagation is pending. Apply the latest migration first.',
+        }, 400);
+      }
+
+      const { data: directPlan, error: directError } = await supabase
+        .from('investment_plans')
+        .update(updates)
+        .eq('id', body.planId)
+        .select('*')
+        .maybeSingle();
+
+      if (directError?.code === '42703' && updates.icon !== undefined) {
+        return response({
+          error: 'Database schema is missing the icon column on investment_plans. Apply the latest migration first.',
+        }, 400);
+      }
+
+      if (directError) {
+        console.error('Direct mining plan update failed:', directError);
+        return response({ error: 'Could not update mining plan' }, 500);
+      }
+
+      if (!directPlan) {
+        return response({ error: 'Mining plan not found' }, 404);
+      }
+
+      await broadcastCatalogPlansChanged(supabase, {
+        planId: body.planId,
+        isActive: directPlan.is_active !== false,
+      });
+
+      return response({ plan: directPlan });
+    }
+
     if (rpcError) {
       console.error('Mining plan update RPC failed:', rpcError);
       return response({ error: 'Could not update mining plan' }, 500);
@@ -78,6 +149,11 @@ Deno.serve(async (req: Request) => {
     if (!result?.plan) {
       return response({ error: 'Mining plan not found' }, 404);
     }
+
+    await broadcastCatalogPlansChanged(supabase, {
+      planId: body.planId,
+      isActive: result.plan.is_active !== false,
+    });
 
     return response({ plan: result.plan });
   } catch (error) {
