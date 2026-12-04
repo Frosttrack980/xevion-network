@@ -73,7 +73,7 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
       return;
     }
     let active = true;
-    void fetchInvestmentPlanById(profile.plan_id).then(({ data }) => {
+    void fetchInvestmentPlanById(profile.plan_id, true).then(({ data }) => {
       if (active && data?.name) setPlanName(data.name);
     });
     return () => {

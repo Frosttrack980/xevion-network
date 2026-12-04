@@ -403,6 +403,36 @@ export async function fetchAdminPlans(): Promise<InvestmentPlan[]> {
   return result.data?.plans ?? [];
 }
 
+export type AdminPlanUpdatePayload = {
+  isActive?: boolean;
+  name?: string;
+  icon?: string;
+  price?: number;
+  dailyMiningRate?: number;
+  dailyRoi?: number;
+};
+
+export async function updateAdminPlan(
+  planId: string,
+  updates: AdminPlanUpdatePayload,
+): Promise<{ error: string | null; plan?: InvestmentPlan }> {
+  const adminSecret = getAdminSecret();
+  if (!adminSecret) return { error: 'Not authenticated' };
+  try {
+    const { data, error } = await supabase.functions.invoke('admin-plan-action', {
+      body: { planId, ...updates },
+      headers: { 'x-admin-secret': adminSecret },
+    });
+    if (error || data?.error) {
+      return { error: await getFunctionError(error, data, 'Could not update mining plan. Please try again.') };
+    }
+    return { error: null, plan: data?.plan as InvestmentPlan | undefined };
+  } catch (error) {
+    console.error('mining plan update failed', error);
+    return { error: 'Could not update mining plan. Please try again.' };
+  }
+}
+
 export async function fetchAdminUserPlans(): Promise<(UserPlan & { profile?: Pick<Profile, 'id' | 'username' | 'first_name'> | null; plan?: Pick<InvestmentPlan, 'name'> | null })[]> {
   const result = await adminRead<ResourceResponse<(UserPlan & { profile?: Pick<Profile, 'id' | 'username' | 'first_name'> | null; plan?: Pick<InvestmentPlan, 'name'> | null })[]>>('user-plans');
   return result.data?.['user-plans'] ?? [];

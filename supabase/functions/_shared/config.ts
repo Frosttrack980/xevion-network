@@ -21,6 +21,7 @@ import {
   parseAllowedOrigins,
   parsePublicCatalogRequest,
   parseRetryAfterMs,
+  PLAN_ICON_ALLOWLIST,
   PUBLIC_CATALOG_SELECT_FIELDS,
   resolveCorsOrigin,
   resolveDepositRetrySender,
@@ -29,6 +30,7 @@ import {
   sameTonAddress,
   sanitizePostgrestSearch,
   TASK_ICON_ALLOWLIST,
+  validateAdminPlanUpdatePayload,
   validateAdminTaskCreatePayload,
   validateAdminTaskUpdatePayload,
   validateMainnetTonAddress,
@@ -36,6 +38,8 @@ import {
   validateSwapSettingsPayload,
   verifyTelegramInitDataHmac,
   verifyTelegramInitDataHmacDetailed,
+  dailyMiningRateToHourly,
+  hourlyMiningRateToDaily,
 } from './core.ts';
 
 export {
@@ -56,6 +60,7 @@ export {
   normalizeTonAddress,
   parsePublicCatalogRequest,
   parseRetryAfterMs,
+  PLAN_ICON_ALLOWLIST,
   PUBLIC_CATALOG_SELECT_FIELDS,
   resolveDepositRetrySender,
   roundSwapAmount,
@@ -63,6 +68,7 @@ export {
   sameTonAddress,
   sanitizePostgrestSearch,
   TASK_ICON_ALLOWLIST,
+  validateAdminPlanUpdatePayload,
   validateAdminTaskCreatePayload,
   validateAdminTaskUpdatePayload,
   validateMainnetTonAddress,
@@ -70,6 +76,8 @@ export {
   validateSwapSettingsPayload,
   verifyTelegramInitDataHmac,
   verifyTelegramInitDataHmacDetailed,
+  dailyMiningRateToHourly,
+  hourlyMiningRateToDaily,
 };
 
 const serviceClientPool = new Map<string, SupabaseClient>();

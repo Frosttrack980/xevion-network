@@ -60,3 +60,6 @@ verify_jwt = false
 
 [functions.admin-swap-action]
 verify_jwt = false
+
+[functions.admin-plan-action]
+verify_jwt = false

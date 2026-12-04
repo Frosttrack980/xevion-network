@@ -25,7 +25,7 @@ async function creditBackgroundMining(profile: Profile): Promise<Profile> {
 
 async function fetchMiningRate(planId: string | null | undefined): Promise<number> {
   if (!planId) return FREE_MINING_RATE;
-  const { data } = await fetchInvestmentPlanById(planId);
+  const { data } = await fetchInvestmentPlanById(planId, true);
   return typeof data?.mining_rate === 'number' ? data.mining_rate : FREE_MINING_RATE;
 }
 

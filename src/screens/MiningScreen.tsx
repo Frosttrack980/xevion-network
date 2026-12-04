@@ -3,42 +3,16 @@ import { useProfile } from '@/hooks/useProfile';
 import { useWallet } from '@/hooks/useWallet';
 import { formatBalance, formatMiningRate } from '@/lib/format';
 import { haptic } from '@/lib/telegram';
-import { fetchInvestmentPlansResult, purchasePlan } from '@/lib/api';
+import { fetchInvestmentPlansResult, fetchInvestmentPlanById, purchasePlan } from '@/lib/api';
 import type { InvestmentPlan } from '@/lib/supabase';
-import { Pickaxe, Zap, Rocket, Crown, Gem, Diamond, Award, Star, Sparkles, Lock, Check, Loader2, Wallet, ArrowUp, AlertCircle, RefreshCw } from 'lucide-react';
+import { Pickaxe, Zap, Crown, Lock, Check, Loader2, Wallet, ArrowUp, AlertCircle, RefreshCw } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { getPlanName } from '@/lib/planNames';
+import { getPlanCardColors, resolvePlanIcon } from '@/lib/planIcons';
 import { useSound } from '@/hooks/useSound';
 import { PageShell } from '@/components/PageShell';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
 import { resolveWalletErrorMessage } from '@/lib/walletHelpers';
-
-
-const planIcons: Record<string, typeof Pickaxe> = {
-  'Free Plan': Pickaxe,
-  'Starter': Rocket,
-  'Bronze': Award,
-  'Silver': Star,
-  'Gold': Crown,
-  'Platinum': Sparkles,
-  'Diamond': Diamond,
-  'Emerald': Gem,
-  'Ruby': Gem,
-  'Whale': Crown,
-};
-
-const planColors: Record<string, { text: string; bg: string; border: string }> = {
-  'Free Plan': { text: 'text-aurevix-silver', bg: 'bg-aurevix-silver/10', border: 'border-aurevix-silver/20' },
-  'Starter': { text: 'text-sky-400', bg: 'bg-sky-400/10', border: 'border-sky-400/30' },
-  'Bronze': { text: 'text-amber-400', bg: 'bg-amber-400/10', border: 'border-amber-400/30' },
-  'Silver': { text: 'text-slate-300', bg: 'bg-slate-300/10', border: 'border-slate-300/30' },
-  'Gold': { text: 'text-yellow-400', bg: 'bg-yellow-400/10', border: 'border-yellow-400/30' },
-  'Platinum': { text: 'text-aurevix-sky', bg: 'bg-aurevix-electric/10', border: 'border-aurevix-electric/35' },
-  'Diamond': { text: 'text-aurevix-electric', bg: 'bg-aurevix-electric/15', border: 'border-aurevix-sky/40' },
-  'Emerald': { text: 'text-emerald-400', bg: 'bg-emerald-400/10', border: 'border-emerald-400/30' },
-  'Ruby': { text: 'text-red-400', bg: 'bg-red-400/10', border: 'border-red-400/30' },
-  'Whale': { text: 'text-violet-400', bg: 'bg-violet-400/10', border: 'border-violet-400/30' },
-};
 
 export function MiningScreen() {
   const { profile, refresh, miningRate } = useProfile();
@@ -46,6 +20,7 @@ export function MiningScreen() {
   const { t, lang } = useLanguage();
   const { play } = useSound();
   const [plans, setPlans] = useState<InvestmentPlan[]>([]);
+  const [fallbackCurrentPlan, setFallbackCurrentPlan] = useState<InvestmentPlan | null>(null);
   const [plansLoading, setPlansLoading] = useState(true);
   const [plansError, setPlansError] = useState<string | null>(null);
   const [purchasing, setPurchasing] = useState<string | null>(null);
@@ -54,26 +29,35 @@ export function MiningScreen() {
 
   const displayMined = useLiveCounter(profile?.total_mined ?? 0, miningRate, Boolean(profile && connected), profile?.last_mine_at);
   const profileId = profile?.id;
+  const profilePlanId = profile?.plan_id;
 
   const loadPlans = useCallback(async () => {
     if (!profileId) return;
     setPlansLoading(true);
     setPlansError(null);
     try {
-      const result = await fetchInvestmentPlansResult();
+      const result = await fetchInvestmentPlansResult(true);
       if (result.error) {
         setPlans([]);
+        setFallbackCurrentPlan(null);
         setPlansError(t.plans_load_error);
       } else {
         setPlans(result.data);
+        if (profilePlanId && !result.data.some((plan) => plan.id === profilePlanId)) {
+          const currentResult = await fetchInvestmentPlanById(profilePlanId, true);
+          setFallbackCurrentPlan(currentResult.data);
+        } else {
+          setFallbackCurrentPlan(null);
+        }
       }
     } catch {
       setPlans([]);
+      setFallbackCurrentPlan(null);
       setPlansError(t.plans_load_error);
     } finally {
       setPlansLoading(false);
     }
-  }, [profileId, t.plans_load_error]);
+  }, [profileId, profilePlanId, t.plans_load_error]);
 
   useEffect(() => {
     if (!profileId) return;
@@ -108,7 +92,8 @@ export function MiningScreen() {
 
   if (!profile) return null;
 
-  const currentPlan = plans.find((p) => p.id === profile.plan_id);
+  const currentPlan = plans.find((p) => p.id === profile.plan_id)
+    ?? (fallbackCurrentPlan && fallbackCurrentPlan.id === profile.plan_id ? fallbackCurrentPlan : undefined);
   const currentPlanPrice = currentPlan ? currentPlan.price : 0;
 
   // Wallet gate — must connect before mining
@@ -257,8 +242,8 @@ export function MiningScreen() {
 
         <div className="space-y-2.5">
           {plans.map((plan) => {
-            const Icon = planIcons[plan.name] || Pickaxe;
-            const colors = planColors[plan.name] || planColors['Free Plan'];
+            const Icon = resolvePlanIcon(plan.icon, plan.name);
+            const colors = getPlanCardColors(plan.name);
             const isCurrent = profile.plan_id === plan.id;
             const canAfford = plan.price === 0 || profile.ton_balance >= plan.price;
             const isPurchasing = purchasing === plan.id;

@@ -3,9 +3,11 @@ import { useProfile } from '@/hooks/useProfile';
 import { useWallet } from '@/hooks/useWallet';
 import { useLanguage } from '@/hooks/useLanguage';
 import { getPlanName } from '@/lib/planNames';
+import { getPlanCardColors, resolvePlanIcon } from '@/lib/planIcons';
 import { useSound } from '@/hooks/useSound';
 import {
   fetchInvestmentPlansResult,
+  fetchInvestmentPlanById,
   fetchDepositSettingsResult,
   fetchDepositVerificationsResult,
   submitDeposit,
@@ -20,29 +22,11 @@ import type { InvestmentPlan, DepositVerification } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
 import {
-  ArrowLeft, Wallet, Check, Copy, Crown, Gem,
-  Diamond, Award, Star, Sparkles, Rocket, Pickaxe, Loader2, AlertCircle,
+  ArrowLeft, Wallet, Check, Copy, Pickaxe, Loader2, AlertCircle,
   Clock, XCircle, Unlink, RefreshCw,
 } from 'lucide-react';
 
 const MIN_CUSTOM_DEPOSIT = 5;
-
-const planIcons: Record<string, typeof Pickaxe> = {
-  'Free Plan': Pickaxe, Starter: Rocket, Bronze: Award, Silver: Star,
-  Gold: Crown, Platinum: Sparkles, Diamond, Emerald: Gem, Ruby: Gem, Whale: Crown,
-};
-const planColors: Record<string, { text: string; bg: string; border: string }> = {
-  'Free Plan': { text: 'text-aurevix-silver', bg: 'bg-aurevix-silver/10', border: 'border-aurevix-silver/20' },
-  Starter: { text: 'text-sky-400', bg: 'bg-sky-400/10', border: 'border-sky-400/30' },
-  Bronze: { text: 'text-amber-400', bg: 'bg-amber-400/10', border: 'border-amber-400/30' },
-  Silver: { text: 'text-slate-300', bg: 'bg-slate-300/10', border: 'border-slate-300/30' },
-  Gold: { text: 'text-yellow-400', bg: 'bg-yellow-400/10', border: 'border-yellow-400/30' },
-  Platinum: { text: 'text-aurevix-sky', bg: 'bg-aurevix-electric/10', border: 'border-aurevix-electric/35' },
-  Diamond: { text: 'text-aurevix-electric', bg: 'bg-aurevix-electric/15', border: 'border-aurevix-sky/40' },
-  Emerald: { text: 'text-emerald-400', bg: 'bg-emerald-400/10', border: 'border-emerald-400/30' },
-  Ruby: { text: 'text-red-400', bg: 'bg-red-400/10', border: 'border-red-400/30' },
-  Whale: { text: 'text-violet-400', bg: 'bg-violet-400/10', border: 'border-violet-400/30' },
-};
 
 function statusBadge(status: DepositVerification['status'], t: ReturnType<typeof useLanguage>['t']) {
   if (status === 'confirmed') return <span className="flex items-center gap-1 text-[10px] text-emerald-400 font-bold"><Check size={10} /> {t.confirmed}</span>;
@@ -68,6 +52,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
   const { play } = useSound();
 
   const [plans, setPlans] = useState<InvestmentPlan[]>([]);
+  const [fallbackCurrentPlan, setFallbackCurrentPlan] = useState<InvestmentPlan | null>(null);
   const [plansLoading, setPlansLoading] = useState(true);
   const [plansError, setPlansError] = useState<string | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<InvestmentPlan | null>(null);
@@ -83,25 +68,34 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
 
   const profileId = profile?.id;
   const profileTgId = profile?.tg_id;
+  const profilePlanId = profile?.plan_id;
 
   const loadPlans = useCallback(async () => {
     setPlansLoading(true);
     setPlansError(null);
     try {
-      const result = await fetchInvestmentPlansResult();
+      const result = await fetchInvestmentPlansResult(true);
       if (result.error) {
         setPlans([]);
+        setFallbackCurrentPlan(null);
         setPlansError(t.plans_load_error);
       } else {
         setPlans(result.data.filter((pl) => pl.price > 0));
+        if (profilePlanId && !result.data.some((plan) => plan.id === profilePlanId)) {
+          const currentResult = await fetchInvestmentPlanById(profilePlanId, true);
+          setFallbackCurrentPlan(currentResult.data);
+        } else {
+          setFallbackCurrentPlan(null);
+        }
       }
     } catch {
       setPlans([]);
+      setFallbackCurrentPlan(null);
       setPlansError(t.plans_load_error);
     } finally {
       setPlansLoading(false);
     }
-  }, [t.plans_load_error]);
+  }, [profilePlanId, t.plans_load_error]);
 
   const loadHistory = useCallback(async (retryPending = false, showSpinner = false) => {
     if (!profileId || profileTgId === undefined) return;
@@ -474,11 +468,12 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
           )}
 
           {plans.map((plan) => {
-            const Icon = planIcons[plan.name] || Pickaxe;
-            const colors = planColors[plan.name] || planColors['Free Plan'];
+            const Icon = resolvePlanIcon(plan.icon, plan.name);
+            const colors = getPlanCardColors(plan.name);
             const isCurrent = profile.plan_id === plan.id;
             const isSelected = selectedPlan?.id === plan.id;
-            const currentPlan = plans.find((p) => p.id === profile.plan_id);
+            const currentPlan = plans.find((p) => p.id === profile.plan_id)
+              ?? (fallbackCurrentPlan && fallbackCurrentPlan.id === profile.plan_id ? fallbackCurrentPlan : undefined);
             const currentPlanPrice = currentPlan ? currentPlan.price : 0;
             const isLowerOrEqualTier = plan.price > 0 && plan.price <= currentPlanPrice && !isCurrent;
             return (

@@ -5,11 +5,13 @@ import {
   constantTimeEqual,
   crc16xmodem,
   createTtlCoalescer,
+  dailyMiningRateToHourly,
   decodeTonAddress,
   escapeHtml,
   evaluateWithdrawalPlanUpgradeRequirement,
   fetchWithTimeout,
   getEnvValue,
+  hourlyMiningRateToDaily,
   isAdminSecretMatch,
   isPlaceholderValue,
   isTelegramAuthDateValid,
@@ -22,6 +24,7 @@ import {
   parseAllowedOrigins,
   parsePublicCatalogRequest,
   parseRetryAfterMs,
+  PLAN_ICON_ALLOWLIST,
   PUBLIC_CATALOG_RESOURCES,
   PUBLIC_CATALOG_SELECT_FIELDS,
   resolveCorsOrigin,
@@ -30,6 +33,7 @@ import {
   runWithConcurrency,
   sameTonAddress,
   sanitizePostgrestSearch,
+  validateAdminPlanUpdatePayload,
   validateAdminTaskCreatePayload,
   validateAdminTaskUpdatePayload,
   validateMainnetTonAddress,
@@ -38,6 +42,14 @@ import {
   verifyTelegramInitDataHmac,
   verifyTelegramInitDataHmacDetailed,
 } from '../supabase/functions/_shared/core.ts';
+import {
+  dailyRateToHourly,
+  getPlanCardColors,
+  hourlyRateToDaily,
+  PLAN_ICON_OPTIONS,
+  resolvePlanIconId,
+} from '../src/lib/planIcons.ts';
+import { getPlanName } from '../src/lib/planNames.ts';
 import {
   computeMaxSwapInput,
   computeSwapPreview,
@@ -3282,3 +3294,142 @@ describe('Mining Plan Activated notification message', () => {
     expect(notificationsScreenSrc).toContain('`Your ${planName} mining plan is active and mining has started.`');
   });
 });
+
+describe('Admin Mining Plans editing controls, validation & preservation', () => {
+  test('validateAdminPlanUpdatePayload validates all 6 editable fields and converts AVX/day to hourly mining_rate', () => {
+    const valid = validateAdminPlanUpdatePayload({
+      isActive: false,
+      name: '  Super Gold  ',
+      icon: 'flame',
+      price: '75.5',
+      dailyMiningRate: 12,
+      dailyRoi: 8.25,
+    });
+    expect(valid.ok).toBe(true);
+    if (valid.ok) {
+      expect(valid.updates.is_active).toBe(false);
+      expect(valid.updates.name).toBe('Super Gold');
+      expect(valid.updates.icon).toBe('flame');
+      expect(valid.updates.price).toBe(75.5);
+      expect(valid.updates.mining_rate).toBe(0.5);
+      expect(valid.updates.daily_roi).toBe(8.25);
+    }
+
+    // Toggle-only update works cleanly
+    const toggleOnly = validateAdminPlanUpdatePayload({ isActive: true });
+    expect(toggleOnly.ok).toBe(true);
+    if (toggleOnly.ok) {
+      expect(toggleOnly.updates).toEqual({ is_active: true });
+    }
+
+    // Daily <-> hourly conversion preserves all existing schedule tiers cleanly
+    const tierPairs: Array<[number, number]> = [
+      [0.05, 0.002083333],
+      [0.3, 0.0125],
+      [0.975, 0.040625],
+      [2.1, 0.0875],
+      [3.75, 0.15625],
+      [8, 0.333333333],
+      [21.25, 0.885416667],
+      [45, 1.875],
+      [95, 3.958333333],
+      [250, 10.416666667],
+    ];
+    for (const [daily, hourly] of tierPairs) {
+      expect(dailyMiningRateToHourly(daily)).toBe(hourly);
+      expect(hourlyMiningRateToDaily(hourly)).toBe(daily);
+      expect(dailyRateToHourly(daily)).toBe(hourly);
+      expect(hourlyRateToDaily(hourly)).toBe(daily);
+    }
+
+    // Invalid payloads are rejected
+    expect(validateAdminPlanUpdatePayload({}).ok).toBe(false);
+    expect(validateAdminPlanUpdatePayload({ isActive: 'yes' }).ok).toBe(false);
+    expect(validateAdminPlanUpdatePayload({ name: '   ' }).ok).toBe(false);
+    expect(validateAdminPlanUpdatePayload({ name: 'x'.repeat(61) }).ok).toBe(false);
+    expect(validateAdminPlanUpdatePayload({ icon: 'evil-icon' }).ok).toBe(false);
+    expect(validateAdminPlanUpdatePayload({ price: -1 }).ok).toBe(false);
+    expect(validateAdminPlanUpdatePayload({ dailyMiningRate: -0.5 }).ok).toBe(false);
+    expect(validateAdminPlanUpdatePayload({ dailyRoi: 1001 }).ok).toBe(false);
+  });
+
+  test('PLAN_ICON_OPTIONS aligns with backend allowlist and preserves EN/RU/ES plan names & upgrade rules', () => {
+    expect(PLAN_ICON_OPTIONS.map((o) => o.id)).toEqual([...PLAN_ICON_ALLOWLIST]);
+    expect(resolvePlanIconId('flame', 'Gold')).toBe('flame');
+    expect(resolvePlanIconId(null, 'Gold')).toBe('crown');
+    expect(resolvePlanIconId('unknown', 'Starter')).toBe('rocket');
+    expect(resolvePlanIconId(null, 'Custom Tier')).toBe('pickaxe');
+    expect(getPlanCardColors('Custom Tier')).toEqual(getPlanCardColors('Free Plan'));
+
+    expect(getPlanName('Free Plan', 'en')).toBe('Free Plan');
+    expect(getPlanName('Free Plan', 'ru')).toBe('Бесплатный тариф');
+    expect(getPlanName('Free Plan', 'es')).toBe('Plan Gratis');
+    expect(getPlanName('Renamed Gold', 'en')).toBe('Renamed Gold');
+    expect(getPlanName('Renamed Gold', 'ru')).toBe('Renamed Gold');
+    expect(getPlanName('Renamed Gold', 'es')).toBe('Renamed Gold');
+
+    const now = new Date().toISOString();
+    const plans = [
+      { id: 'p-free', name: 'Free Plan', description: '', icon: 'pickaxe', mining_rate: 0.002083333, price: 0, daily_roi: 5, duration_days: 0, is_active: true, sort_order: 0, created_at: now },
+      { id: 'p-starter', name: 'Starter', description: '', icon: 'rocket', mining_rate: 0.0125, price: 5, daily_roi: 6, duration_days: 0, is_active: false, sort_order: 1, created_at: now },
+      { id: 'p-bronze', name: 'Bronze', description: '', icon: 'award', mining_rate: 0.040625, price: 15, daily_roi: 6.5, duration_days: 0, is_active: true, sort_order: 2, created_at: now },
+    ];
+    const activeSorted = sortPlansByHierarchy(plans);
+    expect(activeSorted.map((p) => p.id)).toEqual(['p-free', 'p-bronze']);
+
+    // Existing holder of disabled Starter plan still resolves currentPlan via fallback and upgrades only to Bronze
+    const resolved = resolveNextUpgradePlan(activeSorted, 'p-starter', plans[1]);
+    expect(resolved.currentPlan?.id).toBe('p-starter');
+    expect(resolved.nextPlan?.id).toBe('p-bronze');
+  });
+
+  test('migration 20261213000000, Edge Functions, and UI screens enforce plan editing security and preservation', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.investment_plans).toContain('icon');
+
+    const migrationSql = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/migrations/20261213000000_admin_mining_plan_icon_and_preservation.sql'),
+      'utf8',
+    );
+    expect(migrationSql).toContain('ADD COLUMN IF NOT EXISTS icon text');
+    expect(migrationSql).toContain('SELECT * INTO v_plan FROM public.investment_plans WHERE id = v_profile.plan_id;');
+    expect(migrationSql).not.toContain('WHERE id = v_profile.plan_id AND is_active = true');
+    expect(migrationSql).toContain('REVOKE ALL ON FUNCTION public.accrue_mining_earnings(uuid) FROM PUBLIC, anon, authenticated;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.accrue_mining_earnings(uuid) TO service_role;');
+    expect(migrationSql).toContain('REVOKE ALL ON FUNCTION public.claim_mining(uuid, bigint) FROM PUBLIC, anon, authenticated;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.claim_mining(uuid, bigint) TO service_role;');
+
+    const adminPlanFn = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/admin-plan-action/index.ts'),
+      'utf8',
+    );
+    expect(adminPlanFn).toContain('isAdminAuthorized(req)');
+    expect(adminPlanFn).toContain('isUuid(body.planId)');
+    expect(adminPlanFn).toContain('validateAdminPlanUpdatePayload(body)');
+    expect(adminPlanFn).not.toContain('.insert(');
+
+    const configToml = fs.readFileSync(path.join(process.cwd(), 'supabase/config.toml'), 'utf8');
+    expect(configToml).toContain('[functions.admin-plan-action]');
+
+    const publicCatalogSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/public-catalog/index.ts'),
+      'utf8',
+    );
+    expect(publicCatalogSrc).toContain("parsed.resource === 'investment_plans'");
+
+    const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+    expect(adminScreenSrc).toContain('<SectionHeader title="Mining Plans" />');
+    expect(adminScreenSrc).not.toContain('Investment Plans');
+    expect(adminScreenSrc).toContain('Edit Mining Plan');
+    expect(adminScreenSrc).toContain('Daily Mining Rate (AVX/day)');
+    expect(adminScreenSrc).toContain('updateAdminPlan');
+
+    const miningScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/MiningScreen.tsx'), 'utf8');
+    expect(miningScreenSrc).toContain('resolvePlanIcon(plan.icon, plan.name)');
+    expect(miningScreenSrc).toContain('fetchInvestmentPlansResult(true)');
+    expect(miningScreenSrc).toContain('fetchInvestmentPlanById(profilePlanId, true)');
+  });
+});
+

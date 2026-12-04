@@ -11,7 +11,7 @@ import {
   fetchAdminStats, fetchAdminUsers, fetchAdminUsersPage, fetchAdminUserDetailResult, fetchAdminDeposits, retryAdminPendingDeposits,
   confirmAdminDeposit, failAdminDeposit,
   fetchAdminWithdrawals, fetchAdminTransactions, fetchAdminTasks, fetchAdminTasksResult, createAdminTask, updateAdminTask,
-  fetchAdminReferrals, fetchAdminPlans, fetchAdminUserPlans,
+  fetchAdminReferrals, fetchAdminPlans, fetchAdminUserPlans, updateAdminPlan,
   fetchAdminSpinHistory, fetchAdminSpinPrizes, updateAdminSpinProbabilities,
   processWithdrawalAction, setUserBanStatus, verifyAdminSecret,
   fetchAdminTaskCompletions, type AdminTaskCompletion,
@@ -35,11 +35,12 @@ import {
   validateAdminSwapSettingsForm,
   type SwapSettingsFormInput,
 } from '@/lib/swapHelpers';
-import { invalidateSwapSettingsCache } from '@/lib/api';
+import { invalidateInvestmentPlansCache, invalidateSwapSettingsCache } from '@/lib/api';
 import type { Transaction, Task, Referral, InvestmentPlan, UserPlan, SpinHistory, SpinPrize } from '@/lib/supabase';
 import { getTaskRewardCurrency, type TaskRewardCurrency } from '@/lib/tasks';
+import { PLAN_ICON_OPTIONS, hourlyRateToDaily, resolvePlanIcon, resolvePlanIconId, type PlanIconId } from '@/lib/planIcons';
 import { AdminReferralHistory } from '@/components/AdminReferralHistory';
-import { formatBalance, formatDateTime, toUserFriendlyAddress } from '@/lib/format';
+import { formatBalance, formatDateTime, formatMiningRate, toUserFriendlyAddress } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
 import { loadPendingBonusSend, savePendingBonusSend, clearPendingBonusSend } from '@/lib/bonusSpinPendingSend';
 import {
@@ -4609,20 +4610,113 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
   })[]>([]);
   const [loading, setLoading] = useState(true);
   const [subTab, setSubTab] = useState<'plans' | 'userPlans'>('plans');
+  const [planNotice, setPlanNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [togglingPlanId, setTogglingPlanId] = useState<string | null>(null);
+  const [editingPlan, setEditingPlan] = useState<InvestmentPlan | null>(null);
+  const [editPlanName, setEditPlanName] = useState('');
+  const [editPlanIcon, setEditPlanIcon] = useState<PlanIconId>('pickaxe');
+  const [editPlanPrice, setEditPlanPrice] = useState('');
+  const [editPlanDailyRate, setEditPlanDailyRate] = useState('');
+  const [editPlanDailyRoi, setEditPlanDailyRoi] = useState('');
+  const [editPlanActive, setEditPlanActive] = useState(true);
+  const [editPlanError, setEditPlanError] = useState<string | null>(null);
+  const [planSaving, setPlanSaving] = useState(false);
+
+  const loadPlansData = useCallback(async () => {
+    setLoading(true);
+    const [p, up] = await Promise.all([fetchAdminPlans(), fetchAdminUserPlans()]);
+    setPlans(p);
+    setUserPlans(up);
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
-    Promise.all([fetchAdminPlans(), fetchAdminUserPlans()]).then(([p, up]) => {
-      setPlans(p);
-      setUserPlans(up);
-      setLoading(false);
+    void loadPlansData();
+  }, [loadPlansData]);
+
+  const openPlanEditor = (plan: InvestmentPlan) => {
+    setEditingPlan(plan);
+    setEditPlanName(plan.name);
+    setEditPlanIcon(resolvePlanIconId(plan.icon, plan.name));
+    setEditPlanPrice(String(plan.price));
+    setEditPlanDailyRate(String(hourlyRateToDaily(plan.mining_rate)));
+    setEditPlanDailyRoi(String(plan.daily_roi));
+    setEditPlanActive(plan.is_active !== false);
+    setEditPlanError(null);
+  };
+
+  const handleTogglePlan = async (plan: InvestmentPlan) => {
+    if (togglingPlanId) return;
+    const nextActive = !plan.is_active;
+    setTogglingPlanId(plan.id);
+    setPlanNotice(null);
+    const { error, plan: updatedPlan } = await updateAdminPlan(plan.id, { isActive: nextActive });
+    setTogglingPlanId(null);
+    if (error) {
+      setPlanNotice({ type: 'error', message: error });
+      return;
+    }
+    invalidateInvestmentPlansCache();
+    setPlans((prev) => prev.map((item) => (
+      item.id === plan.id ? (updatedPlan ?? { ...item, is_active: nextActive }) : item
+    )));
+    setPlanNotice({
+      type: 'success',
+      message: `${updatedPlan?.name ?? plan.name} turned ${nextActive ? 'ON' : 'OFF'}.`,
     });
-  }, []);
+  };
+
+  const handleSavePlan = async () => {
+    if (!editingPlan || planSaving) return;
+    const trimmedName = editPlanName.trim();
+    if (!trimmedName || trimmedName.length > 60) {
+      setEditPlanError('Plan name must be between 1 and 60 characters.');
+      return;
+    }
+    const parsedPrice = Number(editPlanPrice.trim());
+    if (editPlanPrice.trim() === '' || !Number.isFinite(parsedPrice) || parsedPrice < 0 || parsedPrice > 1_000_000) {
+      setEditPlanError('TON price must be between 0 and 1,000,000.');
+      return;
+    }
+    const parsedDailyRate = Number(editPlanDailyRate.trim());
+    if (editPlanDailyRate.trim() === '' || !Number.isFinite(parsedDailyRate) || parsedDailyRate < 0 || parsedDailyRate > 10_000_000) {
+      setEditPlanError('Daily mining rate (AVX/day) must be between 0 and 10,000,000.');
+      return;
+    }
+    const parsedDailyRoi = Number(editPlanDailyRoi.trim());
+    if (editPlanDailyRoi.trim() === '' || !Number.isFinite(parsedDailyRoi) || parsedDailyRoi < 0 || parsedDailyRoi > 1_000) {
+      setEditPlanError('Daily ROI (%) must be between 0 and 1,000.');
+      return;
+    }
+
+    setPlanSaving(true);
+    setEditPlanError(null);
+    const { error, plan: updatedPlan } = await updateAdminPlan(editingPlan.id, {
+      isActive: editPlanActive,
+      name: trimmedName,
+      icon: editPlanIcon,
+      price: parsedPrice,
+      dailyMiningRate: parsedDailyRate,
+      dailyRoi: parsedDailyRoi,
+    });
+    setPlanSaving(false);
+
+    if (error || !updatedPlan) {
+      setEditPlanError(error ?? 'Could not save mining plan changes.');
+      return;
+    }
+
+    invalidateInvestmentPlansCache();
+    setPlans((prev) => prev.map((item) => (item.id === editingPlan.id ? updatedPlan : item)));
+    setEditingPlan(null);
+    setPlanNotice({ type: 'success', message: `${updatedPlan.name} mining plan updated.` });
+  };
 
   if (loading) return <div className="text-center text-gray-500 py-8">Loading...</div>;
 
   return (
     <div>
-      <SectionHeader title="Investment Plans" />
+      <SectionHeader title="Mining Plans" />
       <div className="flex gap-2 mb-4">
         <button
           onClick={() => setSubTab('plans')}
@@ -4638,24 +4732,69 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
         </button>
       </div>
 
+      {planNotice && (
+        <div className={`mb-4 rounded-xl border px-3 py-2 text-xs ${planNotice.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>
+          {planNotice.message}
+        </div>
+      )}
+
       {subTab === 'plans' ? (
         <div className="space-y-2">
-          {plans.map(p => (
-            <div key={p.id} className="glass-card rounded-xl p-4">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-sm font-bold text-white">{p.name}</span>
-                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded ${p.is_active ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
-                  {p.is_active ? 'Active' : 'Inactive'}
-                </span>
+          {plans.map((p) => {
+            const PlanIcon = resolvePlanIcon(p.icon, p.name);
+            const dailyRate = hourlyRateToDaily(p.mining_rate);
+            const isToggling = togglingPlanId === p.id;
+            return (
+              <div key={p.id} className="glass-card rounded-xl p-4">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-8 h-8 rounded-lg bg-navy-50 border border-aurevix-silver/15 flex-shrink-0 flex items-center justify-center">
+                      <PlanIcon size={16} className="text-aurevix-sky" />
+                    </span>
+                    <span className="text-sm font-bold text-white truncate">{p.name}</span>
+                  </div>
+                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded shrink-0 ${p.is_active ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
+                    {p.is_active ? 'Active' : 'Inactive'}
+                  </span>
+                </div>
+                <p className="text-xs text-gray-500 mb-2">{p.description}</p>
+                <div className="grid grid-cols-3 gap-2 text-[10px] text-gray-500">
+                  <div>
+                    <span className="text-gray-600">TON Price</span>
+                    <br />
+                    <span className="text-white font-mono">{formatBalance(p.price)} TON</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-600">Daily Rate</span>
+                    <br />
+                    <span className="text-white font-mono">{formatMiningRate(dailyRate)} AVX/day</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-600">Daily ROI</span>
+                    <br />
+                    <span className="text-emerald-400 font-mono">{formatBalance(p.daily_roi)}%</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 mt-3">
+                  <button
+                    type="button"
+                    disabled={Boolean(togglingPlanId)}
+                    onClick={() => void handleTogglePlan(p)}
+                    className={`px-3 py-1 rounded-lg text-xs border transition-colors disabled:opacity-50 ${p.is_active ? 'border-red-500/20 bg-red-500/10 text-red-400' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'}`}
+                  >
+                    {isToggling ? 'Updating...' : p.is_active ? 'Turn off' : 'Turn on'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openPlanEditor(p)}
+                    className="px-3 py-1 rounded-lg text-xs border border-aurevix-electric/30 bg-aurevix-electric/15 text-aurevix-sky inline-flex items-center gap-1"
+                  >
+                    <Edit3 size={12} /> Edit
+                  </button>
+                </div>
               </div>
-              <p className="text-xs text-gray-500 mb-2">{p.description}</p>
-              <div className="grid grid-cols-3 gap-2 text-[10px] text-gray-500">
-                <div><span className="text-gray-600">Price</span><br /><span className="text-white font-mono">{formatBalance(p.price)}</span></div>
-                <div><span className="text-gray-600">Rate</span><br /><span className="text-white font-mono">{formatBalance(p.mining_rate)}</span></div>
-                <div><span className="text-gray-600">Daily ROI</span><br /><span className="text-emerald-400 font-mono">{formatBalance(p.daily_roi)}</span></div>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div className="space-y-1">
@@ -4675,6 +4814,123 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {editingPlan && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => !planSaving && setEditingPlan(null)}>
+          <div className="glass-card rounded-2xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-bold text-white">Edit Mining Plan</h3>
+              <button type="button" onClick={() => !planSaving && setEditingPlan(null)} className="text-gray-400 hover:text-white">
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-navy-50 border border-white/10 px-3 py-2.5 mb-3">
+              <div>
+                <p className="text-xs font-medium text-white">Plan Status</p>
+                <p className="text-[10px] text-gray-500">
+                  {editPlanActive
+                    ? 'Available on Mine & Deposit screens.'
+                    : 'Hidden from new purchases and upgrades. Existing holders keep their plan.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditPlanActive((prev) => !prev)}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold border shrink-0 transition-colors ${editPlanActive ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-400' : 'border-red-500/25 bg-red-500/10 text-red-400'}`}
+              >
+                {editPlanActive ? 'ON' : 'OFF'}
+              </button>
+            </div>
+
+            <label className="text-xs text-gray-400 mb-1 block">Plan Name</label>
+            <input
+              value={editPlanName}
+              onChange={(event) => { setEditPlanName(event.target.value); setEditPlanError(null); }}
+              maxLength={60}
+              placeholder="Starter"
+              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+            />
+
+            <label className="text-xs text-gray-400 mb-1.5 block">Plan Icon</label>
+            <div className="grid grid-cols-4 gap-2 mb-3">
+              {PLAN_ICON_OPTIONS.map((option) => {
+                const IconComp = option.Icon;
+                const selected = editPlanIcon === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => setEditPlanIcon(option.id)}
+                    className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border text-[10px] transition-colors ${selected ? 'border-aurevix-electric/60 bg-aurevix-electric/15 text-aurevix-sky font-semibold' : 'border-white/10 bg-navy-50 text-gray-400 hover:text-white'}`}
+                  >
+                    <IconComp size={16} />
+                    <span className="truncate max-w-full">{option.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 mb-3">
+              <div>
+                <label className="text-xs text-gray-400 mb-1 block">TON Price</label>
+                <input
+                  value={editPlanPrice}
+                  onChange={(event) => { setEditPlanPrice(event.target.value); setEditPlanError(null); }}
+                  inputMode="decimal"
+                  placeholder="5"
+                  className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-gray-400 mb-1 block">Daily ROI (%)</label>
+                <input
+                  value={editPlanDailyRoi}
+                  onChange={(event) => { setEditPlanDailyRoi(event.target.value); setEditPlanError(null); }}
+                  inputMode="decimal"
+                  placeholder="6"
+                  className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <label className="text-xs text-gray-400 mb-1 block">Daily Mining Rate (AVX/day)</label>
+            <input
+              value={editPlanDailyRate}
+              onChange={(event) => { setEditPlanDailyRate(event.target.value); setEditPlanError(null); }}
+              inputMode="decimal"
+              placeholder="0.3"
+              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-1 focus:border-aurevix-electric/60 focus:outline-none"
+            />
+            {editPlanDailyRate.trim() !== '' && Number.isFinite(Number(editPlanDailyRate)) && Number(editPlanDailyRate) >= 0 && (
+              <p className="text-[10px] text-gray-500 mb-3">
+                Equivalent hourly rate: {formatMiningRate(Number(editPlanDailyRate) / 24)} AVX/hr
+              </p>
+            )}
+
+            {editPlanError && <p className="text-xs text-red-300 mb-3">{editPlanError}</p>}
+
+            <div className="flex gap-2 mt-2">
+              <button
+                type="button"
+                disabled={planSaving}
+                onClick={() => setEditingPlan(null)}
+                className="flex-1 py-2.5 rounded-xl bg-gray-500/10 border border-gray-500/20 text-gray-400 font-medium text-sm disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSavePlan()}
+                disabled={planSaving || !editPlanName.trim()}
+                className="flex-1 py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
+              >
+                <Save size={14} /> {planSaving ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

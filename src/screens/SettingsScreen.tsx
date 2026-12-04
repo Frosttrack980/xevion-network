@@ -6,7 +6,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
 import { useTheme, type ThemeMode } from '@/hooks/useTheme';
 import { formatBalance } from '@/lib/format';
-import { fetchInvestmentPlans, fetchUserPlans, setNotificationPreference } from '@/lib/api';
+import { fetchInvestmentPlans, fetchInvestmentPlanById, fetchUserPlans, setNotificationPreference } from '@/lib/api';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
 import { AurevixLogo } from '@/components/Logo';
 import { getOfficialChannelHandle, getOfficialChannelUrl } from '@/lib/config';
@@ -66,18 +66,23 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
       setActivePlanName(null);
       const [userPlans, investmentPlans] = await Promise.all([
         fetchUserPlans(profile.id, profile.tg_id),
-        fetchInvestmentPlans(),
+        fetchInvestmentPlans(true),
       ]);
       if (cancelled) return;
 
       const activePaidPlan = userPlans.find((userPlan) => {
         const isNotExpired = !userPlan.expires_at || new Date(userPlan.expires_at).getTime() > Date.now();
         const plan = investmentPlans.find((investmentPlan) => investmentPlan.id === userPlan.plan_id);
-        return isNotExpired && Boolean(plan && plan.price > 0);
+        return isNotExpired && (plan ? plan.price > 0 : userPlan.amount_paid > 0);
       });
-      const activePlan = activePaidPlan
+      let activePlan = activePaidPlan
         ? investmentPlans.find((investmentPlan) => investmentPlan.id === activePaidPlan.plan_id)
         : null;
+      if (!activePlan && activePaidPlan?.plan_id) {
+        const fallbackRes = await fetchInvestmentPlanById(activePaidPlan.plan_id, true);
+        if (cancelled) return;
+        activePlan = fallbackRes.data;
+      }
       setActivePlanName(activePlan?.name ?? null);
 
     };

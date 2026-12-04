@@ -106,11 +106,11 @@ export type DepositSettings = {
 function getDemoPlans(): InvestmentPlan[] {
   const now = new Date().toISOString();
   return [
-    { id: 'plan-free', name: 'Free Plan', description: 'Starter cloud mining', mining_rate: 0.05 / 24, price: 0, daily_roi: 5, duration_days: 0, is_active: true, sort_order: 0, created_at: now },
-    { id: 'plan-starter', name: 'Starter', description: 'Entry boost plan', mining_rate: 0.0125, price: 5, daily_roi: 6, duration_days: 0, is_active: true, sort_order: 1, created_at: now },
-    { id: 'plan-bronze', name: 'Bronze', description: 'Bronze mining tier', mining_rate: 0.040625, price: 15, daily_roi: 6.5, duration_days: 0, is_active: true, sort_order: 2, created_at: now },
-    { id: 'plan-silver', name: 'Silver', description: 'Silver mining tier', mining_rate: 0.0875, price: 30, daily_roi: 7, duration_days: 0, is_active: true, sort_order: 3, created_at: now },
-    { id: 'plan-gold', name: 'Gold', description: 'Gold mining tier', mining_rate: 0.15625, price: 50, daily_roi: 7.5, duration_days: 0, is_active: true, sort_order: 4, created_at: now },
+    { id: 'plan-free', name: 'Free Plan', description: 'Starter cloud mining', icon: 'pickaxe', mining_rate: 0.05 / 24, price: 0, daily_roi: 5, duration_days: 0, is_active: true, sort_order: 0, created_at: now },
+    { id: 'plan-starter', name: 'Starter', description: 'Entry boost plan', icon: 'rocket', mining_rate: 0.0125, price: 5, daily_roi: 6, duration_days: 0, is_active: true, sort_order: 1, created_at: now },
+    { id: 'plan-bronze', name: 'Bronze', description: 'Bronze mining tier', icon: 'award', mining_rate: 0.040625, price: 15, daily_roi: 6.5, duration_days: 0, is_active: true, sort_order: 2, created_at: now },
+    { id: 'plan-silver', name: 'Silver', description: 'Silver mining tier', icon: 'star', mining_rate: 0.0875, price: 30, daily_roi: 7, duration_days: 0, is_active: true, sort_order: 3, created_at: now },
+    { id: 'plan-gold', name: 'Gold', description: 'Gold mining tier', icon: 'crown', mining_rate: 0.15625, price: 50, daily_roi: 7.5, duration_days: 0, is_active: true, sort_order: 4, created_at: now },
   ];
 }
 
@@ -889,24 +889,32 @@ export async function submitDeposit(
   }
 }
 
-export async function fetchInvestmentPlansResult(): Promise<{ data: InvestmentPlan[]; error: string | null }> {
+export function invalidateInvestmentPlansCache(): void {
+  catalogCache.invalidatePrefix('investment_plans');
+}
+
+export async function fetchInvestmentPlansResult(
+  bypassCache = false,
+): Promise<{ data: InvestmentPlan[]; error: string | null }> {
   if (isDemoMode()) return { data: getDemoPlans(), error: null };
   const { data, error } = await invokePublicCatalog<{ items?: InvestmentPlan[] }>(
     'investment_plans',
     undefined,
     'Could not load mining plans. Please try again.',
+    bypassCache,
   );
   if (error) return { data: [], error };
   return { data: Array.isArray(data?.items) ? data.items : [], error: null };
 }
 
-export async function fetchInvestmentPlans(): Promise<InvestmentPlan[]> {
-  const result = await fetchInvestmentPlansResult();
+export async function fetchInvestmentPlans(bypassCache = false): Promise<InvestmentPlan[]> {
+  const result = await fetchInvestmentPlansResult(bypassCache);
   return result.data;
 }
 
 export async function fetchInvestmentPlanById(
   planId: string,
+  bypassCache = false,
 ): Promise<{ data: InvestmentPlan | null; error: string | null }> {
   if (!planId) return { data: null, error: null };
   if (isDemoMode()) {
@@ -916,6 +924,7 @@ export async function fetchInvestmentPlanById(
     'investment_plans',
     { planId },
     'Could not load mining plan details.',
+    bypassCache,
   );
   if (error) return { data: null, error };
   return { data: data?.plan ?? null, error: null };

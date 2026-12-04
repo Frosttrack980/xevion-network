@@ -281,9 +281,107 @@ export const TASK_VERIFICATION_TYPE_ALLOWLIST = [
 
 export const TASK_REWARD_CURRENCY_ALLOWLIST = ['AVX', 'TON'] as const;
 
+export const PLAN_ICON_ALLOWLIST = [
+  'pickaxe',
+  'rocket',
+  'award',
+  'star',
+  'crown',
+  'sparkles',
+  'diamond',
+  'gem',
+  'zap',
+  'flame',
+  'shield',
+  'coins',
+] as const;
+
 export type TaskIconName = (typeof TASK_ICON_ALLOWLIST)[number];
 export type TaskVerificationType = (typeof TASK_VERIFICATION_TYPE_ALLOWLIST)[number];
 export type TaskRewardCurrency = (typeof TASK_REWARD_CURRENCY_ALLOWLIST)[number];
+export type PlanIconName = (typeof PLAN_ICON_ALLOWLIST)[number];
+
+export function dailyMiningRateToHourly(dailyRate: number): number {
+  if (!Number.isFinite(dailyRate) || dailyRate < 0) return 0;
+  return Number((dailyRate / 24).toFixed(9));
+}
+
+export function hourlyMiningRateToDaily(hourlyRate: number): number {
+  if (!Number.isFinite(hourlyRate) || hourlyRate < 0) return 0;
+  return Number((hourlyRate * 24).toFixed(6));
+}
+
+function parseFinitePlanNumber(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value.trim());
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+export function validateAdminPlanUpdatePayload(
+  body: Record<string, unknown>,
+): { ok: true; updates: Record<string, unknown> } | { ok: false; error: string } {
+  const updates: Record<string, unknown> = {};
+
+  if (body.isActive !== undefined) {
+    if (typeof body.isActive !== 'boolean') {
+      return { ok: false, error: 'Plan status must be true or false.' };
+    }
+    updates.is_active = body.isActive;
+  }
+
+  if (body.name !== undefined) {
+    if (typeof body.name !== 'string' || !body.name.trim() || body.name.trim().length > 60) {
+      return { ok: false, error: 'Plan name must be between 1 and 60 characters.' };
+    }
+    updates.name = body.name.trim();
+  }
+
+  if (body.icon !== undefined) {
+    if (typeof body.icon !== 'string' || !(PLAN_ICON_ALLOWLIST as readonly string[]).includes(body.icon.trim())) {
+      return { ok: false, error: 'Invalid mining plan icon.' };
+    }
+    updates.icon = body.icon.trim();
+  }
+
+  if (body.price !== undefined) {
+    const parsedPrice = parseFinitePlanNumber(body.price);
+    if (parsedPrice === null || parsedPrice < 0 || parsedPrice > 1_000_000) {
+      return { ok: false, error: 'TON price must be between 0 and 1,000,000.' };
+    }
+    updates.price = Number(parsedPrice.toFixed(6));
+  }
+
+  if (body.dailyMiningRate !== undefined) {
+    const parsedDailyRate = parseFinitePlanNumber(body.dailyMiningRate);
+    if (parsedDailyRate === null || parsedDailyRate < 0 || parsedDailyRate > 10_000_000) {
+      return { ok: false, error: 'Daily mining rate (AVX/day) must be between 0 and 10,000,000.' };
+    }
+    updates.mining_rate = dailyMiningRateToHourly(parsedDailyRate);
+  } else if (body.miningRate !== undefined) {
+    const parsedHourlyRate = parseFinitePlanNumber(body.miningRate);
+    if (parsedHourlyRate === null || parsedHourlyRate < 0 || parsedHourlyRate > 1_000_000) {
+      return { ok: false, error: 'Mining rate must be between 0 and 1,000,000.' };
+    }
+    updates.mining_rate = Number(parsedHourlyRate.toFixed(9));
+  }
+
+  if (body.dailyRoi !== undefined) {
+    const parsedDailyRoi = parseFinitePlanNumber(body.dailyRoi);
+    if (parsedDailyRoi === null || parsedDailyRoi < 0 || parsedDailyRoi > 1_000) {
+      return { ok: false, error: 'Daily ROI (%) must be between 0 and 1,000.' };
+    }
+    updates.daily_roi = Number(parsedDailyRoi.toFixed(6));
+  }
+
+  if (Object.keys(updates).length === 0) {
+    return { ok: false, error: 'Nothing to update.' };
+  }
+
+  return { ok: true, updates };
+}
 
 export function validateSafeTaskActionUrl(
   value: unknown,
@@ -659,7 +757,7 @@ export const PUBLIC_CATALOG_RESOURCES = [
 export type PublicCatalogResource = (typeof PUBLIC_CATALOG_RESOURCES)[number];
 
 export const PUBLIC_CATALOG_SELECT_FIELDS: Record<PublicCatalogResource, string> = {
-  investment_plans: 'id, name, description, mining_rate, price, daily_roi, duration_days, is_active, sort_order, created_at',
+  investment_plans: 'id, name, description, icon, mining_rate, price, daily_roi, duration_days, is_active, sort_order, created_at',
   tasks: 'id, title, description, reward, reward_currency, action_url, icon, is_active, verification_type, verification_channel_id, verification_channel_username, verification_requirement, sort_order',
   spin_prizes: 'id, prize_value, label, prize_order, color, is_active',
   deposit_settings: 'id, ton_receiving_address, updated_at',

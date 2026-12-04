@@ -13,11 +13,11 @@ function createMockSupabaseClient(): SupabaseClient {
   console.warn('[AUREVIX] Supabase env vars not configured — using local demo client');
 
   const demoPlans = [
-    { id: 'plan-free', name: 'Free Plan', description: 'Starter cloud mining', mining_rate: 0.05 / 24, price: 0, daily_roi: 5, duration_days: 0, is_active: true, sort_order: 0, created_at: new Date().toISOString() },
-    { id: 'plan-starter', name: 'Starter', description: 'Entry boost plan', mining_rate: 0.0125, price: 5, daily_roi: 6, duration_days: 0, is_active: true, sort_order: 1, created_at: new Date().toISOString() },
-    { id: 'plan-bronze', name: 'Bronze', description: 'Bronze mining tier', mining_rate: 0.040625, price: 15, daily_roi: 6.5, duration_days: 0, is_active: true, sort_order: 2, created_at: new Date().toISOString() },
-    { id: 'plan-silver', name: 'Silver', description: 'Silver mining tier', mining_rate: 0.0875, price: 30, daily_roi: 7, duration_days: 0, is_active: true, sort_order: 3, created_at: new Date().toISOString() },
-    { id: 'plan-gold', name: 'Gold', description: 'Gold mining tier', mining_rate: 0.15625, price: 50, daily_roi: 7.5, duration_days: 0, is_active: true, sort_order: 4, created_at: new Date().toISOString() },
+    { id: 'plan-free', name: 'Free Plan', description: 'Starter cloud mining', icon: 'pickaxe', mining_rate: 0.05 / 24, price: 0, daily_roi: 5, duration_days: 0, is_active: true, sort_order: 0, created_at: new Date().toISOString() },
+    { id: 'plan-starter', name: 'Starter', description: 'Entry boost plan', icon: 'rocket', mining_rate: 0.0125, price: 5, daily_roi: 6, duration_days: 0, is_active: true, sort_order: 1, created_at: new Date().toISOString() },
+    { id: 'plan-bronze', name: 'Bronze', description: 'Bronze mining tier', icon: 'award', mining_rate: 0.040625, price: 15, daily_roi: 6.5, duration_days: 0, is_active: true, sort_order: 2, created_at: new Date().toISOString() },
+    { id: 'plan-silver', name: 'Silver', description: 'Silver mining tier', icon: 'star', mining_rate: 0.0875, price: 30, daily_roi: 7, duration_days: 0, is_active: true, sort_order: 3, created_at: new Date().toISOString() },
+    { id: 'plan-gold', name: 'Gold', description: 'Gold mining tier', icon: 'crown', mining_rate: 0.15625, price: 50, daily_roi: 7.5, duration_days: 0, is_active: true, sort_order: 4, created_at: new Date().toISOString() },
   ];
 
   const demoTasks = [
@@ -209,6 +209,7 @@ export type InvestmentPlan = {
   id: string;
   name: string;
   description: string;
+  icon?: string | null;
   mining_rate: number;
   price: number;
   daily_roi: number;

@@ -43,23 +43,42 @@ Deno.serve(async (req: Request) => {
 
     const payload = await catalogCache.run(cacheKey, async () => {
       if (parsed.resource === 'investment_plans') {
+        const legacyPlanSelect = 'id, name, description, mining_rate, price, daily_roi, duration_days, is_active, sort_order, created_at';
         if (parsed.planId) {
-          const { data, error } = await supabase
+          let { data, error } = await supabase
             .from('investment_plans')
             .select(selectFields)
             .eq('id', parsed.planId)
             .maybeSingle();
+          if (error?.code === '42703') {
+            const fallback = await supabase
+              .from('investment_plans')
+              .select(legacyPlanSelect)
+              .eq('id', parsed.planId)
+              .maybeSingle();
+            data = fallback.data ? { ...fallback.data, icon: null } : null;
+            error = fallback.error;
+          }
           if (error) {
             throw new Error(`Could not load mining plan details.:${error.code ?? 'unknown'}`);
           }
           return { resource: parsed.resource, plan: data ?? null };
         }
 
-        const { data, error } = await supabase
+        let { data, error } = await supabase
           .from('investment_plans')
           .select(selectFields)
           .eq('is_active', true)
           .order('sort_order', { ascending: true });
+        if (error?.code === '42703') {
+          const fallback = await supabase
+            .from('investment_plans')
+            .select(legacyPlanSelect)
+            .eq('is_active', true)
+            .order('sort_order', { ascending: true });
+          data = (fallback.data ?? []).map((row) => ({ ...row, icon: null }));
+          error = fallback.error;
+        }
         if (error) {
           throw new Error(`Could not load mining plans.:${error.code ?? 'unknown'}`);
         }
@@ -138,12 +157,18 @@ Deno.serve(async (req: Request) => {
         throw new Error(`Could not load swap settings.:${error.code ?? 'unknown'}`);
       }
       return { resource: parsed.resource, item: data ?? null };
-    }, parsed.resource === 'swap_settings' || parsed.resource === 'withdrawal_settings');
+    }, (
+      parsed.resource === 'investment_plans'
+      || parsed.resource === 'swap_settings'
+      || parsed.resource === 'withdrawal_settings'
+    ));
 
     return response(
       payload,
       200,
-      parsed.resource === 'swap_settings' || parsed.resource === 'withdrawal_settings'
+      parsed.resource === 'investment_plans'
+      || parsed.resource === 'swap_settings'
+      || parsed.resource === 'withdrawal_settings'
         ? { 'Cache-Control': 'no-store, no-cache, must-revalidate', Pragma: 'no-cache' }
         : undefined,
     );
