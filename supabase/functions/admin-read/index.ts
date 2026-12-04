@@ -547,18 +547,39 @@ Deno.serve(async (req: Request) => {
         .select('id, swaps_enabled, rate_mode, avx_reference_price_usd, mnx_to_ton_rate, ton_to_mnx_rate, fee_type, swap_fee_mnx, swap_fee_ton, fee_percentage, min_swap_amount, max_swap_amount, updated_at, updated_by')
         .eq('id', 1)
         .maybeSingle();
+      if (settingsError?.code === '42703') {
+        const { data: fallbackSettings, error: fallbackError } = await supabase
+          .from('swap_settings')
+          .select('id, swaps_enabled, rate_mode, mnx_to_ton_rate, ton_to_mnx_rate, fee_type, swap_fee_mnx, swap_fee_ton, fee_percentage, min_swap_amount, max_swap_amount, updated_at, updated_by')
+          .eq('id', 1)
+          .maybeSingle();
+        if (fallbackError) return response({ error: 'Could not load swap settings' }, 500);
+        return response({
+          swapSettings: fallbackSettings ? { ...fallbackSettings, avx_reference_price_usd: 1 } : null,
+          schemaOutdated: true,
+        });
+      }
       if (settingsError) return response({ error: 'Could not load swap settings' }, 500);
       return response({ swapSettings: settings ?? null });
     }
 
     if (resource === 'swap-settings-audit-log') {
+      const rawLimit = Number.parseInt(url.searchParams.get('limit') ?? '5', 10);
+      const rawOffset = Number.parseInt(url.searchParams.get('offset') ?? '0', 10);
+      const limit = Number.isInteger(rawLimit) ? Math.min(50, Math.max(1, rawLimit)) : 5;
+      const offset = Number.isInteger(rawOffset) ? Math.max(0, rawOffset) : 0;
       const { data: logRows, error: logError } = await supabase
         .from('swap_settings_audit_log')
         .select('id, old_settings, new_settings, updated_by, changed_at')
         .order('changed_at', { ascending: false })
-        .limit(100);
+        .order('id', { ascending: false })
+        .range(offset, offset + limit);
       if (logError) return response({ error: 'Could not load swap settings audit log' }, 500);
-      return response({ auditLog: logRows ?? [] });
+      const rows = logRows ?? [];
+      return response({
+        auditLog: rows.slice(0, limit),
+        hasMore: rows.length > limit,
+      });
     }
 
     if (status && !ALLOWED_STATUS_FILTERS.has(status)) {

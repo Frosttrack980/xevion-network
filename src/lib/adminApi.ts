@@ -1015,13 +1015,25 @@ export type UpdateSwapSettingsPayload = {
   maxSwapAmount: number | null;
 };
 
+export const SWAP_AUDIT_PAGE_SIZE = 5;
+
+function parseBooleanSetting(value: unknown, fallback: boolean): boolean {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'false' || normalized === '0' || normalized === 'off') return false;
+    if (normalized === 'true' || normalized === '1' || normalized === 'on') return true;
+  }
+  return fallback;
+}
+
 function normalizeAdminSwapSettingsRow(row: AdminSwapSettings | null | undefined): AdminSwapSettings | null {
   if (!row) return null;
   const maxRaw = row.max_swap_amount as unknown;
   const maxParsed = maxRaw === null || maxRaw === undefined || maxRaw === '' ? null : Number(maxRaw);
   return {
     ...row,
-    swaps_enabled: typeof row.swaps_enabled === 'boolean' ? row.swaps_enabled : true,
+    swaps_enabled: parseBooleanSetting(row.swaps_enabled as unknown, true),
     rate_mode: row.rate_mode === 'fixed' ? 'fixed' : 'market',
     avx_reference_price_usd: Number(row.avx_reference_price_usd ?? 1),
     mnx_to_ton_rate: Number(row.mnx_to_ton_rate ?? 1),
@@ -1035,14 +1047,60 @@ function normalizeAdminSwapSettingsRow(row: AdminSwapSettings | null | undefined
   };
 }
 
-export async function fetchAdminSwapSettings(): Promise<{ settings: AdminSwapSettings | null; error: string | null }> {
-  const result = await adminRead<{ swapSettings: AdminSwapSettings | null }>('swap-settings');
-  return { settings: normalizeAdminSwapSettingsRow(result.data?.swapSettings), error: result.error };
+export async function fetchAdminSwapSettings(): Promise<{
+  settings: AdminSwapSettings | null;
+  error: string | null;
+  schemaOutdated?: boolean;
+}> {
+  const result = await adminRead<{ swapSettings: AdminSwapSettings | null; schemaOutdated?: boolean }>('swap-settings');
+  return {
+    settings: normalizeAdminSwapSettingsRow(result.data?.swapSettings),
+    error: result.error,
+    schemaOutdated: Boolean(result.data?.schemaOutdated),
+  };
 }
 
-export async function fetchSwapSettingsAuditLog(): Promise<SwapSettingsAuditEntry[]> {
-  const result = await adminRead<{ auditLog: SwapSettingsAuditEntry[] }>('swap-settings-audit-log');
-  return result.data?.auditLog ?? [];
+export async function fetchSwapSettingsAuditLog(options?: {
+  limit?: number;
+  offset?: number;
+}): Promise<{ entries: SwapSettingsAuditEntry[]; hasMore: boolean; error: string | null }> {
+  const limit = Math.min(50, Math.max(1, Math.trunc(options?.limit ?? SWAP_AUDIT_PAGE_SIZE)));
+  const offset = Math.max(0, Math.trunc(options?.offset ?? 0));
+  const result = await adminRead<{ auditLog: SwapSettingsAuditEntry[]; hasMore?: boolean }>('swap-settings-audit-log', {
+    limit: String(limit),
+    offset: String(offset),
+  });
+  if (result.error || !result.data) {
+    return { entries: [], hasMore: false, error: result.error ?? 'Could not load swap settings change history.' };
+  }
+  const entries = Array.isArray(result.data.auditLog) ? result.data.auditLog : [];
+  const hasMore = typeof result.data.hasMore === 'boolean' ? result.data.hasMore : entries.length >= limit;
+  return { entries, hasMore, error: null };
+}
+
+export async function updateSwapsEnabled(
+  swapsEnabled: boolean,
+  updatedBy = 'admin',
+): Promise<{ error: string | null; settings?: AdminSwapSettings }> {
+  const adminSecret = getAdminSecret();
+  if (!adminSecret) return { error: 'Not authenticated' };
+  try {
+    const { data, error } = await supabase.functions.invoke('admin-swap-action', {
+      body: { action: 'toggle-swaps', swapsEnabled, updatedBy },
+      headers: { 'x-admin-secret': adminSecret },
+    });
+    if (error || data?.error) {
+      return { error: await getFunctionError(error, data, 'Could not update swap status.') };
+    }
+    const normalized = normalizeAdminSwapSettingsRow(data?.swapSettings as AdminSwapSettings | undefined);
+    if (!normalized || normalized.swaps_enabled !== swapsEnabled) {
+      return { error: 'Database did not confirm swap status change.' };
+    }
+    return { error: null, settings: normalized };
+  } catch (error) {
+    console.error('swap status toggle failed', error);
+    return { error: 'Could not update swap status. Please try again.' };
+  }
 }
 
 export async function updateSwapSettings(

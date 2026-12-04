@@ -45,6 +45,7 @@ import {
   formatSwapTxRef,
   formatUsdPrice,
   getSwapSettingsAuditDiffs,
+  mergeSwapAuditLogEntries,
   normalizeSwapSettings,
   resolveHistoricalSwapRate,
   validateAdminSwapSettingsForm,
@@ -2289,15 +2290,24 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
     const disabledSettings = { ...fixedSettings, swaps_enabled: false };
     expect(computeBackendSwapQuote({ direction: 'mnx_to_ton', amountIn: 10, settings: disabledSettings })).toMatchObject({ ok: false, error: 'SWAPS_DISABLED' });
     expect(computeFrontendSwapQuote({ direction: 'mnx_to_ton', amountIn: 10, settings: disabledSettings })).toMatchObject({ ok: false, error: 'SWAPS_DISABLED' });
+    expect(computeBackendSwapQuote({ direction: 'ton_to_mnx', amountIn: 10, settings: disabledSettings })).toMatchObject({ ok: false, error: 'SWAPS_DISABLED' });
+    expect(computeFrontendSwapQuote({ direction: 'ton_to_mnx', amountIn: 10, settings: disabledSettings })).toMatchObject({ ok: false, error: 'SWAPS_DISABLED' });
+
+    const disabledMarketSettings = { ...scaledMarketSettings, swaps_enabled: false };
+    expect(computeBackendSwapQuote({ direction: 'mnx_to_ton', amountIn: 10, settings: disabledMarketSettings, tonMarketPriceUsd: 2.0 })).toMatchObject({ ok: false, error: 'SWAPS_DISABLED' });
+    expect(computeBackendSwapQuote({ direction: 'ton_to_mnx', amountIn: 10, settings: disabledMarketSettings, tonMarketPriceUsd: 2.0 })).toMatchObject({ ok: false, error: 'SWAPS_DISABLED' });
   });
 
-  test('Backend Edge Functions, UI screens, and migration preserve ADMIN_SECRET auth, authoritative backend pricing, audit log, and balance safety', async () => {
+  test('Backend Edge Functions, UI screens, and migration preserve ADMIN_SECRET auth, toggle persistence, paginated audit log, and balance safety', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
 
     const adminSwapSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/admin-swap-action/index.ts'), 'utf8');
     expect(adminSwapSrc).toContain('isAdminAuthorized(req)');
     expect(adminSwapSrc).toContain("return response({ error: 'Unauthorized' }, 401);");
+    expect(adminSwapSrc).toContain("body.action === 'toggle-swaps'");
+    expect(adminSwapSrc).toContain("typeof body.swapsEnabled !== 'boolean'");
+    expect(adminSwapSrc).toContain('updatedSettings.swaps_enabled !== body.swapsEnabled');
     expect(adminSwapSrc).toContain('validateSwapSettingsPayload');
     expect(adminSwapSrc).toContain("from('swap_settings_audit_log')");
     expect(isAdminSecretMatch(null, 'super-secret')).toBe(false);
@@ -2308,6 +2318,8 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
     expect(rpcSrc).toContain("rpc === 'swap_mnx_ton'");
     expect(rpcSrc).toContain('delete params.p_ton_market_price');
     expect(rpcSrc).toContain("from('swap_settings')");
+    expect(rpcSrc).toContain('swapSettings.swaps_enabled === false');
+    expect(rpcSrc).toContain("error: 'SWAPS_DISABLED'");
     expect(rpcSrc).toContain("(swapSettings.rate_mode ?? 'market') !== 'fixed'");
     expect(rpcSrc).toContain('p_ton_market_price: resolvedMarketPrice');
 
@@ -2324,6 +2336,15 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
     expect(adminReadSrc).toContain("resource === 'swap-settings'");
     expect(adminReadSrc).toContain("resource === 'swap-settings-audit-log'");
     expect(adminReadSrc).toContain('avx_reference_price_usd');
+    expect(adminReadSrc).toContain("url.searchParams.get('limit') ?? '5'");
+    expect(adminReadSrc).toContain('.range(offset, offset + limit)');
+    expect(adminReadSrc).toContain('hasMore: rows.length > limit');
+
+    const adminApiSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/adminApi.ts'), 'utf8');
+    expect(adminApiSrc).toContain('export const SWAP_AUDIT_PAGE_SIZE = 5');
+    expect(adminApiSrc).toContain('export async function updateSwapsEnabled');
+    expect(adminApiSrc).toContain("action: 'toggle-swaps'");
+    expect(adminApiSrc).toContain('normalized.swaps_enabled !== swapsEnabled');
 
     const swapScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/SwapScreen.tsx'), 'utf8');
     expect(swapScreenSrc).toContain('computeSwapPreview');
@@ -2333,8 +2354,15 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
 
     const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
     expect(adminScreenSrc).toContain('title="Swap Settings"');
+    expect(adminScreenSrc).toContain('handleToggleSwapsEnabled');
+    expect(adminScreenSrc).toContain('updateSwapsEnabled');
     expect(adminScreenSrc).toContain('handleSaveSwapSettings');
     expect(adminScreenSrc).toContain('handleCancelSwapSettings');
+    expect(adminScreenSrc).toContain('handleLoadMoreSwapAudit');
+    expect(adminScreenSrc).toContain('SWAP_AUDIT_PAGE_SIZE');
+    expect(adminScreenSrc).toContain('mergeSwapAuditLogEntries');
+    expect(adminScreenSrc).toContain('Load More');
+    expect(adminScreenSrc).toContain('End of change history');
     expect(adminScreenSrc).toContain('Swap Settings Change History');
     expect(adminScreenSrc).toContain('AVX Reference Price (USD)');
     expect(adminScreenSrc).toContain('id="avx-reference-price-usd"');
@@ -2370,6 +2398,40 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
     expect(adminScreenSrc).toContain('getSwapSettingsAuditDiffs');
     expect(adminScreenSrc).toContain('Switch to Custom Fixed Rates');
     expect(adminScreenSrc).toContain('invalidateSwapSettingsCache');
+  });
+
+  test('mergeSwapAuditLogEntries paginates batches of 5 cleanly without duplicate IDs and preserves newest-first ordering', () => {
+    const mkEntry = (id: number, minuteOffset: number) => ({
+      id,
+      old_settings: { swaps_enabled: true },
+      new_settings: { swaps_enabled: false },
+      updated_by: 'admin',
+      changed_at: new Date(Date.UTC(2026, 11, 4, 2, minuteOffset, 0)).toISOString(),
+    });
+
+    // Server holds 12 entries (id 12 = newest down to id 1 = oldest)
+    const serverEntries = Array.from({ length: 12 }, (_, idx) => mkEntry(12 - idx, 50 - idx));
+
+    // Initial load: batch 1 (5 entries)
+    const page1 = serverEntries.slice(0, 5);
+    let accumulated = mergeSwapAuditLogEntries([], page1);
+    expect(accumulated.map((e) => e.id)).toEqual([12, 11, 10, 9, 8]);
+
+    // Simulate a new entry arriving before Load More causes an overlapping offset fetch
+    const prependedNewEntry = mkEntry(13, 55);
+    accumulated = mergeSwapAuditLogEntries(accumulated, [prependedNewEntry]);
+    expect(accumulated.map((e) => e.id)).toEqual([13, 12, 11, 10, 9, 8]);
+
+    // Overlapping page2 still deduplicates cleanly and appends older entries in newest-first order
+    const overlappingPage2 = serverEntries.slice(4, 10); // includes id 8 again
+    accumulated = mergeSwapAuditLogEntries(accumulated, overlappingPage2);
+    expect(accumulated.map((e) => e.id)).toEqual([13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
+    expect(new Set(accumulated.map((e) => e.id)).size).toBe(accumulated.length);
+
+    // Final batch loads remaining entries cleanly
+    const page3 = serverEntries.slice(10, 12);
+    accumulated = mergeSwapAuditLogEntries(accumulated, page3);
+    expect(accumulated.map((e) => e.id)).toEqual([13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
   });
 
   test('Historical swap rate resolution, reference formatting, and admin audit diffs work accurately without recalculating from current rates', () => {

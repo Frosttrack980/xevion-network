@@ -462,3 +462,23 @@ export function getSwapSettingsAuditDiffs(
   }
   return diffs;
 }
+
+export function mergeSwapAuditLogEntries<T extends { id: number; changed_at: string }>(
+  existing: readonly T[],
+  incoming: readonly T[],
+): T[] {
+  const byId = new Map<number, T>();
+  for (const item of existing) {
+    byId.set(item.id, item);
+  }
+  for (const item of incoming) {
+    byId.set(item.id, item);
+  }
+  return Array.from(byId.values()).sort((a, b) => {
+    const timeDiff = Date.parse(b.changed_at) - Date.parse(a.changed_at);
+    if (Number.isFinite(timeDiff) && timeDiff !== 0) {
+      return timeDiff;
+    }
+    return b.id - a.id;
+  });
+}

@@ -95,8 +95,17 @@ Deno.serve(async (req: Request) => {
         return response({ error: 'Swap settings are temporarily unavailable.' }, 503);
       }
 
+      if (swapSettings.swaps_enabled === false) {
+        return response({
+          data: {
+            error: 'SWAPS_DISABLED',
+            message: 'Swaps are temporarily disabled.',
+          },
+        }, 200);
+      }
+
       let resolvedMarketPrice: number | null = null;
-      if (swapSettings.swaps_enabled !== false && (swapSettings.rate_mode ?? 'market') !== 'fixed') {
+      if ((swapSettings.rate_mode ?? 'market') !== 'fixed') {
         const marketPrice = await fetchLiveTonMarketPrice();
         if (marketPrice === null) {
           return response({ error: 'Live TON market price is temporarily unavailable. Please try again.' }, 503);

@@ -66,7 +66,10 @@ async function verifiedRpc<T = any>(rpc: string, params: Record<string, unknown>
       FAST_REQUEST_TIMEOUT_MS,
       'Request timed out',
     );
-    if (error) return { data: null, error: 'Request could not be completed' };
+    if (error) {
+      const message = await readInvokeErrorMessage(error, 'Request could not be completed');
+      return { data: null, error: message };
+    }
     if (data?.error) {
       return {
         data: null,
