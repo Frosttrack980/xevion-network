@@ -41,6 +41,23 @@ function cleanNotificationTitle(title: string): string {
   return title.replace(/^📥\s*/, '').replace(/\bMintrix\b/gi, 'AUREVIX').replace(/\bMNX\b/g, 'AVX');
 }
 
+function cleanNotificationMessage(title: string, message: string): string {
+  const normalized = message.replace(/\bMintrix\b/gi, 'AUREVIX').replace(/\bMNX\b/g, 'AVX');
+  if (cleanNotificationTitle(title) !== 'Mining Plan Activated') {
+    return normalized;
+  }
+  const match = normalized.match(
+    /^Your\s+(?:["'“”‘’]([^"'“”‘’]+)["'“”‘’]|(.+?))\s+mining plan is active(?:\.\s*Your TON payment was verified successfully)?\s+and mining has started\.?$/i,
+  );
+  if (match) {
+    const planName = (match[1] ?? match[2] ?? '').trim();
+    if (planName) {
+      return `Your ${planName} mining plan is active and mining has started.`;
+    }
+  }
+  return normalized;
+}
+
 function withdrawalChatTitle(status?: WithdrawalRequest['status']): string {
   switch (status) {
     case 'pending': return '⏳ Withdrawal Pending';
@@ -373,7 +390,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
               : cleanNotificationTitle(notification.title);
             const displayMessage = isWithdrawal && withdrawal && status
               ? withdrawalChatLines(withdrawal, status)[0]
-              : notification.message.replace(/\bMintrix\b/gi, 'AUREVIX').replace(/\bMNX\b/g, 'AVX');
+              : cleanNotificationMessage(notification.title, notification.message);
             return (
               <button
                 key={notification.id}
@@ -459,7 +476,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
                     ? withdrawalChatLines(detailWithdrawal, detailStatus)
                     : detailIsBonus
                       ? [(detailNotification?.message ?? '').replace(/\bMintrix\b/gi, 'AUREVIX').replace(/\bMNX\b/g, 'AVX')]
-                      : [detailNotification.message.replace(/\bMintrix\b/gi, 'AUREVIX').replace(/\bMNX\b/g, 'AVX')]
+                      : [cleanNotificationMessage(detailNotification.title, detailNotification.message)]
                 ).map((line, i) => {
                   const copyField = detailStatus === 'paid' && i === 1
                     ? 'wallet'

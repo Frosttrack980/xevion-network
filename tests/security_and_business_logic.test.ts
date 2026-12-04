@@ -3251,6 +3251,34 @@ describe('Show Next Plan Upgrade Requirement withdrawal setting', () => {
   });
 });
 
+describe('Mining Plan Activated notification message', () => {
+  test('migration 20261212000000 and NotificationsScreen remove quotes around plan names and unify wording', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const migrationsDir = path.join(process.cwd(), 'supabase/migrations');
+    const migrationFiles = fs.readdirSync(migrationsDir).filter((name) => name.endsWith('.sql')).sort();
+    const timestamps = migrationFiles.map((name) => name.split('_')[0]);
+    expect(new Set(timestamps).size).toBe(timestamps.length);
 
+    const migrationSql = fs.readFileSync(
+      path.join(migrationsDir, '20261212000000_update_mining_plan_activated_notification_message.sql'),
+      'utf8',
+    );
+    expect(migrationSql).toContain("'Your ' || v_plan.name || ' mining plan is active and mining has started.'");
+    expect(migrationSql).toContain("'Your ' || v_plan_name || ' mining plan is active and mining has started.'");
+    expect(migrationSql).not.toContain("'Your \"' || v_plan.name");
+    expect(migrationSql).not.toContain("'Your \"' || v_plan_name");
+    expect(migrationSql).toContain('REVOKE ALL ON FUNCTION public.purchase_plan(uuid, uuid, bigint) FROM PUBLIC, anon, authenticated;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.purchase_plan(uuid, uuid, bigint) TO service_role;');
+    expect(migrationSql).toContain('REVOKE ALL ON FUNCTION public.credit_verified_deposit(uuid, text, text, numeric, text, bigint, uuid, text) FROM PUBLIC, anon, authenticated;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.credit_verified_deposit(uuid, text, text, numeric, text, bigint, uuid, text) TO service_role;');
+    expect(migrationSql).toContain('UPDATE public.notifications');
 
-
+    const notificationsScreenSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/screens/NotificationsScreen.tsx'),
+      'utf8',
+    );
+    expect(notificationsScreenSrc).toContain('cleanNotificationMessage(notification.title, notification.message)');
+    expect(notificationsScreenSrc).toContain('`Your ${planName} mining plan is active and mining has started.`');
+  });
+});
