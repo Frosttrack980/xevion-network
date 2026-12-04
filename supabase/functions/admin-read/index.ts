@@ -806,7 +806,7 @@ Deno.serve(async (req: Request) => {
       },
       referrals: () => supabase.from('referrals').select('*, referrer:profiles!referrer_id(id, username, first_name, tg_id), referred:profiles!referred_id(id, username, first_name, tg_id)').order('created_at', { ascending: false }).limit(200),
       plans: () => supabase.from('investment_plans').select('*').order('sort_order', { ascending: true }),
-      'user-plans': () => supabase.from('user_plans').select('*, profile:profiles!profile_id(id, username, first_name), plan:investment_plans!plan_id(name)').order('created_at', { ascending: false }).limit(100),
+      'user-plans': () => supabase.from('user_plans').select('*, profile:profiles!profile_id(id, username, first_name, plan_id), plan:investment_plans!plan_id(name)').order('created_at', { ascending: false }).limit(100),
     };
 
     const runQuery = buildQuery[resource];

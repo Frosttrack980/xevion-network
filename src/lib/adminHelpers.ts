@@ -106,3 +106,25 @@ export function computeActiveSpinProbabilitySummary<T extends Pick<SpinPrize, 'i
     inactiveCount: inactivePrizes.length,
   };
 }
+
+export type AdminUserPlanStatus = {
+  isCurrentActive: boolean;
+  label: 'Active' | 'Upgraded' | 'Inactive';
+};
+
+export function resolveUserPlanStatus(params: {
+  isActive: boolean | null | undefined;
+  planId: string;
+  currentProfilePlanId?: string | null;
+}): AdminUserPlanStatus {
+  const hasCurrentProfilePlan = Boolean(params.currentProfilePlanId);
+  const matchesCurrentProfilePlan = !hasCurrentProfilePlan || params.planId === params.currentProfilePlanId;
+  const isCurrentActive = Boolean(params.isActive) && matchesCurrentProfilePlan;
+  if (isCurrentActive) {
+    return { isCurrentActive: true, label: 'Active' };
+  }
+  if (hasCurrentProfilePlan && params.planId !== params.currentProfilePlanId) {
+    return { isCurrentActive: false, label: 'Upgraded' };
+  }
+  return { isCurrentActive: false, label: 'Inactive' };
+}

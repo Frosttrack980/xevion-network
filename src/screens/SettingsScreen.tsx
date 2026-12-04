@@ -70,11 +70,17 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
       ]);
       if (cancelled) return;
 
-      const activePaidPlan = userPlans.find((userPlan) => {
-        const isNotExpired = !userPlan.expires_at || new Date(userPlan.expires_at).getTime() > Date.now();
-        const plan = investmentPlans.find((investmentPlan) => investmentPlan.id === userPlan.plan_id);
-        return isNotExpired && (plan ? plan.price > 0 : userPlan.amount_paid > 0);
-      });
+      const activePaidPlan =
+        userPlans.find((userPlan) => {
+          const isNotExpired = !userPlan.expires_at || new Date(userPlan.expires_at).getTime() > Date.now();
+          const plan = investmentPlans.find((investmentPlan) => investmentPlan.id === userPlan.plan_id);
+          return userPlan.plan_id === profile.plan_id && isNotExpired && (plan ? plan.price > 0 : userPlan.amount_paid > 0);
+        })
+        ?? userPlans.find((userPlan) => {
+          const isNotExpired = !userPlan.expires_at || new Date(userPlan.expires_at).getTime() > Date.now();
+          const plan = investmentPlans.find((investmentPlan) => investmentPlan.id === userPlan.plan_id);
+          return isNotExpired && (plan ? plan.price > 0 : userPlan.amount_paid > 0);
+        });
       let activePlan = activePaidPlan
         ? investmentPlans.find((investmentPlan) => investmentPlan.id === activePaidPlan.plan_id)
         : null;

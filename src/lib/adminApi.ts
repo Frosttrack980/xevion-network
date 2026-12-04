@@ -446,8 +446,8 @@ export async function updateAdminPlan(
   }
 }
 
-export async function fetchAdminUserPlans(): Promise<(UserPlan & { profile?: Pick<Profile, 'id' | 'username' | 'first_name'> | null; plan?: Pick<InvestmentPlan, 'name'> | null })[]> {
-  const result = await adminRead<ResourceResponse<(UserPlan & { profile?: Pick<Profile, 'id' | 'username' | 'first_name'> | null; plan?: Pick<InvestmentPlan, 'name'> | null })[]>>('user-plans');
+export async function fetchAdminUserPlans(): Promise<(UserPlan & { profile?: Pick<Profile, 'id' | 'username' | 'first_name' | 'plan_id'> | null; plan?: Pick<InvestmentPlan, 'name'> | null })[]> {
+  const result = await adminRead<ResourceResponse<(UserPlan & { profile?: Pick<Profile, 'id' | 'username' | 'first_name' | 'plan_id'> | null; plan?: Pick<InvestmentPlan, 'name'> | null })[]>>('user-plans');
   return result.data?.['user-plans'] ?? [];
 }
 

@@ -38,6 +38,7 @@ import {
   partitionSpinPrizes,
   resolveNotificationActionNoticeType,
   resolveSupportActionFeedback,
+  resolveUserPlanStatus,
   selectOfficialChannelTask,
   type NoticeSeverity,
   type OfficialChannelVerificationType,
@@ -2316,7 +2317,18 @@ function UserDetailModal({ user, detail, onClose, onBanStatusChange, onDetailCha
             <HistoryList title="Recent transactions" empty="No transactions" items={detail.transactions.slice(0, 10).map((item) => ({ id: item.id, label: `${item.type} ${item.amount >= 0 ? '+' : ''}${formatBalance(item.amount)}`, meta: `${item.status} · ${formatDateTime(item.created_at)}` }))} />
             <HistoryList title="Swap history" empty="No swaps" items={detail.swaps.slice(0, 10).map((item) => ({ id: item.id, label: `${item.direction === 'mnx_to_ton' ? 'AVX → TON' : 'TON → AVX'} · ${formatBalance(item.amount_in)} → ${formatBalance(item.amount_out)}`, meta: `${item.status} · Fee ${formatBalance(item.fee)} · ${formatDateTime(item.created_at)}` }))} />
             <HistoryList title="Plans and activity" empty="No plan or spin activity" items={[
-              ...detail.plans.map((item) => ({ id: item.id, label: item.plan?.name ?? 'Unknown plan', meta: `${item.is_active ? 'Active' : 'Inactive'} · ${formatDateTime(item.created_at)}` })),
+              ...detail.plans.map((item) => {
+                const planStatus = resolveUserPlanStatus({
+                  isActive: item.is_active,
+                  planId: item.plan_id,
+                  currentProfilePlanId: detail.user.plan_id,
+                });
+                return {
+                  id: item.id,
+                  label: item.plan?.name ?? 'Unknown plan',
+                  meta: `${planStatus.label} · ${formatDateTime(item.created_at)}`,
+                };
+              }),
               ...detail.spins.slice(0, 10).map((item) => ({ id: item.id, label: `Spin +${formatBalance(item.prize_amount)}`, meta: `${item.reward_status} · ${formatDateTime(item.spun_at)}` })),
             ]} />
           </div>
@@ -4786,7 +4798,7 @@ function ReferralsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void 
 function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
   const [plans, setPlans] = useState<InvestmentPlan[]>([]);
   const [userPlans, setUserPlans] = useState<(UserPlan & {
-    profile?: { id: string; username: string | null; first_name: string | null } | null;
+    profile?: { id: string; username: string | null; first_name: string | null; plan_id?: string | null } | null;
     plan?: { name: string } | null;
   })[]>([]);
   const [loading, setLoading] = useState(true);
@@ -4988,20 +5000,33 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
         <div className="space-y-1">
           {userPlans.length === 0 ? (
             <EmptyState message="No active user plans" />
-          ) : userPlans.map(up => (
-            <div key={up.id} className="glass-card rounded-lg p-3 flex items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <button type="button" onClick={() => up.profile?.id && onUserOpen(up.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors truncate block max-w-full">
-                  {up.profile?.username ? `@${up.profile.username}` : up.profile?.first_name ?? 'Unknown'}
-                </button>
-                <p className="text-[10px] text-gray-500 truncate">{up.plan?.name ?? 'Unknown plan'}</p>
+          ) : userPlans.map(up => {
+            const planStatus = resolveUserPlanStatus({
+              isActive: up.is_active,
+              planId: up.plan_id,
+              currentProfilePlanId: up.profile?.plan_id,
+            });
+            return (
+              <div key={up.id} className="glass-card rounded-lg p-3 flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <button type="button" onClick={() => up.profile?.id && onUserOpen(up.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors truncate block max-w-full">
+                    {up.profile?.username ? `@${up.profile.username}` : up.profile?.first_name ?? 'Unknown'}
+                  </button>
+                  <p className="text-[10px] text-gray-500 truncate">
+                    {up.plan?.name ?? 'Unknown plan'} · {formatDateTime(up.created_at)}
+                  </p>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className={`text-xs font-mono ${planStatus.isCurrentActive ? 'text-emerald-400' : 'text-gray-400'}`}>
+                    {formatBalance(up.mining_rate)}/hr
+                  </p>
+                  <p className={`text-[10px] font-medium ${planStatus.isCurrentActive ? 'text-emerald-400' : 'text-gray-500'}`}>
+                    {planStatus.label}
+                  </p>
+                </div>
               </div>
-              <div className="text-right shrink-0">
-                <p className="text-xs text-emerald-400 font-mono">{formatBalance(up.mining_rate)}/hr</p>
-                <p className="text-[10px] text-gray-500">{up.is_active ? 'Active' : 'Expired'}</p>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

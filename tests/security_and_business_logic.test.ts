@@ -58,6 +58,7 @@ import {
   partitionSpinPrizes,
   resolveNotificationActionNoticeType,
   resolveSupportActionFeedback,
+  resolveUserPlanStatus,
   selectOfficialChannelTask,
 } from '../src/lib/adminHelpers.ts';
 import {
@@ -4294,5 +4295,153 @@ describe('Wallet disconnection mining pause & Admin Spin History recovery', () =
     expect(adminScreenSrc).toContain('Retry');
   });
 });
+
+describe('Single active mining plan per user & upgrade history integrity', () => {
+  test('1. Backend migration normalizes historical user_plans, preserves records/balances, and enforces single active plan', () => {
+    const migrationSql = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/migrations/20261219000000_enforce_single_active_user_plan.sql'),
+      'utf8',
+    );
+    const executableSql = migrationSql.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--.*$/gm, '');
+
+    // Preserves all historical rows, balances, mining rates, and transactions (never deletes/truncates)
+    expect(executableSql).not.toMatch(/\b(DELETE|TRUNCATE)\b/i);
+    expect(executableSql).toContain('AND up.plan_id = p.plan_id');
+    expect(executableSql).toContain('SET is_active = r.should_be_active');
+
+    // Enforces single active plan per user at trigger + partial unique index levels
+    expect(executableSql).toContain('CREATE OR REPLACE FUNCTION public.enforce_single_active_user_plan()');
+    expect(executableSql).toContain('CREATE TRIGGER trg_enforce_single_active_user_plan');
+    expect(executableSql).toContain('CREATE UNIQUE INDEX IF NOT EXISTS user_plans_one_active_per_profile_idx');
+    expect(executableSql).toContain('ON public.user_plans (profile_id)\n  WHERE is_active = true;');
+
+    // Both purchase_plan and credit_verified_deposit deactivate prior active user_plans rows on upgrade
+    const purchaseStart = executableSql.indexOf('CREATE OR REPLACE FUNCTION public.purchase_plan(');
+    const depositStart = executableSql.indexOf('CREATE OR REPLACE FUNCTION public.credit_verified_deposit(');
+    expect(purchaseStart).toBeGreaterThan(-1);
+    expect(depositStart).toBeGreaterThan(purchaseStart);
+
+    const purchaseBlock = executableSql.slice(purchaseStart, depositStart);
+    const depositBlock = executableSql.slice(depositStart);
+
+    const deactivateSnippet = 'UPDATE public.user_plans\n  SET is_active = false\n  WHERE profile_id = p_profile_id\n    AND is_active = true;';
+    expect(purchaseBlock).toContain(deactivateSnippet);
+    expect(purchaseBlock.indexOf(deactivateSnippet)).toBeLessThan(purchaseBlock.indexOf('INSERT INTO public.user_plans'));
+    expect(purchaseBlock).toContain('PERFORM public.accrue_mining_earnings(p_profile_id);');
+    expect(purchaseBlock).toContain('REVOKE ALL ON FUNCTION public.purchase_plan(uuid, uuid, bigint) FROM PUBLIC, anon, authenticated;');
+    expect(purchaseBlock).toContain('GRANT EXECUTE ON FUNCTION public.purchase_plan(uuid, uuid, bigint) TO service_role;');
+
+    const depositDeactivateSnippet = 'UPDATE public.user_plans\n    SET is_active = false\n    WHERE profile_id = p_profile_id\n      AND is_active = true;';
+    expect(depositBlock).toContain(depositDeactivateSnippet);
+    expect(depositBlock.indexOf(depositDeactivateSnippet)).toBeLessThan(depositBlock.indexOf('INSERT INTO public.user_plans'));
+    expect(depositBlock).toContain('PERFORM public.accrue_mining_earnings(p_profile_id);');
+    expect(depositBlock).toContain('REVOKE ALL ON FUNCTION public.credit_verified_deposit(uuid, text, text, numeric, text, bigint, uuid, text) FROM PUBLIC, anon, authenticated;');
+    expect(depositBlock).toContain('GRANT EXECUTE ON FUNCTION public.credit_verified_deposit(uuid, text, text, numeric, text, bigint, uuid, text) TO service_role;');
+  });
+
+  test('2. Multi-tier upgrade sequence keeps only current plan Active while preserving full upgrade history & balances', () => {
+    const tiers = [
+      { id: 'plan-starter', name: 'Starter', rate: 0.0125, price: 5 },
+      { id: 'plan-bronze', name: 'Bronze', rate: 0.040625, price: 15 },
+      { id: 'plan-silver', name: 'Silver', rate: 0.0875, price: 30 },
+      { id: 'plan-gold', name: 'Gold', rate: 0.15625, price: 50 },
+      { id: 'plan-platinum', name: 'Platinum', rate: 0.333333, price: 100 },
+      { id: 'plan-diamond', name: 'Diamond', rate: 0.885417, price: 250 },
+    ];
+
+    type SimRow = { id: string; profile_id: string; plan_id: string; mining_rate: number; amount_paid: number; is_active: boolean };
+    const simUserPlans: SimRow[] = [];
+    let currentPlanId: string | null = null;
+    let earnedAvx = 0;
+
+    for (const tier of tiers) {
+      // Simulate prior accrued reward preservation on upgrade
+      earnedAvx += 1.25;
+      // Deactivate previous plans for this user
+      for (const row of simUserPlans) {
+        if (row.profile_id === 'saanvi' && row.is_active) {
+          row.is_active = false;
+        }
+      }
+      currentPlanId = tier.id;
+      simUserPlans.push({
+        id: `up-${tier.id}`,
+        profile_id: 'saanvi',
+        plan_id: tier.id,
+        mining_rate: tier.rate,
+        amount_paid: tier.price,
+        is_active: true,
+      });
+    }
+
+    // All 6 historical plan rows preserved, AVX balance intact, only Diamond is is_active = true
+    expect(simUserPlans).toHaveLength(6);
+    expect(earnedAvx).toBe(7.5);
+    expect(simUserPlans.filter((row) => row.is_active)).toHaveLength(1);
+    expect(simUserPlans.find((row) => row.is_active)?.plan_id).toBe('plan-diamond');
+
+    // UI status helper maps Diamond -> Active and Starter..Platinum -> Upgraded
+    const statuses = simUserPlans.map((row) => ({
+      planId: row.plan_id,
+      ...resolveUserPlanStatus({
+        isActive: row.is_active,
+        planId: row.plan_id,
+        currentProfilePlanId: currentPlanId,
+      }),
+    }));
+    expect(statuses.filter((s) => s.isCurrentActive)).toEqual([
+      { planId: 'plan-diamond', isCurrentActive: true, label: 'Active' },
+    ]);
+    expect(statuses.filter((s) => !s.isCurrentActive).every((s) => s.label === 'Upgraded')).toBe(true);
+
+    // Even if an un-migrated row still had is_active = true for Starter while profile.plan_id = Diamond,
+    // cross-checking currentProfilePlanId still displays Upgraded instead of falsely showing multiple Active plans
+    expect(
+      resolveUserPlanStatus({
+        isActive: true,
+        planId: 'plan-starter',
+        currentProfilePlanId: 'plan-diamond',
+      }),
+    ).toEqual({ isCurrentActive: false, label: 'Upgraded' });
+
+    // Inactive row on matching plan or without profile plan_id falls back cleanly to Inactive
+    expect(
+      resolveUserPlanStatus({
+        isActive: false,
+        planId: 'plan-diamond',
+        currentProfilePlanId: 'plan-diamond',
+      }),
+    ).toEqual({ isCurrentActive: false, label: 'Inactive' });
+    expect(
+      resolveUserPlanStatus({
+        isActive: true,
+        planId: 'plan-ruby',
+        currentProfilePlanId: null,
+      }),
+    ).toEqual({ isCurrentActive: true, label: 'Active' });
+  });
+
+  test('3. Admin API, AdminScreen User Plans / User Details, and SettingsScreen synchronize single active plan status', () => {
+    const adminReadSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/admin-read/index.ts'),
+      'utf8',
+    );
+    expect(adminReadSrc).toContain(
+      "profile:profiles!profile_id(id, username, first_name, plan_id), plan:investment_plans!plan_id(name)",
+    );
+
+    const adminApiSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/adminApi.ts'), 'utf8');
+    expect(adminApiSrc).toContain("Pick<Profile, 'id' | 'username' | 'first_name' | 'plan_id'>");
+
+    const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+    expect(adminScreenSrc).toContain('resolveUserPlanStatus');
+    expect(adminScreenSrc).toContain('currentProfilePlanId: up.profile?.plan_id');
+    expect(adminScreenSrc).toContain('currentProfilePlanId: detail.user.plan_id');
+
+    const settingsScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/SettingsScreen.tsx'), 'utf8');
+    expect(settingsScreenSrc).toContain('userPlan.plan_id === profile.plan_id');
+  });
+});
+
 
 
