@@ -638,15 +638,15 @@ function AdminSettingsTab() {
     const result = await updateShowNextPlanUpgradeRequirement(!withdrawalSettings.show_next_plan_upgrade_requirement, 'admin');
     setNextPlanUpgradeSaving(false);
     if (result.error || !result.settings) {
-      setWithdrawalMessage({ type: 'error', text: result.error ?? 'Could not update next plan upgrade requirement setting.' });
+      setWithdrawalMessage({ type: 'error', text: result.error ?? 'Could not update plan upgrade requirement setting.' });
       return;
     }
     setWithdrawalSettings(result.settings);
     setWithdrawalMessage({
       type: 'success',
       text: result.settings.show_next_plan_upgrade_requirement
-        ? 'Show Next Plan Upgrade Requirement is ON. Members below the highest active plan must upgrade to their next plan before withdrawing.'
-        : 'Show Next Plan Upgrade Requirement is OFF. Existing withdrawal rules apply without plan upgrade blocking.',
+        ? 'Plan Upgrade Requirement is ON. Members below the highest active plan must upgrade to their next plan before withdrawing.'
+        : 'Plan Upgrade Requirement is OFF. Existing withdrawal rules apply without plan upgrade blocking.',
     });
   };
 
@@ -1074,44 +1074,37 @@ function AdminSettingsTab() {
         </div>
       </div>
 
-      {withdrawalSettings?.schemaOutdated && (
-        <div className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2.5 text-xs text-amber-300">
-          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-          <span className="leading-relaxed">
-            Database migration <code className="font-mono">20261210000000_show_next_plan_upgrade_requirement.sql</code> is pending. Apply it before enabling Show Next Plan Upgrade Requirement.
-          </span>
-        </div>
-      )}
-
       <div className="glass-card rounded-2xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-base font-semibold text-white">Show Next Plan Upgrade Requirement</h3>
-            <p className="mt-1 text-xs text-gray-500">When ON, members must upgrade to their next active plan tier before withdrawing (members on the highest active plan are never blocked). When OFF, existing withdrawal rules apply.</p>
+            <h3 className="text-base font-semibold text-white">Minimum Withdrawal</h3>
+            <p className="mt-1 text-xs text-gray-500">The minimum TON amount a member can withdraw in a single request. Changes take effect immediately for all new withdrawal requests.</p>
           </div>
-          <TrendingUp size={20} className={withdrawalSettings?.show_next_plan_upgrade_requirement ? 'text-emerald-400' : 'text-gray-600'} />
+          <ArrowUpFromLine size={20} className="text-aurevix-sky" />
         </div>
 
         <div className="mb-4 space-y-2 text-xs">
-          <StatusRow
-            label="Current status"
-            value={withdrawalSettings ? (withdrawalSettings.show_next_plan_upgrade_requirement ? 'ON - upgrade required' : 'OFF - not required') : 'Not loaded'}
-            good={Boolean(withdrawalSettings?.show_next_plan_upgrade_requirement)}
-          />
-          {withdrawalSettings && <StatusRow label="Last updated" value={withdrawalSettings.updated_at ? formatDateTime(withdrawalSettings.updated_at) : 'Never'} good />}
+          <StatusRow label="Current minimum" value={withdrawalSettings ? `${formatBalance(withdrawalSettings.minimum_withdrawal_ton)} TON` : 'Not loaded'} good />
         </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-navy-50 px-3 py-3">
-          <span className="text-xs text-gray-300">Show next plan upgrade requirement</span>
+        <label className="mb-1 block text-[11px] text-gray-500">New minimum (TON)</label>
+        <div className="flex gap-2">
+          <input
+            type="number"
+            inputMode="decimal"
+            value={minWithdrawalInput}
+            onChange={(e) => setMinWithdrawalInput(e.target.value)}
+            placeholder={withdrawalSettings ? String(withdrawalSettings.minimum_withdrawal_ton) : 'Enter amount'}
+            className="flex-1 rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60"
+          />
           <button
             type="button"
-            onClick={() => void handleToggleShowNextPlanUpgradeRequirement()}
-            disabled={nextPlanUpgradeSaving || withdrawalSaving || !withdrawalSettings}
-            aria-pressed={Boolean(withdrawalSettings?.show_next_plan_upgrade_requirement)}
-            aria-label="Toggle show next plan upgrade requirement"
-            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.show_next_plan_upgrade_requirement ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
+            onClick={() => void handleSaveMinWithdrawal()}
+            disabled={minWithdrawalSaving || !minWithdrawalInput.trim()}
+            className="flex items-center gap-2 rounded-xl border border-aurevix-electric/40 bg-aurevix-electric/15 px-4 py-2.5 text-sm font-semibold text-aurevix-sky disabled:opacity-50"
           >
-            <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${withdrawalSettings?.show_next_plan_upgrade_requirement ? 'translate-x-5' : ''}`} />
+            {minWithdrawalSaving ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
+            {minWithdrawalSaving ? 'Saving...' : 'Save'}
           </button>
         </div>
       </div>
@@ -1229,37 +1222,44 @@ function AdminSettingsTab() {
         </div>
       </div>
 
+      {withdrawalSettings?.schemaOutdated && (
+        <div className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2.5 text-xs text-amber-300">
+          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+          <span className="leading-relaxed">
+            Database migration <code className="font-mono">20261210000000_show_next_plan_upgrade_requirement.sql</code> is pending. Apply it before enabling Plan Upgrade Requirement.
+          </span>
+        </div>
+      )}
+
       <div className="glass-card rounded-2xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-base font-semibold text-white">Minimum Withdrawal</h3>
-            <p className="mt-1 text-xs text-gray-500">The minimum TON amount a member can withdraw in a single request. Changes take effect immediately for all new withdrawal requests.</p>
+            <h3 className="text-base font-semibold text-white">Plan Upgrade Requirement</h3>
+            <p className="mt-1 text-xs text-gray-500">When ON, members must upgrade to their next active plan tier before withdrawing (members on the highest active plan are never blocked). When OFF, existing withdrawal rules apply.</p>
           </div>
-          <ArrowUpFromLine size={20} className="text-aurevix-sky" />
+          <TrendingUp size={20} className={withdrawalSettings?.show_next_plan_upgrade_requirement ? 'text-emerald-400' : 'text-gray-600'} />
         </div>
 
         <div className="mb-4 space-y-2 text-xs">
-          <StatusRow label="Current minimum" value={withdrawalSettings ? `${formatBalance(withdrawalSettings.minimum_withdrawal_ton)} TON` : 'Not loaded'} good />
+          <StatusRow
+            label="Current status"
+            value={withdrawalSettings ? (withdrawalSettings.show_next_plan_upgrade_requirement ? 'ON - upgrade required' : 'OFF - not required') : 'Not loaded'}
+            good={Boolean(withdrawalSettings?.show_next_plan_upgrade_requirement)}
+          />
+          {withdrawalSettings && <StatusRow label="Last updated" value={withdrawalSettings.updated_at ? formatDateTime(withdrawalSettings.updated_at) : 'Never'} good />}
         </div>
 
-        <label className="mb-1 block text-[11px] text-gray-500">New minimum (TON)</label>
-        <div className="flex gap-2">
-          <input
-            type="number"
-            inputMode="decimal"
-            value={minWithdrawalInput}
-            onChange={(e) => setMinWithdrawalInput(e.target.value)}
-            placeholder={withdrawalSettings ? String(withdrawalSettings.minimum_withdrawal_ton) : 'Enter amount'}
-            className="flex-1 rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60"
-          />
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-navy-50 px-3 py-3">
+          <span className="text-xs text-gray-300">Require plan upgrade</span>
           <button
             type="button"
-            onClick={() => void handleSaveMinWithdrawal()}
-            disabled={minWithdrawalSaving || !minWithdrawalInput.trim()}
-            className="flex items-center gap-2 rounded-xl border border-aurevix-electric/40 bg-aurevix-electric/15 px-4 py-2.5 text-sm font-semibold text-aurevix-sky disabled:opacity-50"
+            onClick={() => void handleToggleShowNextPlanUpgradeRequirement()}
+            disabled={nextPlanUpgradeSaving || withdrawalSaving || !withdrawalSettings}
+            aria-pressed={Boolean(withdrawalSettings?.show_next_plan_upgrade_requirement)}
+            aria-label="Toggle plan upgrade requirement"
+            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.show_next_plan_upgrade_requirement ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
           >
-            {minWithdrawalSaving ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
-            {minWithdrawalSaving ? 'Saving...' : 'Save'}
+            <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${withdrawalSettings?.show_next_plan_upgrade_requirement ? 'translate-x-5' : ''}`} />
           </button>
         </div>
       </div>

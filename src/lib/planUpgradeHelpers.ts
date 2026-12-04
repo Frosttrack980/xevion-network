@@ -99,6 +99,20 @@ export function countEligibleTaskProgressClient(params: {
   return { totalEligibleTasks, completedEligibleTasks };
 }
 
+export function formatTaskRequirementMessage(
+  descOne: string,
+  descPlural: string,
+  requiredTasks: number,
+  completedTasks: number,
+): string {
+  const safeRequired = Math.max(1, Math.floor(Number.isFinite(requiredTasks) ? requiredTasks : 1));
+  const safeCompleted = Math.max(0, Math.floor(Number.isFinite(completedTasks) ? completedTasks : 0));
+  const template = safeRequired === 1 ? descOne : descPlural;
+  return template
+    .replace(/\{required\}/g, String(safeRequired))
+    .replace(/\{completed\}/g, String(safeCompleted));
+}
+
 export function resolvePrimaryWithdrawalWarning(params: {
   amount: number;
   minWithdrawal: number | null;
@@ -131,10 +145,6 @@ export function resolvePrimaryWithdrawalWarning(params: {
     return 'deposit_required';
   }
 
-  if (params.showNextPlanUpgradeRequirement && params.hasNextPlan) {
-    return 'next_plan_upgrade';
-  }
-
   const requiredTasks = Math.max(1, Math.floor(params.minimumCompletedTasks ?? 1));
   const completedTasks = Math.max(0, Math.floor(params.completedTasksCount ?? 0));
   if (params.taskCompletionRequirementEnabled && completedTasks < requiredTasks) {
@@ -152,6 +162,10 @@ export function resolvePrimaryWithdrawalWarning(params: {
     && completedEligible < totalEligible
   ) {
     return 'task_upgrade_required';
+  }
+
+  if (params.showNextPlanUpgradeRequirement && params.hasNextPlan) {
+    return 'next_plan_upgrade';
   }
 
   return null;

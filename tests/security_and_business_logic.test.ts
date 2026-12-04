@@ -102,6 +102,7 @@ import {
 import {
   countEligibleTaskProgressClient,
   formatPlanPrice,
+  formatTaskRequirementMessage,
   resolveNextUpgradePlan,
   resolvePrimaryWithdrawalWarning,
   sortPlansByHierarchy,
@@ -3058,14 +3059,20 @@ describe('Show Next Plan Upgrade Requirement withdrawal setting', () => {
     const rpcProxySrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/rpc/index.ts'), 'utf8');
     expect(rpcProxySrc).not.toContain('request_withdrawal');
 
-    // Admin UI ordering & status copy
+    // Admin UI ordering & status copy:
+    // 1. Free Withdrawal -> 2. Minimum Withdrawal -> 3. Task Completion Requirement -> 4. Task Upgrade Requirement -> 5. Plan Upgrade Requirement
     const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
     const freeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Free Withdrawal</h3>');
-    const upgradeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Show Next Plan Upgrade Requirement</h3>');
     const minIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Minimum Withdrawal</h3>');
+    const taskCompIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Task Completion Requirement</h3>');
+    const taskUpgradeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Task Upgrade Requirement</h3>');
+    const upgradeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Plan Upgrade Requirement</h3>');
     expect(freeIdx).toBeGreaterThan(-1);
-    expect(upgradeIdx).toBeGreaterThan(freeIdx);
-    expect(minIdx).toBeGreaterThan(upgradeIdx);
+    expect(minIdx).toBeGreaterThan(freeIdx);
+    expect(taskCompIdx).toBeGreaterThan(minIdx);
+    expect(taskUpgradeIdx).toBeGreaterThan(taskCompIdx);
+    expect(upgradeIdx).toBeGreaterThan(taskUpgradeIdx);
+    expect(adminScreenSrc).not.toContain('<h3 className="text-base font-semibold text-white">Show Next Plan Upgrade Requirement</h3>');
 
     // Frontend API + i18n message verification (including deposit + Ruby -> Whale example in en/ru/es)
     const apiSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/api.ts'), 'utf8');
@@ -4556,7 +4563,7 @@ describe('Task Completion Requirement withdrawal setting & enforcement', () => {
       completedTasksCount: 0,
     })).toBe('deposit_required');
 
-    // Priority 3: Next Plan Upgrade beats Task Completion when Deposit Requirement is met
+    // Priority 3: Task Completion Requirement beats Plan Upgrade Requirement when Deposit Requirement is met
     expect(resolvePrimaryWithdrawalWarning({
       amount: 5,
       minWithdrawal: 5,
@@ -4569,9 +4576,24 @@ describe('Task Completion Requirement withdrawal setting & enforcement', () => {
       taskCompletionRequirementEnabled: true,
       minimumCompletedTasks: 3,
       completedTasksCount: 0,
+    })).toBe('task_completion_required');
+
+    // Priority 5: Plan Upgrade Requirement fires once Task Completion Requirement is satisfied
+    expect(resolvePrimaryWithdrawalWarning({
+      amount: 5,
+      minWithdrawal: 5,
+      freeWithdrawalEnabled: false,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: true,
+      totalDeposited: 50,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: true,
+      taskCompletionRequirementEnabled: true,
+      minimumCompletedTasks: 3,
+      completedTasksCount: 3,
     })).toBe('next_plan_upgrade');
 
-    // Priority 4: Task Completion Requirement fires when Priorities 1..3 are satisfied and completed < required
+    // Priority 3: Task Completion Requirement fires when Priorities 1..2 are satisfied and completed < required
     expect(resolvePrimaryWithdrawalWarning({
       amount: 5,
       minWithdrawal: 5,
@@ -4586,7 +4608,7 @@ describe('Task Completion Requirement withdrawal setting & enforcement', () => {
       completedTasksCount: 2,
     })).toBe('task_completion_required');
 
-    // Priority 4 also fires on highest plan (!hasNextPlan) when Show Next Plan Upgrade is ON
+    // Priority 3 also fires on highest plan (!hasNextPlan) when Plan Upgrade Requirement is ON
     expect(resolvePrimaryWithdrawalWarning({
       amount: 5,
       minWithdrawal: 5,
@@ -4659,14 +4681,18 @@ describe('Task Completion Requirement withdrawal setting & enforcement', () => {
     expect(requestWithdrawalSrc).toContain('completedTasks');
     expect(requestWithdrawalSrc).toContain('requiredTasks');
 
-    // Admin UI placement: directly below Show Next Plan Upgrade Requirement and above Minimum Withdrawal
+    // Admin UI placement: Free Withdrawal -> Minimum Withdrawal -> Task Completion Requirement -> Task Upgrade Requirement -> Plan Upgrade Requirement
     const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
-    const upgradeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Show Next Plan Upgrade Requirement</h3>');
-    const taskReqIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Task Completion Requirement</h3>');
+    const freeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Free Withdrawal</h3>');
     const minIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Minimum Withdrawal</h3>');
-    expect(upgradeIdx).toBeGreaterThan(-1);
-    expect(taskReqIdx).toBeGreaterThan(upgradeIdx);
-    expect(minIdx).toBeGreaterThan(taskReqIdx);
+    const taskReqIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Task Completion Requirement</h3>');
+    const taskUpgradeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Task Upgrade Requirement</h3>');
+    const upgradeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Plan Upgrade Requirement</h3>');
+    expect(freeIdx).toBeGreaterThan(-1);
+    expect(minIdx).toBeGreaterThan(freeIdx);
+    expect(taskReqIdx).toBeGreaterThan(minIdx);
+    expect(taskUpgradeIdx).toBeGreaterThan(taskReqIdx);
+    expect(upgradeIdx).toBeGreaterThan(taskUpgradeIdx);
     expect(adminScreenSrc).toContain('Minimum Completed Tasks');
     expect(adminScreenSrc).toContain('aria-label="Toggle task completion requirement"');
 
@@ -4909,6 +4935,7 @@ describe('Task Upgrade Requirement withdrawal setting & enforcement', () => {
       totalEligibleTasksCount: 8,
     })).toBe('deposit_required');
 
+    // Priority 3: Fixed Task Completion Requirement beats Task Upgrade Requirement and Plan Upgrade Requirement
     expect(resolvePrimaryWithdrawalWarning({
       ...base,
       showNextPlanUpgradeRequirement: true,
@@ -4918,6 +4945,44 @@ describe('Task Upgrade Requirement withdrawal setting & enforcement', () => {
       completedTasksCount: 0,
       taskUpgradeRequirementEnabled: true,
       completedEligibleTasksCount: 0,
+      totalEligibleTasksCount: 8,
+    })).toBe('task_completion_required');
+
+    // Priority 4: Task Upgrade Requirement beats Plan Upgrade Requirement once fixed minimum is satisfied (or OFF)
+    expect(resolvePrimaryWithdrawalWarning({
+      ...base,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: true,
+      taskCompletionRequirementEnabled: true,
+      minimumCompletedTasks: 4,
+      completedTasksCount: 4,
+      taskUpgradeRequirementEnabled: true,
+      completedEligibleTasksCount: 4,
+      totalEligibleTasksCount: 8,
+    })).toBe('task_upgrade_required');
+
+    expect(resolvePrimaryWithdrawalWarning({
+      ...base,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: true,
+      taskCompletionRequirementEnabled: false,
+      minimumCompletedTasks: 4,
+      completedTasksCount: 1,
+      taskUpgradeRequirementEnabled: true,
+      completedEligibleTasksCount: 1,
+      totalEligibleTasksCount: 8,
+    })).toBe('task_upgrade_required');
+
+    // Priority 5: Plan Upgrade Requirement fires once all eligible tasks are completed
+    expect(resolvePrimaryWithdrawalWarning({
+      ...base,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: true,
+      taskCompletionRequirementEnabled: true,
+      minimumCompletedTasks: 4,
+      completedTasksCount: 8,
+      taskUpgradeRequirementEnabled: true,
+      completedEligibleTasksCount: 8,
       totalEligibleTasksCount: 8,
     })).toBe('next_plan_upgrade');
 
@@ -5011,8 +5076,76 @@ describe('Task Upgrade Requirement withdrawal setting & enforcement', () => {
     })).toBeNull();
   });
 
-  test('Task Upgrade Requirement Edge Functions, Admin UI placement, WithdrawScreen warning, and EN/RU/ES translations are wired end-to-end', () => {
+  test('warning message format matches across Task Completion Required and Task Upgrade Required without literal placeholders', () => {
+    // Exact template parity across EN, RU, and ES
+    for (const locale of ['en', 'ru', 'es'] as const) {
+      expect(translations[locale].task_upgrade_required_desc_one).toBe(
+        translations[locale].task_completion_required_desc_one,
+      );
+      expect(translations[locale].task_upgrade_required_desc).toBe(
+        translations[locale].task_completion_required_desc,
+      );
+    }
+
+    // English prompt examples
+    const taskCompletionMsg = formatTaskRequirementMessage(
+      translations.en.task_completion_required_desc_one,
+      translations.en.task_completion_required_desc,
+      10,
+      1,
+    );
+    const taskUpgradeMsg = formatTaskRequirementMessage(
+      translations.en.task_upgrade_required_desc_one,
+      translations.en.task_upgrade_required_desc,
+      2,
+      1,
+    );
+
+    expect(taskCompletionMsg).toBe('Complete at least 10 tasks to unlock withdrawals (1/10 completed).');
+    expect(taskUpgradeMsg).toBe('Complete at least 2 tasks to unlock withdrawals (1/2 completed).');
+    expect(taskCompletionMsg).not.toContain('{required}');
+    expect(taskCompletionMsg).not.toContain('{completed}');
+    expect(taskUpgradeMsg).not.toContain('{required}');
+    expect(taskUpgradeMsg).not.toContain('{completed}');
+
+    // Singular count (required = 1, completed = 0) replaces both {required} and {completed} cleanly across all locales
+    for (const locale of ['en', 'ru', 'es'] as const) {
+      const renderedOne = formatTaskRequirementMessage(
+        translations[locale].task_upgrade_required_desc_one,
+        translations[locale].task_upgrade_required_desc,
+        1,
+        0,
+      );
+      expect(renderedOne).not.toContain('{required}');
+      expect(renderedOne).not.toContain('{completed}');
+      expect(renderedOne).toContain('0');
+      expect(renderedOne).toContain('1');
+    }
+  });
+
+  test('migration 20261222000000, Edge Functions, Admin UI order & rename, WithdrawScreen warning, and EN/RU/ES translations are wired end-to-end', () => {
     expect(PUBLIC_CATALOG_SELECT_FIELDS.withdrawal_settings).toContain('task_upgrade_requirement_enabled');
+
+    // Latest migration enforces:
+    // 1. Minimum Withdrawal -> 2. Deposit Requirement -> 3. Fixed Task Completion -> 4. Task Upgrade -> 5. Plan Upgrade
+    const reorderSql = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/migrations/20261222000000_reorder_withdrawal_requirement_priority.sql'),
+      'utf8',
+    );
+    const sqlMinIdx = reorderSql.indexOf("RETURN jsonb_build_object('error', 'MINIMUM_WITHDRAWAL'");
+    const sqlDepIdx = reorderSql.indexOf("RETURN jsonb_build_object('error', 'FREE_MEMBER_BLOCKED')");
+    const sqlTaskCompIdx = reorderSql.indexOf("'error', 'TASK_COMPLETION_REQUIRED'");
+    const sqlTaskUpgradeIdx = reorderSql.indexOf("'error', 'TASK_UPGRADE_REQUIRED'");
+    const sqlPlanUpgradeIdx = reorderSql.indexOf("'error', 'NEXT_PLAN_UPGRADE_REQUIRED'");
+    const sqlInsertIdx = reorderSql.indexOf('INSERT INTO withdrawal_requests');
+    expect(sqlMinIdx).toBeGreaterThan(-1);
+    expect(sqlDepIdx).toBeGreaterThan(sqlMinIdx);
+    expect(sqlTaskCompIdx).toBeGreaterThan(sqlDepIdx);
+    expect(sqlTaskUpgradeIdx).toBeGreaterThan(sqlTaskCompIdx);
+    expect(sqlPlanUpgradeIdx).toBeGreaterThan(sqlTaskUpgradeIdx);
+    expect(sqlInsertIdx).toBeGreaterThan(sqlPlanUpgradeIdx);
+    expect(reorderSql).toContain('REVOKE ALL ON FUNCTION public.request_withdrawal(uuid, numeric, text, bigint) FROM PUBLIC, anon, authenticated;');
+    expect(reorderSql).toContain('GRANT EXECUTE ON FUNCTION public.request_withdrawal(uuid, numeric, text, bigint) TO service_role;');
 
     const publicCatalogSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/public-catalog/index.ts'), 'utf8');
     expect(publicCatalogSrc).toContain('task_upgrade_requirement_enabled: false');
@@ -5032,25 +5165,29 @@ describe('Task Upgrade Requirement withdrawal setting & enforcement', () => {
     expect(requestWithdrawalSrc).toContain("error: 'TASK_UPGRADE_REQUIRED'");
     expect(requestWithdrawalSrc).toContain('totalEligibleTasks');
 
-    // Priority order in request-withdrawal Edge Function precheck
-    const rwUpgradeIdx = requestWithdrawalSrc.indexOf("error: 'NEXT_PLAN_UPGRADE_REQUIRED'");
+    // Priority order in request-withdrawal Edge Function precheck:
+    // Task Completion Requirement -> Task Upgrade Requirement -> Plan Upgrade Requirement
     const rwTaskCompIdx = requestWithdrawalSrc.indexOf("error: 'TASK_COMPLETION_REQUIRED'");
     const rwTaskUpgradeIdx = requestWithdrawalSrc.indexOf("error: 'TASK_UPGRADE_REQUIRED'");
-    expect(rwUpgradeIdx).toBeGreaterThan(-1);
-    expect(rwTaskCompIdx).toBeGreaterThan(rwUpgradeIdx);
+    const rwUpgradeIdx = requestWithdrawalSrc.indexOf("error: 'NEXT_PLAN_UPGRADE_REQUIRED'");
+    expect(rwTaskCompIdx).toBeGreaterThan(-1);
     expect(rwTaskUpgradeIdx).toBeGreaterThan(rwTaskCompIdx);
+    expect(rwUpgradeIdx).toBeGreaterThan(rwTaskUpgradeIdx);
 
-    // Admin UI placement: directly below Task Completion Requirement and above Minimum Withdrawal
+    // Admin UI order: Free Withdrawal -> Minimum Withdrawal -> Task Completion Requirement -> Task Upgrade Requirement -> Plan Upgrade Requirement
     const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
-    const upgradeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Show Next Plan Upgrade Requirement</h3>');
+    const freeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Free Withdrawal</h3>');
+    const minIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Minimum Withdrawal</h3>');
     const taskCompIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Task Completion Requirement</h3>');
     const taskUpgradeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Task Upgrade Requirement</h3>');
-    const minIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Minimum Withdrawal</h3>');
-    expect(upgradeIdx).toBeGreaterThan(-1);
-    expect(taskCompIdx).toBeGreaterThan(upgradeIdx);
+    const upgradeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Plan Upgrade Requirement</h3>');
+    expect(freeIdx).toBeGreaterThan(-1);
+    expect(minIdx).toBeGreaterThan(freeIdx);
+    expect(taskCompIdx).toBeGreaterThan(minIdx);
     expect(taskUpgradeIdx).toBeGreaterThan(taskCompIdx);
-    expect(minIdx).toBeGreaterThan(taskUpgradeIdx);
+    expect(upgradeIdx).toBeGreaterThan(taskUpgradeIdx);
     expect(adminScreenSrc).toContain('aria-label="Toggle task upgrade requirement"');
+    expect(adminScreenSrc).toContain('aria-label="Toggle plan upgrade requirement"');
 
     const adminApiSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/adminApi.ts'), 'utf8');
     expect(adminApiSrc).toContain('updateTaskUpgradeRequirement');
@@ -5065,15 +5202,18 @@ describe('Task Upgrade Requirement withdrawal setting & enforcement', () => {
     const withdrawScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/WithdrawScreen.tsx'), 'utf8');
     expect(withdrawScreenSrc).toContain('fetchTasksResult');
     expect(withdrawScreenSrc).toContain('countEligibleTaskProgressClient');
+    expect(withdrawScreenSrc).toContain('formatTaskRequirementMessage');
     expect(withdrawScreenSrc).toContain('showTaskUpgradeNotice');
     expect(withdrawScreenSrc).toContain("result.error === 'TASK_UPGRADE_REQUIRED'");
     expect(withdrawScreenSrc).toContain('t.task_upgrade_required_title');
 
-    // Warning render priority in WithdrawScreen: Task Upgrade Requirement comes after Task Completion Requirement
+    // Warning render priority in WithdrawScreen: Task Completion -> Task Upgrade -> Plan Upgrade
     const wsTaskCompIdx = withdrawScreenSrc.indexOf('showTaskCompletionNotice ? (');
     const wsTaskUpgradeIdx = withdrawScreenSrc.indexOf('showTaskUpgradeNotice ? (');
+    const wsPlanUpgradeIdx = withdrawScreenSrc.indexOf('showNextPlanUpgradeNotice && upgradeNoticeDetails ? (');
     expect(wsTaskCompIdx).toBeGreaterThan(-1);
     expect(wsTaskUpgradeIdx).toBeGreaterThan(wsTaskCompIdx);
+    expect(wsPlanUpgradeIdx).toBeGreaterThan(wsTaskUpgradeIdx);
 
     // All 3 translations exist and carry {completed}/{required} placeholders
     for (const locale of ['en', 'ru', 'es'] as const) {
@@ -5085,6 +5225,7 @@ describe('Task Upgrade Requirement withdrawal setting & enforcement', () => {
     }
   });
 });
+
 
 
 

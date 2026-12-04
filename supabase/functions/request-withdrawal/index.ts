@@ -304,26 +304,13 @@ Deno.serve(async (req: Request) => {
         }, 400);
       }
 
-      if (requireNextPlanUpgrade && !upgradeEval.allowed && upgradeEval.nextPlan) {
-        return response({
-          error: 'NEXT_PLAN_UPGRADE_REQUIRED',
-          currentPlanName: upgradeEval.currentPlan?.name ?? null,
-          nextPlanName: upgradeEval.nextPlan.name,
-          nextPlanPrice: Number(upgradeEval.nextPlan.price),
-          taskCompletionRequired: !taskEval.allowed,
-          taskUpgradeRequired: !taskUpgradeEval.allowed,
-          completedTasks: !taskEval.allowed ? taskEval.completedTasks : taskUpgradeEval.completedTasks,
-          requiredTasks: !taskEval.allowed ? taskEval.requiredTasks : taskUpgradeEval.requiredTasks,
-          totalEligibleTasks: taskUpgradeEval.totalEligibleTasks,
-        }, 400);
-      }
-
       if (requireTaskCompletion && !taskEval.allowed) {
         return response({
           error: 'TASK_COMPLETION_REQUIRED',
           completedTasks: taskEval.completedTasks,
           requiredTasks: taskEval.requiredTasks,
           taskUpgradeRequired: !taskUpgradeEval.allowed,
+          nextPlanUpgradeRequired: Boolean(!upgradeEval.allowed && upgradeEval.nextPlan),
         }, 400);
       }
 
@@ -333,6 +320,16 @@ Deno.serve(async (req: Request) => {
           completedTasks: taskUpgradeEval.completedTasks,
           requiredTasks: taskUpgradeEval.requiredTasks,
           totalEligibleTasks: taskUpgradeEval.totalEligibleTasks,
+          nextPlanUpgradeRequired: Boolean(!upgradeEval.allowed && upgradeEval.nextPlan),
+        }, 400);
+      }
+
+      if (requireNextPlanUpgrade && !upgradeEval.allowed && upgradeEval.nextPlan) {
+        return response({
+          error: 'NEXT_PLAN_UPGRADE_REQUIRED',
+          currentPlanName: upgradeEval.currentPlan?.name ?? null,
+          nextPlanName: upgradeEval.nextPlan.name,
+          nextPlanPrice: Number(upgradeEval.nextPlan.price),
         }, 400);
       }
     }

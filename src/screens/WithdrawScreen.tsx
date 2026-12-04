@@ -24,6 +24,7 @@ import {
   formatPlanPrice,
   resolvePrimaryWithdrawalWarning,
   countEligibleTaskProgressClient,
+  formatTaskRequirementMessage,
 } from '@/lib/planUpgradeHelpers';
 import type { InvestmentPlan, Task, TaskCompletion, WithdrawalRequest } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
@@ -436,22 +437,6 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       return;
     }
 
-    if (freshShowNextPlanUpgrade && primaryWarningKind === 'next_plan_upgrade' && freshNextPlan) {
-      haptic('error');
-      play('error');
-      setError(null);
-      setConfirming(false);
-      setBlockedByDeposit(false);
-      setBlockedTaskInfo(null);
-      setBlockedTaskUpgradeInfo(null);
-      setBlockedUpgradeInfo({
-        currentPlanName: freshCurrentPlan?.name ?? null,
-        nextPlanName: freshNextPlan.name,
-        nextPlanPrice: freshNextPlan.price,
-      });
-      return;
-    }
-
     if (freshTaskCompletionEnabled && primaryWarningKind === 'task_completion_required') {
       haptic('error');
       play('error');
@@ -479,6 +464,22 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
         completedTasks: freshEligibleProgress.completedEligibleTasks,
         requiredTasks: freshEligibleProgress.completedEligibleTasks + 1,
         totalEligibleTasks: freshEligibleProgress.totalEligibleTasks,
+      });
+      return;
+    }
+
+    if (freshShowNextPlanUpgrade && primaryWarningKind === 'next_plan_upgrade' && freshNextPlan) {
+      haptic('error');
+      play('error');
+      setError(null);
+      setConfirming(false);
+      setBlockedByDeposit(false);
+      setBlockedTaskInfo(null);
+      setBlockedTaskUpgradeInfo(null);
+      setBlockedUpgradeInfo({
+        currentPlanName: freshCurrentPlan?.name ?? null,
+        nextPlanName: freshNextPlan.name,
+        nextPlanPrice: freshNextPlan.price,
       });
       return;
     }
@@ -735,28 +736,18 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
       <p className="text-sm">{t.deposit_required_withdraw}</p>
     </div>
-  ) : showNextPlanUpgradeNotice && upgradeNoticeDetails ? (
-    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
-      <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
-      <div className="min-w-0">
-        <p className="text-sm font-semibold">{t.next_plan_upgrade_title}</p>
-        <p className="text-sm mt-0.5">
-          {(upgradeNoticeDetails.currentPlanName ? t.next_plan_upgrade_desc : t.next_plan_upgrade_desc_no_current)
-            .replace('{currentPlan}', upgradeNoticeDetails.currentPlanName ? getPlanName(upgradeNoticeDetails.currentPlanName, lang) : '')
-            .replace('{nextPlan}', getPlanName(upgradeNoticeDetails.nextPlanName, lang))
-            .replace('{price}', formatPlanPrice(upgradeNoticeDetails.nextPlanPrice))}
-        </p>
-      </div>
-    </div>
   ) : showTaskCompletionNotice ? (
     <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
       <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
       <div className="min-w-0">
         <p className="text-sm font-semibold">{t.task_completion_required_title}</p>
         <p className="text-sm mt-0.5">
-          {(effectiveRequiredTasks === 1 ? t.task_completion_required_desc_one : t.task_completion_required_desc)
-            .replace('{required}', String(effectiveRequiredTasks))
-            .replace('{completed}', String(effectiveCompletedTasks))}
+          {formatTaskRequirementMessage(
+            t.task_completion_required_desc_one,
+            t.task_completion_required_desc,
+            effectiveRequiredTasks,
+            effectiveCompletedTasks,
+          )}
         </p>
       </div>
     </div>
@@ -766,9 +757,25 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       <div className="min-w-0">
         <p className="text-sm font-semibold">{t.task_upgrade_required_title}</p>
         <p className="text-sm mt-0.5">
-          {(effectiveUpgradeRequiredTasks === 1 ? t.task_upgrade_required_desc_one : t.task_upgrade_required_desc)
-            .replace('{required}', String(effectiveUpgradeRequiredTasks))
-            .replace('{completed}', String(effectiveUpgradeCompletedTasks))}
+          {formatTaskRequirementMessage(
+            t.task_upgrade_required_desc_one,
+            t.task_upgrade_required_desc,
+            effectiveUpgradeRequiredTasks,
+            effectiveUpgradeCompletedTasks,
+          )}
+        </p>
+      </div>
+    </div>
+  ) : showNextPlanUpgradeNotice && upgradeNoticeDetails ? (
+    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
+      <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
+      <div className="min-w-0">
+        <p className="text-sm font-semibold">{t.next_plan_upgrade_title}</p>
+        <p className="text-sm mt-0.5">
+          {(upgradeNoticeDetails.currentPlanName ? t.next_plan_upgrade_desc : t.next_plan_upgrade_desc_no_current)
+            .replace(/\{currentPlan\}/g, upgradeNoticeDetails.currentPlanName ? getPlanName(upgradeNoticeDetails.currentPlanName, lang) : '')
+            .replace(/\{nextPlan\}/g, getPlanName(upgradeNoticeDetails.nextPlanName, lang))
+            .replace(/\{price\}/g, formatPlanPrice(upgradeNoticeDetails.nextPlanPrice))}
         </p>
       </div>
     </div>
