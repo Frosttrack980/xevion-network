@@ -45,6 +45,7 @@ function withdrawalErrorText(code: WithdrawalErrorCode, t: ReturnType<typeof use
     case 'DAILY_LIMIT': return t.wd_err_daily_limit;
     case 'EXCEEDS_WITHDRAWABLE': return t.exceeds_withdrawable;
     case 'FREE_MEMBER_BLOCKED': return t.deposit_required_withdraw;
+    case 'NEXT_PLAN_UPGRADE_REQUIRED': return t.next_plan_upgrade_title;
     case 'TELEGRAM_REQUIRED': return t.wd_err_telegram;
     case 'IDENTITY_UNVERIFIED': return t.wd_err_identity;
     case 'SERVICE_UNAVAILABLE': return t.wd_err_unavailable;
@@ -74,6 +75,11 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
   const [showNextPlanUpgrade, setShowNextPlanUpgrade] = useState(false);
   const [plans, setPlans] = useState<InvestmentPlan[]>([]);
   const [fallbackCurrentPlan, setFallbackCurrentPlan] = useState<InvestmentPlan | null>(null);
+  const [blockedUpgradeInfo, setBlockedUpgradeInfo] = useState<{
+    currentPlanName: string | null;
+    nextPlanName: string;
+    nextPlanPrice: number;
+  } | null>(null);
   const [historyError, setHistoryError] = useState(false);
 
   const tonBalance = profile?.ton_balance ?? 0;
@@ -84,22 +90,32 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       fetchWithdrawalMinimum(),
     ]);
     const minimum = displaySettings?.minimum_withdrawal_ton ?? rpcMinimum ?? null;
+    const requireUpgrade = Boolean(displaySettings?.show_next_plan_upgrade_requirement);
     setMinWithdrawal(minimum);
-    setShowNextPlanUpgrade(Boolean(displaySettings?.show_next_plan_upgrade_requirement));
-    return minimum;
+    setShowNextPlanUpgrade(requireUpgrade);
+    if (!requireUpgrade) {
+      setBlockedUpgradeInfo(null);
+    }
+    return { minimum, showNextPlanUpgrade: requireUpgrade };
   }, []);
 
   const loadPlanHierarchy = useCallback(async () => {
     const result = await fetchInvestmentPlansResult();
     if (!result.error) {
       setPlans(result.data);
+      let resolvedFallback: InvestmentPlan | null = null;
       if (profile?.plan_id && !result.data.some((plan) => plan.id === profile.plan_id)) {
         const currentResult = await fetchInvestmentPlanById(profile.plan_id);
-        setFallbackCurrentPlan(currentResult.data);
-      } else {
-        setFallbackCurrentPlan(null);
+        resolvedFallback = currentResult.data;
       }
+      setFallbackCurrentPlan(resolvedFallback);
+      const { nextPlan: resolvedNext } = resolveNextUpgradePlan(result.data, profile?.plan_id, resolvedFallback);
+      if (!resolvedNext) {
+        setBlockedUpgradeInfo(null);
+      }
+      return { plans: result.data, fallbackCurrentPlan: resolvedFallback };
     }
+    return null;
   }, [profile?.plan_id]);
 
   const profileId = profile?.id;
@@ -110,6 +126,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
     if (!isActive) {
       setWithdrawalInitiated(false);
       setConfirming(false);
+      setBlockedUpgradeInfo(null);
       return;
     }
     if (!profileId || profileTgId === undefined) return;
@@ -220,7 +237,10 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       setError(t.wd_err_wallet_mismatch);
       return;
     }
-    const [minimum] = await Promise.all([loadMinimum(), loadPlanHierarchy()]);
+    const [{ minimum, showNextPlanUpgrade: freshShowNextPlanUpgrade }, freshHierarchy] = await Promise.all([
+      loadMinimum(),
+      loadPlanHierarchy(),
+    ]);
     if (minimum === null) {
       haptic('error');
       play('error');
@@ -240,6 +260,28 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       return;
     }
 
+    const hierarchyPlans = freshHierarchy?.plans ?? plans;
+    const hierarchyFallback = freshHierarchy ? freshHierarchy.fallbackCurrentPlan : fallbackCurrentPlan;
+    const { currentPlan: freshCurrentPlan, nextPlan: freshNextPlan } = resolveNextUpgradePlan(
+      hierarchyPlans,
+      profile.plan_id,
+      hierarchyFallback,
+    );
+
+    if (freshShowNextPlanUpgrade && freshNextPlan) {
+      haptic('error');
+      play('error');
+      setError(null);
+      setConfirming(false);
+      setBlockedUpgradeInfo({
+        currentPlanName: freshCurrentPlan?.name ?? null,
+        nextPlanName: freshNextPlan.name,
+        nextPlanPrice: freshNextPlan.price,
+      });
+      return;
+    }
+
+    setBlockedUpgradeInfo(null);
     setError(null);
     setConfirming(true);
   };
@@ -255,7 +297,22 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
     if (result.error) {
       haptic('error');
       play('error');
-      if (result.error === 'MINIMUM_WITHDRAWAL' && result.min) {
+      if (result.error === 'NEXT_PLAN_UPGRADE_REQUIRED') {
+        setShowNextPlanUpgrade(true);
+        setWithdrawalInitiated(true);
+        if (result.nextPlanName && typeof result.nextPlanPrice === 'number') {
+          setBlockedUpgradeInfo({
+            currentPlanName: result.currentPlanName ?? null,
+            nextPlanName: result.nextPlanName,
+            nextPlanPrice: result.nextPlanPrice,
+          });
+          setError(null);
+        } else {
+          setError(t.next_plan_upgrade_title);
+        }
+        void loadMinimum();
+        void loadPlanHierarchy();
+      } else if (result.error === 'MINIMUM_WITHDRAWAL' && result.min) {
         setMinWithdrawal(Number(result.min));
         setError(t.min_withdrawal.replace('{amount}', String(result.min)));
       } else {
@@ -267,6 +324,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       play('success');
       setSuccess(true);
       setWithdrawalInitiated(false);
+      setBlockedUpgradeInfo(null);
       await refresh();
       const data = await fetchWithdrawalRequests(profile.id, profile.tg_id);
       if (data) {
@@ -283,22 +341,31 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
   if (!profile) return null;
 
   const { currentPlan, nextPlan } = resolveNextUpgradePlan(plans, profile.plan_id, fallbackCurrentPlan);
+  const upgradeNoticeDetails = blockedUpgradeInfo
+    ? blockedUpgradeInfo
+    : nextPlan
+      ? {
+          currentPlanName: currentPlan?.name ?? null,
+          nextPlanName: nextPlan.name,
+          nextPlanPrice: nextPlan.price,
+        }
+      : null;
   const showNextPlanUpgradeNotice = Boolean(
     showNextPlanUpgrade
-    && nextPlan
-    && (confirming || withdrawalInitiated)
+    && upgradeNoticeDetails
+    && (confirming || withdrawalInitiated || blockedUpgradeInfo)
     && !success,
   );
-  const nextPlanUpgradeNotice = showNextPlanUpgradeNotice && nextPlan ? (
+  const nextPlanUpgradeNotice = showNextPlanUpgradeNotice && upgradeNoticeDetails ? (
     <div className="flex items-start gap-2.5 mb-4 text-amber-200 bg-amber-500/10 border border-amber-500/25 rounded-2xl p-3.5">
       <ArrowUpCircle size={17} className="text-amber-400 flex-shrink-0 mt-0.5" />
       <div className="min-w-0">
         <p className="text-xs font-semibold text-amber-300">{t.next_plan_upgrade_title}</p>
-        <p className="text-xs text-amber-200/90 mt-0.5 leading-relaxed">
-          {(currentPlan ? t.next_plan_upgrade_desc : t.next_plan_upgrade_desc_no_current)
-            .replace('{currentPlan}', currentPlan ? getPlanName(currentPlan.name, lang) : '')
-            .replace('{nextPlan}', getPlanName(nextPlan.name, lang))
-            .replace('{price}', formatPlanPrice(nextPlan.price))}
+        <p className="text-xs text-amber-200 mt-0.5 leading-relaxed">
+          {(upgradeNoticeDetails.currentPlanName ? t.next_plan_upgrade_desc : t.next_plan_upgrade_desc_no_current)
+            .replace('{currentPlan}', upgradeNoticeDetails.currentPlanName ? getPlanName(upgradeNoticeDetails.currentPlanName, lang) : '')
+            .replace('{nextPlan}', getPlanName(upgradeNoticeDetails.nextPlanName, lang))
+            .replace('{price}', formatPlanPrice(upgradeNoticeDetails.nextPlanPrice))}
         </p>
       </div>
     </div>
@@ -317,7 +384,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
             {t.withdrawal_requested_desc.replace('{amount}', formatBalance(amountNum))}
           </p>
           <button
-            onClick={() => { setSuccess(false); setWithdrawalInitiated(false); setAmount(''); onBack(); }}
+            onClick={() => { setSuccess(false); setWithdrawalInitiated(false); setBlockedUpgradeInfo(null); setAmount(''); onBack(); }}
             className="w-full py-3 rounded-xl btn-aurevix-primary font-bold btn-press"
           >
             {t.done}
@@ -332,7 +399,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
     return (
       <PageShell>
         <div className="flex items-center gap-3 mb-6">
-          <button onClick={() => { setConfirming(false); setWithdrawalInitiated(false); }} className="p-2 rounded-xl glass-card btn-press">
+          <button onClick={() => { setConfirming(false); setWithdrawalInitiated(false); setBlockedUpgradeInfo(null); }} className="p-2 rounded-xl glass-card btn-press">
             <ArrowLeft size={20} className="text-aurevix-sky" />
           </button>
           <h1 className="text-2xl font-bold gradient-text">{t.confirm_withdrawal}</h1>
@@ -364,7 +431,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
 
         <button
           onClick={handleConfirm}
-          disabled={submitting}
+          disabled={submitting || showNextPlanUpgradeNotice}
           className="w-full py-4 rounded-2xl font-bold text-base btn-press btn-aurevix-primary disabled:opacity-50"
         >
           {submitting ? (
@@ -378,7 +445,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
   return (
     <PageShell>
       <div className="flex items-center gap-3 mb-6">
-        <button onClick={() => { setWithdrawalInitiated(false); onBack(); }} className="p-2 rounded-xl glass-card btn-press">
+        <button onClick={() => { setWithdrawalInitiated(false); setBlockedUpgradeInfo(null); onBack(); }} className="p-2 rounded-xl glass-card btn-press">
           <ArrowLeft size={20} className="text-aurevix-sky" />
         </button>
         <h1 className="text-2xl font-bold gradient-text">{t.withdraw_title}</h1>

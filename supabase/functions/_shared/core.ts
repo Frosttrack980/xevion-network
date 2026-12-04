@@ -1294,7 +1294,69 @@ export function computeSwapQuote(input: {
   };
 }
 
+export type WithdrawalPlanTier = {
+  id: string;
+  name: string;
+  price: number;
+  sort_order?: number | null;
+  mining_rate?: number | null;
+  is_active?: boolean | null;
+};
 
+export type WithdrawalPlanUpgradeEvaluation = {
+  allowed: boolean;
+  currentPlan: WithdrawalPlanTier | null;
+  nextPlan: WithdrawalPlanTier | null;
+};
 
+export function evaluateWithdrawalPlanUpgradeRequirement(
+  requireNextPlanUpgrade: boolean,
+  plans: readonly WithdrawalPlanTier[],
+  currentPlanId: string | null | undefined,
+): WithdrawalPlanUpgradeEvaluation {
+  if (!requireNextPlanUpgrade) {
+    return { allowed: true, currentPlan: null, nextPlan: null };
+  }
 
+  const orderedActivePlans = plans
+    .filter((plan) => plan.is_active !== false)
+    .slice()
+    .sort((a, b) => {
+      const orderDiff = (a.sort_order ?? 0) - (b.sort_order ?? 0);
+      if (orderDiff !== 0) return orderDiff;
+      const priceDiff = Number(a.price) - Number(b.price);
+      if (priceDiff !== 0) return priceDiff;
+      const rateDiff = Number(a.mining_rate ?? 0) - Number(b.mining_rate ?? 0);
+      if (rateDiff !== 0) return rateDiff;
+      return a.id.localeCompare(b.id);
+    });
 
+  if (orderedActivePlans.length === 0) {
+    return { allowed: true, currentPlan: null, nextPlan: null };
+  }
+
+  let currentPlan: WithdrawalPlanTier | null = currentPlanId
+    ? (plans.find((plan) => plan.id === currentPlanId) ?? null)
+    : null;
+
+  if (!currentPlan) {
+    currentPlan = orderedActivePlans.find((plan) => Number(plan.price) <= 0) ?? null;
+  }
+
+  const currentPrice = currentPlan ? Number(currentPlan.price) : 0;
+  let nextPlan: WithdrawalPlanTier | null = null;
+
+  if (currentPlan && currentPlan.is_active !== false) {
+    const currentIndex = orderedActivePlans.findIndex((plan) => plan.id === currentPlan.id);
+    const candidates = currentIndex >= 0 ? orderedActivePlans.slice(currentIndex + 1) : orderedActivePlans;
+    nextPlan = candidates.find((plan) => Number(plan.price) > currentPrice) ?? null;
+  } else {
+    nextPlan = orderedActivePlans.find((plan) => Number(plan.price) > currentPrice) ?? null;
+  }
+
+  if (nextPlan) {
+    return { allowed: false, currentPlan, nextPlan };
+  }
+
+  return { allowed: true, currentPlan, nextPlan: null };
+}

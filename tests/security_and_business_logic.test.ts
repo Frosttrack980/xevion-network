@@ -7,6 +7,7 @@ import {
   createTtlCoalescer,
   decodeTonAddress,
   escapeHtml,
+  evaluateWithdrawalPlanUpgradeRequirement,
   fetchWithTimeout,
   getEnvValue,
   isAdminSecretMatch,
@@ -50,6 +51,7 @@ import {
   resolveHistoricalSwapRate,
   validateAdminSwapSettingsForm,
 } from '../src/lib/swapHelpers.ts';
+import { translations } from '../src/lib/i18n.ts';
 import {
   createAsyncCoalescer,
   createTrailingCooldown,
@@ -2875,7 +2877,77 @@ describe('Show Next Plan Upgrade Requirement withdrawal setting', () => {
     expect(formatPlanPrice(2500)).toBe('2,500');
   });
 
-  test('migration 20261210000000, Edge Functions, AdminScreen, and WithdrawScreen enforce setting invariants', async () => {
+  test('backend evaluateWithdrawalPlanUpgradeRequirement enforces ON/OFF, every plan tier, dynamic tiers, and never blocks highest active plan', () => {
+    const plans = [
+      { id: 'plan-whale', name: 'Whale', price: 2500, sort_order: 9, mining_rate: 10.416666667, is_active: true },
+      { id: 'plan-free', name: 'Free Plan', price: 0, sort_order: 0, mining_rate: 0.002083333, is_active: true },
+      { id: 'plan-bronze', name: 'Bronze', price: 15, sort_order: 2, mining_rate: 0.040625, is_active: true },
+      { id: 'plan-starter', name: 'Starter', price: 5, sort_order: 1, mining_rate: 0.0125, is_active: true },
+      { id: 'plan-silver', name: 'Silver', price: 30, sort_order: 3, mining_rate: 0.0875, is_active: true },
+      { id: 'plan-gold', name: 'Gold', price: 50, sort_order: 4, mining_rate: 0.15625, is_active: true },
+      { id: 'plan-platinum', name: 'Platinum', price: 100, sort_order: 5, mining_rate: 0.333333333, is_active: true },
+      { id: 'plan-diamond', name: 'Diamond', price: 250, sort_order: 6, mining_rate: 0.885416667, is_active: true },
+      { id: 'plan-emerald', name: 'Emerald', price: 500, sort_order: 7, mining_rate: 1.875, is_active: true },
+      { id: 'plan-ruby', name: 'Ruby', price: 1000, sort_order: 8, mining_rate: 3.958333333, is_active: true },
+    ];
+
+    const expectedLadder = [
+      { id: null, currentName: 'Free Plan', nextName: 'Starter', nextPrice: 5 },
+      { id: 'plan-free', currentName: 'Free Plan', nextName: 'Starter', nextPrice: 5 },
+      { id: 'plan-starter', currentName: 'Starter', nextName: 'Bronze', nextPrice: 15 },
+      { id: 'plan-bronze', currentName: 'Bronze', nextName: 'Silver', nextPrice: 30 },
+      { id: 'plan-silver', currentName: 'Silver', nextName: 'Gold', nextPrice: 50 },
+      { id: 'plan-gold', currentName: 'Gold', nextName: 'Platinum', nextPrice: 100 },
+      { id: 'plan-platinum', currentName: 'Platinum', nextName: 'Diamond', nextPrice: 250 },
+      { id: 'plan-diamond', currentName: 'Diamond', nextName: 'Emerald', nextPrice: 500 },
+      { id: 'plan-emerald', currentName: 'Emerald', nextName: 'Ruby', nextPrice: 1000 },
+      { id: 'plan-ruby', currentName: 'Ruby', nextName: 'Whale', nextPrice: 2500 },
+    ];
+
+    // Setting OFF preserves withdrawal behavior for every tier
+    for (const tier of expectedLadder) {
+      expect(evaluateWithdrawalPlanUpgradeRequirement(false, plans, tier.id).allowed).toBe(true);
+    }
+    expect(evaluateWithdrawalPlanUpgradeRequirement(false, plans, 'plan-whale').allowed).toBe(true);
+
+    // Setting ON blocks every non-highest tier dynamically with exact current & next plan info
+    for (const tier of expectedLadder) {
+      const result = evaluateWithdrawalPlanUpgradeRequirement(true, plans, tier.id);
+      expect(result.allowed).toBe(false);
+      expect(result.currentPlan?.name).toBe(tier.currentName);
+      expect(result.nextPlan?.name).toBe(tier.nextName);
+      expect(result.nextPlan?.price).toBe(tier.nextPrice);
+    }
+
+    // Highest active plan (Whale) is NEVER blocked when setting is ON
+    const highestResult = evaluateWithdrawalPlanUpgradeRequirement(true, plans, 'plan-whale');
+    expect(highestResult.allowed).toBe(true);
+    expect(highestResult.currentPlan?.name).toBe('Whale');
+    expect(highestResult.nextPlan).toBeNull();
+
+    // Inactive higher plan does not block current highest active plan (Ruby becomes highest active)
+    const inactiveWhalePlans = plans.map((p) => (p.id === 'plan-whale' ? { ...p, is_active: false } : p));
+    const rubyWhenWhaleInactive = evaluateWithdrawalPlanUpgradeRequirement(true, inactiveWhalePlans, 'plan-ruby');
+    expect(rubyWhenWhaleInactive.allowed).toBe(true);
+    expect(rubyWhenWhaleInactive.nextPlan).toBeNull();
+
+    // New dynamic highest tier makes Whale require upgrade to the new tier, while new tier is unblocked
+    const dynamicPlans = [
+      ...plans,
+      { id: 'plan-sovereign', name: 'Sovereign', price: 5000, sort_order: 10, mining_rate: 25, is_active: true },
+    ];
+    const whaleWithDynamic = evaluateWithdrawalPlanUpgradeRequirement(true, dynamicPlans, 'plan-whale');
+    expect(whaleWithDynamic.allowed).toBe(false);
+    expect(whaleWithDynamic.nextPlan?.name).toBe('Sovereign');
+    expect(evaluateWithdrawalPlanUpgradeRequirement(true, dynamicPlans, 'plan-sovereign').allowed).toBe(true);
+
+    // Missing/unknown plan_id fails closed on backend (requires upgrade to Starter)
+    const missingPlanEval = evaluateWithdrawalPlanUpgradeRequirement(true, plans, 'non-existent-id');
+    expect(missingPlanEval.allowed).toBe(false);
+    expect(missingPlanEval.nextPlan?.name).toBe('Starter');
+  });
+
+  test('migration 20261210000000 & 20261211000000, Edge Functions, RPC lockdown, AdminScreen, i18n, and WithdrawScreen enforce backend & UI invariants', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
     const migrationsDir = path.join(process.cwd(), 'supabase/migrations');
@@ -2888,8 +2960,27 @@ describe('Show Next Plan Upgrade Requirement withdrawal setting', () => {
       'utf8',
     );
     expect(migrationSql).toContain('ADD COLUMN IF NOT EXISTS show_next_plan_upgrade_requirement boolean NOT NULL DEFAULT false');
-    expect(migrationSql).not.toContain('CREATE OR REPLACE FUNCTION public.request_withdrawal');
 
+    // Enforce migration checks inside public.request_withdrawal BEFORE insert/balance deduction, locked to service_role
+    const enforceSql = fs.readFileSync(
+      path.join(migrationsDir, '20261211000000_enforce_next_plan_upgrade_on_withdrawal.sql'),
+      'utf8',
+    );
+    expect(enforceSql).toContain('CREATE OR REPLACE FUNCTION public.request_withdrawal');
+    expect(enforceSql).toContain('COALESCE(ws.show_next_plan_upgrade_requirement, false)');
+    expect(enforceSql).toContain('FREE_MEMBER_BLOCKED');
+    expect(enforceSql).toContain("'error', 'NEXT_PLAN_UPGRADE_REQUIRED'");
+    expect(enforceSql).toContain('REVOKE ALL ON FUNCTION public.request_withdrawal(uuid, numeric, text, bigint) FROM PUBLIC, anon, authenticated;');
+    expect(enforceSql).toContain('GRANT EXECUTE ON FUNCTION public.request_withdrawal(uuid, numeric, text, bigint) TO service_role;');
+
+    const upgradeCheckIdx = enforceSql.indexOf('IF v_require_next_plan_upgrade IS TRUE THEN');
+    const insertWithdrawalIdx = enforceSql.indexOf('INSERT INTO withdrawal_requests');
+    const deductBalanceIdx = enforceSql.indexOf('UPDATE profiles');
+    expect(upgradeCheckIdx).toBeGreaterThan(-1);
+    expect(insertWithdrawalIdx).toBeGreaterThan(upgradeCheckIdx);
+    expect(deductBalanceIdx).toBeGreaterThan(upgradeCheckIdx);
+
+    // Public catalog & admin settings Edge Functions
     expect(PUBLIC_CATALOG_RESOURCES).toContain('withdrawal_settings');
     expect(PUBLIC_CATALOG_SELECT_FIELDS.withdrawal_settings).toContain('show_next_plan_upgrade_requirement');
     expect(PUBLIC_CATALOG_SELECT_FIELDS.withdrawal_settings).not.toContain('updated_by');
@@ -2907,6 +2998,20 @@ describe('Show Next Plan Upgrade Requirement withdrawal setting', () => {
     expect(adminWithdrawalActionSrc).toContain("body.action === 'update-show-next-plan-upgrade-requirement'");
     expect(adminWithdrawalActionSrc).toContain('show_next_plan_upgrade_requirement: body.enabled');
 
+    // Edge function withdrawal entry point & bypass protections
+    const requestWithdrawalSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/request-withdrawal/index.ts'), 'utf8');
+    expect(requestWithdrawalSrc).toContain('evaluateWithdrawalPlanUpgradeRequirement');
+    expect(requestWithdrawalSrc).toContain("NEXT_PLAN_UPGRADE_REQUIRED: 'NEXT_PLAN_UPGRADE_REQUIRED'");
+    expect(requestWithdrawalSrc).toContain("error: 'NEXT_PLAN_UPGRADE_REQUIRED'");
+    expect(requestWithdrawalSrc).toContain('currentPlanName');
+    expect(requestWithdrawalSrc).toContain('nextPlanName');
+    expect(requestWithdrawalSrc).toContain('nextPlanPrice');
+
+    // Generic rpc Edge Function proxy must NOT expose request_withdrawal directly
+    const rpcProxySrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/rpc/index.ts'), 'utf8');
+    expect(rpcProxySrc).not.toContain('request_withdrawal');
+
+    // Admin UI ordering & status copy
     const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
     const freeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Free Withdrawal</h3>');
     const upgradeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Show Next Plan Upgrade Requirement</h3>');
@@ -2915,18 +3020,39 @@ describe('Show Next Plan Upgrade Requirement withdrawal setting', () => {
     expect(upgradeIdx).toBeGreaterThan(freeIdx);
     expect(minIdx).toBeGreaterThan(upgradeIdx);
 
+    // Frontend API + i18n message verification (including Ruby -> Whale example)
+    const apiSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/api.ts'), 'utf8');
+    expect(apiSrc).toContain("'NEXT_PLAN_UPGRADE_REQUIRED'");
+    expect(apiSrc).toContain('currentPlanName');
+    expect(apiSrc).toContain('nextPlanName');
+    expect(apiSrc).toContain('nextPlanPrice');
+
+    expect(translations.en.next_plan_upgrade_title).toBe('Next Plan Upgrade Required');
+    const renderedRuby = translations.en.next_plan_upgrade_desc
+      .replace('{currentPlan}', 'Ruby')
+      .replace('{nextPlan}', 'Whale')
+      .replace('{price}', formatPlanPrice(2500));
+    expect(renderedRuby).toBe('Your current plan is Ruby. Upgrade to Whale (2,500 TON) to unlock withdrawals.');
+    expect(translations.ru.next_plan_upgrade_desc).toContain('{currentPlan}');
+    expect(translations.ru.next_plan_upgrade_desc).toContain('{nextPlan}');
+    expect(translations.ru.next_plan_upgrade_desc).toContain('{price}');
+    expect(translations.es.next_plan_upgrade_desc).toContain('{currentPlan}');
+    expect(translations.es.next_plan_upgrade_desc).toContain('{nextPlan}');
+    expect(translations.es.next_plan_upgrade_desc).toContain('{price}');
+
+    // WithdrawScreen UI blocks confirmation when requirement is active and handles backend rejection
     const withdrawScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/WithdrawScreen.tsx'), 'utf8');
     expect(withdrawScreenSrc).toContain('resolveNextUpgradePlan');
     expect(withdrawScreenSrc).toContain('showNextPlanUpgradeNotice');
-    expect(withdrawScreenSrc).toContain('confirming || withdrawalInitiated');
-    // Upgrade prompt must never disable Confirm Withdrawal or Request Withdrawal buttons
-    expect(withdrawScreenSrc).not.toContain('showNextPlanUpgradeNotice ||');
-    expect(withdrawScreenSrc).not.toContain('Boolean(nextPlan)');
+    expect(withdrawScreenSrc).toContain("result.error === 'NEXT_PLAN_UPGRADE_REQUIRED'");
+    expect(withdrawScreenSrc).toContain('disabled={submitting || showNextPlanUpgradeNotice}');
+    expect(withdrawScreenSrc).toContain('if (freshShowNextPlanUpgrade && freshNextPlan)');
 
     const dashboardScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/DashboardScreen.tsx'), 'utf8');
     expect(dashboardScreenSrc).not.toContain('show_next_plan_upgrade_requirement');
     expect(dashboardScreenSrc).not.toContain('next_plan_upgrade');
   });
 });
+
 
 

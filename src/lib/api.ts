@@ -739,6 +739,7 @@ export type WithdrawalErrorCode =
   | 'DAILY_LIMIT'
   | 'EXCEEDS_WITHDRAWABLE'
   | 'FREE_MEMBER_BLOCKED'
+  | 'NEXT_PLAN_UPGRADE_REQUIRED'
   | 'TELEGRAM_REQUIRED'
   | 'IDENTITY_UNVERIFIED'
   | 'SERVICE_UNAVAILABLE'
@@ -747,8 +748,9 @@ export type WithdrawalErrorCode =
 
 const WITHDRAWAL_ERROR_CODES = new Set<string>([
   'AMOUNT_INVALID', 'MINIMUM_WITHDRAWAL', 'WALLET_REQUIRED', 'WALLET_INVALID', 'WALLET_MISMATCH',
-  'DAILY_LIMIT', 'EXCEEDS_WITHDRAWABLE', 'FREE_MEMBER_BLOCKED', 'TELEGRAM_REQUIRED',
-  'IDENTITY_UNVERIFIED', 'SERVICE_UNAVAILABLE', 'WITHDRAWAL_FAILED', 'WITHDRAWAL_UNCONFIRMED',
+  'DAILY_LIMIT', 'EXCEEDS_WITHDRAWABLE', 'FREE_MEMBER_BLOCKED', 'NEXT_PLAN_UPGRADE_REQUIRED',
+  'TELEGRAM_REQUIRED', 'IDENTITY_UNVERIFIED', 'SERVICE_UNAVAILABLE', 'WITHDRAWAL_FAILED',
+  'WITHDRAWAL_UNCONFIRMED',
 ]);
 
 function isWithdrawalErrorCode(value: unknown): value is WithdrawalErrorCode {
@@ -771,7 +773,14 @@ export async function submitWithdrawal(
   amount: number,
   wallet: string,
   tgId: number,
-): Promise<{ error: WithdrawalErrorCode | null; withdrawable?: number; min?: number }> {
+): Promise<{
+  error: WithdrawalErrorCode | null;
+  withdrawable?: number;
+  min?: number;
+  currentPlanName?: string | null;
+  nextPlanName?: string | null;
+  nextPlanPrice?: number | null;
+}> {
   if (isDemoMode()) return { error: 'TELEGRAM_REQUIRED' };
   if (amount <= 0) return { error: 'AMOUNT_INVALID' };
   if (!wallet) return { error: 'WALLET_REQUIRED' };
@@ -803,6 +812,9 @@ export async function submitWithdrawal(
         error: body.error,
         withdrawable: typeof body.withdrawable === 'number' ? body.withdrawable : undefined,
         min: typeof body.min === 'number' ? body.min : undefined,
+        currentPlanName: typeof body.currentPlanName === 'string' ? body.currentPlanName : null,
+        nextPlanName: typeof body.nextPlanName === 'string' ? body.nextPlanName : null,
+        nextPlanPrice: typeof body.nextPlanPrice === 'number' ? body.nextPlanPrice : null,
       };
     }
 
@@ -823,6 +835,9 @@ export async function submitWithdrawal(
         error: data.error,
         withdrawable: typeof data.withdrawable === 'number' ? data.withdrawable : undefined,
         min: typeof data.min === 'number' ? data.min : undefined,
+        currentPlanName: typeof data.currentPlanName === 'string' ? data.currentPlanName : null,
+        nextPlanName: typeof data.nextPlanName === 'string' ? data.nextPlanName : null,
+        nextPlanPrice: typeof data.nextPlanPrice === 'number' ? data.nextPlanPrice : null,
       };
     }
     return { error: 'WITHDRAWAL_FAILED' };

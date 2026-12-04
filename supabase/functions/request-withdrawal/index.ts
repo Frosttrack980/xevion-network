@@ -9,6 +9,10 @@ import {
   isUuid,
   verifyTelegramInitDataHmac,
 } from '../_shared/config.ts';
+import {
+  evaluateWithdrawalPlanUpgradeRequirement,
+  type WithdrawalPlanTier,
+} from '../_shared/core.ts';
 
 const RPC_ERROR_CODES: Record<string, string> = {
   'Amount must be positive': 'AMOUNT_INVALID',
@@ -18,6 +22,7 @@ const RPC_ERROR_CODES: Record<string, string> = {
   'You can only make one withdrawal request per day': 'DAILY_LIMIT',
   'Amount exceeds withdrawable balance': 'EXCEEDS_WITHDRAWABLE',
   FREE_MEMBER_BLOCKED: 'FREE_MEMBER_BLOCKED',
+  NEXT_PLAN_UPGRADE_REQUIRED: 'NEXT_PLAN_UPGRADE_REQUIRED',
 };
 
 type RequestBody = {
@@ -101,6 +106,67 @@ Deno.serve(async (req: Request) => {
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     if (!supabaseUrl || !serviceKey) return response({ error: 'SERVICE_UNAVAILABLE' }, 503);
     const supabase = getServiceSupabaseClient(supabaseUrl, serviceKey);
+
+    // Defense-in-depth Edge Function enforcement before invoking the atomic SQL RPC.
+    const { data: settingsRow, error: settingsError } = await supabase
+      .from('withdrawal_settings')
+      .select('free_withdrawal_enabled, minimum_withdrawal_ton, show_next_plan_upgrade_requirement')
+      .eq('id', 1)
+      .maybeSingle();
+
+    if (settingsError && settingsError.code !== '42703') {
+      console.error('withdrawal settings lookup failed:', settingsError.message);
+      return response({ error: 'SERVICE_UNAVAILABLE' }, 503);
+    }
+
+    const requireNextPlanUpgrade = Boolean(
+      !settingsError && settingsRow?.show_next_plan_upgrade_requirement === true,
+    );
+
+    if (requireNextPlanUpgrade) {
+      const [{ data: profileRow, error: profileError }, { data: planRows, error: plansError }] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('id, tg_id, plan_id, verified_deposit, total_deposited, free_withdrawal_override, is_banned')
+          .eq('id', body.profileId)
+          .eq('tg_id', body.tgId)
+          .maybeSingle(),
+        supabase
+          .from('investment_plans')
+          .select('id, name, price, sort_order, mining_rate, is_active'),
+      ]);
+
+      if (profileError || plansError) {
+        console.error('withdrawal plan upgrade check failed:', profileError?.message ?? plansError?.message);
+        return response({ error: 'SERVICE_UNAVAILABLE' }, 503);
+      }
+
+      if (!profileRow || profileRow.is_banned) {
+        return response({ error: 'WITHDRAWAL_FAILED' }, 400);
+      }
+
+      const effectiveFreeWithdrawal =
+        profileRow.free_withdrawal_override ?? Boolean(settingsRow?.free_withdrawal_enabled);
+      if (!effectiveFreeWithdrawal && (!profileRow.verified_deposit || Number(profileRow.total_deposited ?? 0) <= 0)) {
+        return response({ error: 'FREE_MEMBER_BLOCKED' }, 400);
+      }
+
+      const upgradeEval = evaluateWithdrawalPlanUpgradeRequirement(
+        true,
+        (planRows ?? []) as WithdrawalPlanTier[],
+        profileRow.plan_id as string | null | undefined,
+      );
+
+      if (!upgradeEval.allowed && upgradeEval.nextPlan) {
+        return response({
+          error: 'NEXT_PLAN_UPGRADE_REQUIRED',
+          currentPlanName: upgradeEval.currentPlan?.name ?? null,
+          nextPlanName: upgradeEval.nextPlan.name,
+          nextPlanPrice: Number(upgradeEval.nextPlan.price),
+        }, 400);
+      }
+    }
+
     const { data, error } = await supabase.rpc('request_withdrawal', {
       p_profile_id: body.profileId,
       p_amount: body.amount,
@@ -113,7 +179,16 @@ Deno.serve(async (req: Request) => {
     }
     if (data && data.error) {
       const code = typeof data.error === 'string' ? RPC_ERROR_CODES[data.error] : undefined;
-      if (code) return response({ error: code, withdrawable: data.withdrawable, min: data.min }, 400);
+      if (code) {
+        return response({
+          error: code,
+          withdrawable: data.withdrawable,
+          min: data.min,
+          currentPlanName: data.current_plan_name,
+          nextPlanName: data.next_plan_name,
+          nextPlanPrice: data.next_plan_price,
+        }, 400);
+      }
       return response({ error: 'WITHDRAWAL_FAILED' }, 400);
     }
 

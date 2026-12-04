@@ -569,8 +569,8 @@ function AdminSettingsTab() {
     setWithdrawalMessage({
       type: 'success',
       text: result.settings.show_next_plan_upgrade_requirement
-        ? 'Show Next Plan Upgrade Requirement is ON. Members initiating withdrawal will see their next plan upgrade requirement.'
-        : 'Show Next Plan Upgrade Requirement is OFF. No plan upgrade message will be shown on withdrawal.',
+        ? 'Show Next Plan Upgrade Requirement is ON. Members below the highest active plan must upgrade to their next plan before withdrawing.'
+        : 'Show Next Plan Upgrade Requirement is OFF. Existing withdrawal rules apply without plan upgrade blocking.',
     });
   };
 
@@ -935,7 +935,7 @@ function AdminSettingsTab() {
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">Show Next Plan Upgrade Requirement</h3>
-            <p className="mt-1 text-xs text-gray-500">When ON, members who initiate a withdrawal see their next plan upgrade requirement based on their current plan tier (hidden for members on the highest plan). Controls message visibility only.</p>
+            <p className="mt-1 text-xs text-gray-500">When ON, members must upgrade to their next active plan tier before withdrawing (members on the highest active plan are never blocked). When OFF, existing withdrawal rules apply.</p>
           </div>
           <TrendingUp size={20} className={withdrawalSettings?.show_next_plan_upgrade_requirement ? 'text-emerald-400' : 'text-gray-600'} />
         </div>
@@ -943,15 +943,15 @@ function AdminSettingsTab() {
         <div className="mb-4 space-y-2 text-xs">
           <StatusRow
             label="Current status"
-            value={withdrawalSettings ? (withdrawalSettings.show_next_plan_upgrade_requirement ? 'ON - upgrade prompt shown on withdrawal' : 'OFF - upgrade prompt hidden') : 'Not loaded'}
+            value={withdrawalSettings ? (withdrawalSettings.show_next_plan_upgrade_requirement ? 'ON - upgrade required' : 'OFF - not required') : 'Not loaded'}
             good={Boolean(withdrawalSettings?.show_next_plan_upgrade_requirement)}
           />
           {withdrawalSettings && <StatusRow label="Last updated" value={withdrawalSettings.updated_at ? formatDateTime(withdrawalSettings.updated_at) : 'Never'} good />}
           {withdrawalSettings && <StatusRow label="Updated by" value={withdrawalSettings.updated_by ?? 'Unknown'} good />}
         </div>
 
-        <div className="flex items-center justify-between rounded-xl border border-white/10 bg-navy-50 px-3 py-3">
-          <span className="text-xs text-gray-300">Show next plan upgrade requirement on withdrawal</span>
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-navy-50 px-3 py-3">
+          <span className="text-xs text-gray-300">Show next plan upgrade requirement</span>
           <button
             type="button"
             onClick={() => void handleToggleShowNextPlanUpgradeRequirement()}
