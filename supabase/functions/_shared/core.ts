@@ -664,7 +664,7 @@ export const PUBLIC_CATALOG_SELECT_FIELDS: Record<PublicCatalogResource, string>
   spin_prizes: 'id, prize_value, label, prize_order, color, is_active',
   deposit_settings: 'id, ton_receiving_address, updated_at',
   swap_settings: 'avx_reference_price_usd, mnx_to_ton_rate, ton_to_mnx_rate, rate_mode, swap_fee_mnx, swap_fee_ton, fee_type, fee_percentage, min_swap_amount, max_swap_amount, swaps_enabled',
-  withdrawal_settings: 'id, minimum_withdrawal_ton, show_next_plan_upgrade_requirement',
+  withdrawal_settings: 'id, minimum_withdrawal_ton, free_withdrawal_enabled, show_next_plan_upgrade_requirement',
 };
 
 export function parsePublicCatalogRequest(

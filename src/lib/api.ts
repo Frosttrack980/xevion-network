@@ -93,6 +93,7 @@ type PublicCatalogResource =
 export type PublicWithdrawalSettings = {
   id: number;
   minimum_withdrawal_ton: number | null;
+  free_withdrawal_enabled: boolean;
   show_next_plan_upgrade_requirement: boolean;
 };
 
@@ -623,6 +624,7 @@ export async function fetchWithdrawalDisplaySettings(bypassCache = true): Promis
     return {
       id: 1,
       minimum_withdrawal_ton: 5,
+      free_withdrawal_enabled: false,
       show_next_plan_upgrade_requirement: false,
     };
   }
@@ -637,6 +639,7 @@ export async function fetchWithdrawalDisplaySettings(bypassCache = true): Promis
   return {
     id: Number(data.item.id ?? 1),
     minimum_withdrawal_ton: Number.isFinite(minimum) && minimum > 0 ? minimum : null,
+    free_withdrawal_enabled: Boolean(data.item.free_withdrawal_enabled),
     show_next_plan_upgrade_requirement: Boolean(data.item.show_next_plan_upgrade_requirement),
   };
 }
@@ -777,6 +780,8 @@ export async function submitWithdrawal(
   error: WithdrawalErrorCode | null;
   withdrawable?: number;
   min?: number;
+  depositRequired?: boolean;
+  nextPlanUpgradeRequired?: boolean;
   currentPlanName?: string | null;
   nextPlanName?: string | null;
   nextPlanPrice?: number | null;
@@ -812,6 +817,8 @@ export async function submitWithdrawal(
         error: body.error,
         withdrawable: typeof body.withdrawable === 'number' ? body.withdrawable : undefined,
         min: typeof body.min === 'number' ? body.min : undefined,
+        depositRequired: typeof body.depositRequired === 'boolean' ? body.depositRequired : undefined,
+        nextPlanUpgradeRequired: typeof body.nextPlanUpgradeRequired === 'boolean' ? body.nextPlanUpgradeRequired : undefined,
         currentPlanName: typeof body.currentPlanName === 'string' ? body.currentPlanName : null,
         nextPlanName: typeof body.nextPlanName === 'string' ? body.nextPlanName : null,
         nextPlanPrice: typeof body.nextPlanPrice === 'number' ? body.nextPlanPrice : null,
@@ -835,6 +842,8 @@ export async function submitWithdrawal(
         error: data.error,
         withdrawable: typeof data.withdrawable === 'number' ? data.withdrawable : undefined,
         min: typeof data.min === 'number' ? data.min : undefined,
+        depositRequired: typeof data.depositRequired === 'boolean' ? data.depositRequired : undefined,
+        nextPlanUpgradeRequired: typeof data.nextPlanUpgradeRequired === 'boolean' ? data.nextPlanUpgradeRequired : undefined,
         currentPlanName: typeof data.currentPlanName === 'string' ? data.currentPlanName : null,
         nextPlanName: typeof data.nextPlanName === 'string' ? data.nextPlanName : null,
         nextPlanPrice: typeof data.nextPlanPrice === 'number' ? data.nextPlanPrice : null,

@@ -112,7 +112,7 @@ Deno.serve(async (req: Request) => {
         if (error?.code === '42703') {
           const { data: fallbackData, error: fallbackError } = await supabase
             .from('withdrawal_settings')
-            .select('id, minimum_withdrawal_ton')
+            .select('id, minimum_withdrawal_ton, free_withdrawal_enabled')
             .eq('id', 1)
             .maybeSingle();
           if (fallbackError) {

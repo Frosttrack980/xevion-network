@@ -64,6 +64,7 @@ import {
 import {
   formatPlanPrice,
   resolveNextUpgradePlan,
+  resolveWithdrawalNoticeOrder,
   sortPlansByHierarchy,
 } from '../src/lib/planUpgradeHelpers.ts';
 import {
@@ -2983,13 +2984,14 @@ describe('Show Next Plan Upgrade Requirement withdrawal setting', () => {
     // Public catalog & admin settings Edge Functions
     expect(PUBLIC_CATALOG_RESOURCES).toContain('withdrawal_settings');
     expect(PUBLIC_CATALOG_SELECT_FIELDS.withdrawal_settings).toContain('show_next_plan_upgrade_requirement');
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.withdrawal_settings).toContain('free_withdrawal_enabled');
     expect(PUBLIC_CATALOG_SELECT_FIELDS.withdrawal_settings).not.toContain('updated_by');
-    expect(PUBLIC_CATALOG_SELECT_FIELDS.withdrawal_settings).not.toContain('free_withdrawal_enabled');
     expect(parsePublicCatalogRequest({ initData: 'abc', resource: 'withdrawal_settings' }).ok).toBe(true);
 
     const publicCatalogSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/public-catalog/index.ts'), 'utf8');
     expect(publicCatalogSrc).toContain("parsed.resource === 'withdrawal_settings'");
     expect(publicCatalogSrc).toContain('show_next_plan_upgrade_requirement: false');
+    expect(publicCatalogSrc).toContain('id, minimum_withdrawal_ton, free_withdrawal_enabled');
 
     const adminReadSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/admin-read/index.ts'), 'utf8');
     expect(adminReadSrc).toContain('show_next_plan_upgrade_requirement');
@@ -3003,6 +3005,7 @@ describe('Show Next Plan Upgrade Requirement withdrawal setting', () => {
     expect(requestWithdrawalSrc).toContain('evaluateWithdrawalPlanUpgradeRequirement');
     expect(requestWithdrawalSrc).toContain("NEXT_PLAN_UPGRADE_REQUIRED: 'NEXT_PLAN_UPGRADE_REQUIRED'");
     expect(requestWithdrawalSrc).toContain("error: 'NEXT_PLAN_UPGRADE_REQUIRED'");
+    expect(requestWithdrawalSrc).toContain('nextPlanUpgradeRequired');
     expect(requestWithdrawalSrc).toContain('currentPlanName');
     expect(requestWithdrawalSrc).toContain('nextPlanName');
     expect(requestWithdrawalSrc).toContain('nextPlanPrice');
@@ -3020,39 +3023,121 @@ describe('Show Next Plan Upgrade Requirement withdrawal setting', () => {
     expect(upgradeIdx).toBeGreaterThan(freeIdx);
     expect(minIdx).toBeGreaterThan(upgradeIdx);
 
-    // Frontend API + i18n message verification (including Ruby -> Whale example)
+    // Frontend API + i18n message verification (including deposit + Ruby -> Whale example in en/ru/es)
     const apiSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/api.ts'), 'utf8');
     expect(apiSrc).toContain("'NEXT_PLAN_UPGRADE_REQUIRED'");
+    expect(apiSrc).toContain('depositRequired');
+    expect(apiSrc).toContain('nextPlanUpgradeRequired');
     expect(apiSrc).toContain('currentPlanName');
     expect(apiSrc).toContain('nextPlanName');
     expect(apiSrc).toContain('nextPlanPrice');
 
+    expect(translations.en.deposit_required_withdraw).toBe('Deposit required to unlock withdrawals. Make your first deposit to withdraw TON.');
     expect(translations.en.next_plan_upgrade_title).toBe('Next Plan Upgrade Required');
     const renderedRuby = translations.en.next_plan_upgrade_desc
       .replace('{currentPlan}', 'Ruby')
       .replace('{nextPlan}', 'Whale')
       .replace('{price}', formatPlanPrice(2500));
     expect(renderedRuby).toBe('Your current plan is Ruby. Upgrade to Whale (2,500 TON) to unlock withdrawals.');
+    expect(translations.ru.deposit_required_withdraw.length).toBeGreaterThan(10);
     expect(translations.ru.next_plan_upgrade_desc).toContain('{currentPlan}');
     expect(translations.ru.next_plan_upgrade_desc).toContain('{nextPlan}');
     expect(translations.ru.next_plan_upgrade_desc).toContain('{price}');
+    expect(translations.es.deposit_required_withdraw.length).toBeGreaterThan(10);
     expect(translations.es.next_plan_upgrade_desc).toContain('{currentPlan}');
     expect(translations.es.next_plan_upgrade_desc).toContain('{nextPlan}');
     expect(translations.es.next_plan_upgrade_desc).toContain('{price}');
 
-    // WithdrawScreen UI blocks confirmation when requirement is active and handles backend rejection
+    // WithdrawScreen UI orders deposit warning first and next-plan warning second with identical warning styling & AlertTriangle icon
     const withdrawScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/WithdrawScreen.tsx'), 'utf8');
     expect(withdrawScreenSrc).toContain('resolveNextUpgradePlan');
+    expect(withdrawScreenSrc).toContain('resolveWithdrawalNoticeOrder');
+    expect(withdrawScreenSrc).toContain('showDepositWarning');
     expect(withdrawScreenSrc).toContain('showNextPlanUpgradeNotice');
     expect(withdrawScreenSrc).toContain("result.error === 'NEXT_PLAN_UPGRADE_REQUIRED'");
-    expect(withdrawScreenSrc).toContain('disabled={submitting || showNextPlanUpgradeNotice}');
-    expect(withdrawScreenSrc).toContain('if (freshShowNextPlanUpgrade && freshNextPlan)');
+    expect(withdrawScreenSrc).toContain("result.error === 'FREE_MEMBER_BLOCKED'");
+    expect(withdrawScreenSrc).toContain('disabled={submitting || hasBlockingWarning}');
+    expect(withdrawScreenSrc).toContain('if (freshShowNextPlanUpgrade && noticeKinds.length > 0)');
+
+    const depositWarningIdx = withdrawScreenSrc.indexOf('{showDepositWarning && (');
+    const nextPlanWarningIdx = withdrawScreenSrc.indexOf('{showNextPlanUpgradeNotice && upgradeNoticeDetails && (');
+    expect(depositWarningIdx).toBeGreaterThan(-1);
+    expect(nextPlanWarningIdx).toBeGreaterThan(depositWarningIdx);
+
+    const warningBlock = withdrawScreenSrc.slice(depositWarningIdx, nextPlanWarningIdx + 900);
+    const cardClassMatches = warningBlock.match(/bg-amber-500\/10 border border-amber-500\/25 rounded-2xl p-3\.5/g) ?? [];
+    const iconMatches = warningBlock.match(/<AlertTriangle size=\{17\} className="text-amber-400 flex-shrink-0 mt-0\.5" \/>/g) ?? [];
+    expect(cardClassMatches.length).toBe(2);
+    expect(iconMatches.length).toBe(2);
 
     const dashboardScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/DashboardScreen.tsx'), 'utf8');
     expect(dashboardScreenSrc).not.toContain('show_next_plan_upgrade_requirement');
     expect(dashboardScreenSrc).not.toContain('next_plan_upgrade');
   });
+
+  test('resolveWithdrawalNoticeOrder orders deposit warning before next-plan warning when Free Withdrawal is OFF and Next Plan Upgrade Requirement is ON', () => {
+    // Free Withdrawal OFF + un-deposited user + Next Plan Upgrade ON + below highest plan -> BOTH in exact order
+    expect(resolveWithdrawalNoticeOrder({
+      freeWithdrawalEnabled: false,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: false,
+      totalDeposited: 0,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: true,
+    })).toEqual(['deposit_required', 'next_plan_upgrade']);
+
+    // Free Withdrawal OFF + un-deposited user + Next Plan Upgrade ON + on highest active plan (Whale) -> ONLY deposit warning
+    expect(resolveWithdrawalNoticeOrder({
+      freeWithdrawalEnabled: false,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: false,
+      totalDeposited: 0,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: false,
+    })).toEqual(['deposit_required']);
+
+    // Free Withdrawal OFF + verified deposit user + Next Plan Upgrade ON + Ruby -> ONLY next-plan upgrade warning
+    expect(resolveWithdrawalNoticeOrder({
+      freeWithdrawalEnabled: false,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: true,
+      totalDeposited: 1000,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: true,
+    })).toEqual(['next_plan_upgrade']);
+
+    // Free Withdrawal ON + Next Plan Upgrade ON + below highest plan -> ONLY next-plan upgrade warning
+    expect(resolveWithdrawalNoticeOrder({
+      freeWithdrawalEnabled: true,
+      freeWithdrawalOverride: null,
+      verifiedDeposit: false,
+      totalDeposited: 0,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: true,
+    })).toEqual(['next_plan_upgrade']);
+
+    // Per-user freeWithdrawalOverride = false forces deposit check even when global Free Withdrawal is ON
+    expect(resolveWithdrawalNoticeOrder({
+      freeWithdrawalEnabled: true,
+      freeWithdrawalOverride: false,
+      verifiedDeposit: false,
+      totalDeposited: 0,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: true,
+    })).toEqual(['deposit_required', 'next_plan_upgrade']);
+
+    // Per-user freeWithdrawalOverride = true waives deposit check even when global Free Withdrawal is OFF
+    expect(resolveWithdrawalNoticeOrder({
+      freeWithdrawalEnabled: false,
+      freeWithdrawalOverride: true,
+      verifiedDeposit: false,
+      totalDeposited: 0,
+      showNextPlanUpgradeRequirement: true,
+      hasNextPlan: true,
+    })).toEqual(['next_plan_upgrade']);
+  });
 });
+
 
 
 

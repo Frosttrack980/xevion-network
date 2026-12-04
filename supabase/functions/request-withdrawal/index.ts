@@ -145,17 +145,24 @@ Deno.serve(async (req: Request) => {
         return response({ error: 'WITHDRAWAL_FAILED' }, 400);
       }
 
-      const effectiveFreeWithdrawal =
-        profileRow.free_withdrawal_override ?? Boolean(settingsRow?.free_withdrawal_enabled);
-      if (!effectiveFreeWithdrawal && (!profileRow.verified_deposit || Number(profileRow.total_deposited ?? 0) <= 0)) {
-        return response({ error: 'FREE_MEMBER_BLOCKED' }, 400);
-      }
-
       const upgradeEval = evaluateWithdrawalPlanUpgradeRequirement(
         true,
         (planRows ?? []) as WithdrawalPlanTier[],
         profileRow.plan_id as string | null | undefined,
       );
+
+      const effectiveFreeWithdrawal =
+        profileRow.free_withdrawal_override ?? Boolean(settingsRow?.free_withdrawal_enabled);
+      if (!effectiveFreeWithdrawal && (!profileRow.verified_deposit || Number(profileRow.total_deposited ?? 0) <= 0)) {
+        return response({
+          error: 'FREE_MEMBER_BLOCKED',
+          depositRequired: true,
+          nextPlanUpgradeRequired: Boolean(!upgradeEval.allowed && upgradeEval.nextPlan),
+          currentPlanName: upgradeEval.currentPlan?.name ?? null,
+          nextPlanName: upgradeEval.nextPlan?.name ?? null,
+          nextPlanPrice: upgradeEval.nextPlan ? Number(upgradeEval.nextPlan.price) : null,
+        }, 400);
+      }
 
       if (!upgradeEval.allowed && upgradeEval.nextPlan) {
         return response({

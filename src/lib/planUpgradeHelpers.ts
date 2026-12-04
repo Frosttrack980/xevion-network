@@ -50,3 +50,29 @@ export function formatPlanPrice(price: number): string {
   if (!Number.isFinite(price)) return '0';
   return Number.isInteger(price) ? price.toLocaleString('en-US') : String(Number(price.toFixed(4)));
 }
+
+export type WithdrawalNoticeKind = 'deposit_required' | 'next_plan_upgrade';
+
+export function resolveWithdrawalNoticeOrder(params: {
+  freeWithdrawalEnabled: boolean;
+  freeWithdrawalOverride?: boolean | null;
+  verifiedDeposit: boolean;
+  totalDeposited: number;
+  showNextPlanUpgradeRequirement: boolean;
+  hasNextPlan: boolean;
+}): WithdrawalNoticeKind[] {
+  const effectiveFreeWithdrawal = params.freeWithdrawalOverride ?? params.freeWithdrawalEnabled;
+  const depositRequirementUnmet =
+    !effectiveFreeWithdrawal && (!params.verifiedDeposit || params.totalDeposited <= 0);
+  const nextPlanUpgradeUnmet = params.showNextPlanUpgradeRequirement && params.hasNextPlan;
+
+  const notices: WithdrawalNoticeKind[] = [];
+  if (depositRequirementUnmet) {
+    notices.push('deposit_required');
+  }
+  if (nextPlanUpgradeUnmet) {
+    notices.push('next_plan_upgrade');
+  }
+  return notices;
+}
+
