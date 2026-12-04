@@ -21,7 +21,7 @@ import {
   fetchBannedUsers, type BannedUser,
   fetchAdminSupportMessages, replyToSupportMessage, editSupportMessageReply, deleteSupportMessageReply,
   fetchDepositSettings, updateDepositSettings, validateTonAddress, fetchDepositAddressAuditLog,
-  fetchWithdrawalSettings, updateFreeWithdrawal, updateMinimumWithdrawal, updateUserFreeWithdrawalOverride,
+  fetchWithdrawalSettings, updateFreeWithdrawal, updateShowNextPlanUpgradeRequirement, updateMinimumWithdrawal, updateUserFreeWithdrawalOverride,
   fetchAdminSwapSettings, fetchSwapSettingsAuditLog, updateSwapSettings, updateSwapsEnabled, SWAP_AUDIT_PAGE_SIZE,
   type AdminSwapSettings, type SwapSettingsAuditEntry,
   type DepositSettings, type TonAddressDetails, type DepositAddressAuditEntry, type WithdrawalSettings,
@@ -348,6 +348,7 @@ function AdminSettingsTab() {
   const [auditCopied, setAuditCopied] = useState<string | null>(null);
   const [withdrawalSettings, setWithdrawalSettings] = useState<WithdrawalSettings | null>(null);
   const [withdrawalSaving, setWithdrawalSaving] = useState(false);
+  const [nextPlanUpgradeSaving, setNextPlanUpgradeSaving] = useState(false);
   const [withdrawalMessage, setWithdrawalMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [minWithdrawalInput, setMinWithdrawalInput] = useState('');
   const [minWithdrawalSaving, setMinWithdrawalSaving] = useState(false);
@@ -551,6 +552,25 @@ function AdminSettingsTab() {
       text: result.settings.free_withdrawal_enabled
         ? 'Free withdrawal is ON. Eligible members can withdraw without a deposit from now on.'
         : 'Free withdrawal is OFF. The deposit requirement applies again from now on.',
+    });
+  };
+
+  const handleToggleShowNextPlanUpgradeRequirement = async () => {
+    if (!withdrawalSettings) return;
+    setNextPlanUpgradeSaving(true);
+    setWithdrawalMessage(null);
+    const result = await updateShowNextPlanUpgradeRequirement(!withdrawalSettings.show_next_plan_upgrade_requirement, 'admin');
+    setNextPlanUpgradeSaving(false);
+    if (result.error || !result.settings) {
+      setWithdrawalMessage({ type: 'error', text: result.error ?? 'Could not update next plan upgrade requirement setting.' });
+      return;
+    }
+    setWithdrawalSettings(result.settings);
+    setWithdrawalMessage({
+      type: 'success',
+      text: result.settings.show_next_plan_upgrade_requirement
+        ? 'Show Next Plan Upgrade Requirement is ON. Members initiating withdrawal will see their next plan upgrade requirement.'
+        : 'Show Next Plan Upgrade Requirement is OFF. No plan upgrade message will be shown on withdrawal.',
     });
   };
 
@@ -898,6 +918,49 @@ function AdminSettingsTab() {
             className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.free_withdrawal_enabled ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
           >
             <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${withdrawalSettings?.free_withdrawal_enabled ? 'translate-x-5' : ''}`} />
+          </button>
+        </div>
+      </div>
+
+      {withdrawalSettings?.schemaOutdated && (
+        <div className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2.5 text-xs text-amber-300">
+          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+          <span className="leading-relaxed">
+            Database migration <code className="font-mono">20261210000000_show_next_plan_upgrade_requirement.sql</code> is pending. Apply it before enabling Show Next Plan Upgrade Requirement.
+          </span>
+        </div>
+      )}
+
+      <div className="glass-card rounded-2xl p-4">
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold text-white">Show Next Plan Upgrade Requirement</h3>
+            <p className="mt-1 text-xs text-gray-500">When ON, members who initiate a withdrawal see their next plan upgrade requirement based on their current plan tier (hidden for members on the highest plan). Controls message visibility only.</p>
+          </div>
+          <TrendingUp size={20} className={withdrawalSettings?.show_next_plan_upgrade_requirement ? 'text-emerald-400' : 'text-gray-600'} />
+        </div>
+
+        <div className="mb-4 space-y-2 text-xs">
+          <StatusRow
+            label="Current status"
+            value={withdrawalSettings ? (withdrawalSettings.show_next_plan_upgrade_requirement ? 'ON - upgrade prompt shown on withdrawal' : 'OFF - upgrade prompt hidden') : 'Not loaded'}
+            good={Boolean(withdrawalSettings?.show_next_plan_upgrade_requirement)}
+          />
+          {withdrawalSettings && <StatusRow label="Last updated" value={withdrawalSettings.updated_at ? formatDateTime(withdrawalSettings.updated_at) : 'Never'} good />}
+          {withdrawalSettings && <StatusRow label="Updated by" value={withdrawalSettings.updated_by ?? 'Unknown'} good />}
+        </div>
+
+        <div className="flex items-center justify-between rounded-xl border border-white/10 bg-navy-50 px-3 py-3">
+          <span className="text-xs text-gray-300">Show next plan upgrade requirement on withdrawal</span>
+          <button
+            type="button"
+            onClick={() => void handleToggleShowNextPlanUpgradeRequirement()}
+            disabled={nextPlanUpgradeSaving || withdrawalSaving || !withdrawalSettings}
+            aria-pressed={Boolean(withdrawalSettings?.show_next_plan_upgrade_requirement)}
+            aria-label="Toggle show next plan upgrade requirement"
+            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.show_next_plan_upgrade_requirement ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
+          >
+            <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${withdrawalSettings?.show_next_plan_upgrade_requirement ? 'translate-x-5' : ''}`} />
           </button>
         </div>
       </div>

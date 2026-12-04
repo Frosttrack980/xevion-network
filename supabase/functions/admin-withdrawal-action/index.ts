@@ -40,6 +40,9 @@ Deno.serve(async (req: Request) => {
 
     const supabase = createClient(supabaseUrl, serviceKey);
 
+    const SELECT_FIELDS_FULL = 'id, free_withdrawal_enabled, show_next_plan_upgrade_requirement, minimum_withdrawal_ton, updated_at, updated_by';
+    const SELECT_FIELDS_BASE = 'id, free_withdrawal_enabled, minimum_withdrawal_ton, updated_at, updated_by';
+
     if (body.action === 'update-free-withdrawal') {
       if (typeof body.enabled !== 'boolean') {
         return response({ error: 'Enabled must be true or false' }, 400);
@@ -47,7 +50,7 @@ Deno.serve(async (req: Request) => {
 
       const updatedBy = typeof body.updatedBy === 'string' ? body.updatedBy.trim() || null : null;
 
-      const { data: settings, error } = await supabase
+      let { data: settings, error } = await supabase
         .from('withdrawal_settings')
         .update({
           free_withdrawal_enabled: body.enabled,
@@ -55,8 +58,23 @@ Deno.serve(async (req: Request) => {
           updated_by: updatedBy,
         })
         .eq('id', 1)
-        .select('id, free_withdrawal_enabled, minimum_withdrawal_ton, updated_at, updated_by')
+        .select(SELECT_FIELDS_FULL)
         .maybeSingle();
+
+      if (error?.code === '42703') {
+        const fallback = await supabase
+          .from('withdrawal_settings')
+          .update({
+            free_withdrawal_enabled: body.enabled,
+            updated_at: new Date().toISOString(),
+            updated_by: updatedBy,
+          })
+          .eq('id', 1)
+          .select(SELECT_FIELDS_BASE)
+          .maybeSingle();
+        settings = fallback.data ? { ...fallback.data, show_next_plan_upgrade_requirement: false } : null;
+        error = fallback.error;
+      }
 
       if (error) {
         console.error('withdrawal-settings update failed:', error);
@@ -69,16 +87,60 @@ Deno.serve(async (req: Request) => {
       return response({ withdrawalSettings: settings });
     }
 
+    if (body.action === 'update-show-next-plan-upgrade-requirement') {
+      if (typeof body.enabled !== 'boolean') {
+        return response({ error: 'Enabled must be true or false' }, 400);
+      }
+
+      const updatedBy = typeof body.updatedBy === 'string' ? body.updatedBy.trim() || null : null;
+
+      const { data: settings, error } = await supabase
+        .from('withdrawal_settings')
+        .update({
+          show_next_plan_upgrade_requirement: body.enabled,
+          updated_at: new Date().toISOString(),
+          updated_by: updatedBy,
+        })
+        .eq('id', 1)
+        .select(SELECT_FIELDS_FULL)
+        .maybeSingle();
+
+      if (error?.code === '42703') {
+        return response({
+          error: 'Database migration for Show Next Plan Upgrade Requirement is pending. Apply pending migrations and try again.',
+        }, 409);
+      }
+      if (error) {
+        console.error('show-next-plan-upgrade-requirement update failed:', error);
+        return response({ error: 'Could not update next plan upgrade requirement setting' }, 500);
+      }
+      if (!settings) {
+        return response({ error: 'Withdrawal settings row not found' }, 404);
+      }
+
+      return response({ withdrawalSettings: settings });
+    }
+
     if (body.action === 'update-minimum-withdrawal') {
       const minimum = Number(body.minimumWithdrawalTon);
       if (!Number.isFinite(minimum) || minimum <= 0 || minimum > 1000000) return response({ error: 'Minimum withdrawal must be greater than 0' }, 400);
       const updatedBy = typeof body.updatedBy === 'string' ? body.updatedBy.trim() || null : null;
-      const { data: settings, error } = await supabase
+      let { data: settings, error } = await supabase
         .from('withdrawal_settings')
         .update({ minimum_withdrawal_ton: minimum, updated_at: new Date().toISOString(), updated_by: updatedBy })
         .eq('id', 1)
-        .select('id, free_withdrawal_enabled, minimum_withdrawal_ton, updated_at, updated_by')
+        .select(SELECT_FIELDS_FULL)
         .maybeSingle();
+      if (error?.code === '42703') {
+        const fallback = await supabase
+          .from('withdrawal_settings')
+          .update({ minimum_withdrawal_ton: minimum, updated_at: new Date().toISOString(), updated_by: updatedBy })
+          .eq('id', 1)
+          .select(SELECT_FIELDS_BASE)
+          .maybeSingle();
+        settings = fallback.data ? { ...fallback.data, show_next_plan_upgrade_requirement: false } : null;
+        error = fallback.error;
+      }
       if (error) { console.error('minimum withdrawal update failed:', error); return response({ error: 'Could not update minimum withdrawal' }, 500); }
       if (!settings) return response({ error: 'Withdrawal settings row not found' }, 404);
       return response({ withdrawalSettings: settings });

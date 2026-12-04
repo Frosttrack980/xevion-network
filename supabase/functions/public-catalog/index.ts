@@ -103,6 +103,32 @@ Deno.serve(async (req: Request) => {
         return { resource: parsed.resource, item: data ?? null };
       }
 
+      if (parsed.resource === 'withdrawal_settings') {
+        const { data, error } = await supabase
+          .from('withdrawal_settings')
+          .select(selectFields)
+          .eq('id', 1)
+          .maybeSingle();
+        if (error?.code === '42703') {
+          const { data: fallbackData, error: fallbackError } = await supabase
+            .from('withdrawal_settings')
+            .select('id, minimum_withdrawal_ton')
+            .eq('id', 1)
+            .maybeSingle();
+          if (fallbackError) {
+            throw new Error(`Could not load withdrawal settings.:${fallbackError.code ?? 'unknown'}`);
+          }
+          return {
+            resource: parsed.resource,
+            item: fallbackData ? { ...fallbackData, show_next_plan_upgrade_requirement: false } : null,
+          };
+        }
+        if (error) {
+          throw new Error(`Could not load withdrawal settings.:${error.code ?? 'unknown'}`);
+        }
+        return { resource: parsed.resource, item: data ?? null };
+      }
+
       const { data, error } = await supabase
         .from('swap_settings')
         .select(selectFields)
@@ -112,12 +138,12 @@ Deno.serve(async (req: Request) => {
         throw new Error(`Could not load swap settings.:${error.code ?? 'unknown'}`);
       }
       return { resource: parsed.resource, item: data ?? null };
-    }, parsed.resource === 'swap_settings');
+    }, parsed.resource === 'swap_settings' || parsed.resource === 'withdrawal_settings');
 
     return response(
       payload,
       200,
-      parsed.resource === 'swap_settings'
+      parsed.resource === 'swap_settings' || parsed.resource === 'withdrawal_settings'
         ? { 'Cache-Control': 'no-store, no-cache, must-revalidate', Pragma: 'no-cache' }
         : undefined,
     );

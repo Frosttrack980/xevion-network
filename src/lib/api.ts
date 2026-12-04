@@ -87,7 +87,14 @@ type PublicCatalogResource =
   | 'tasks'
   | 'spin_prizes'
   | 'deposit_settings'
-  | 'swap_settings';
+  | 'swap_settings'
+  | 'withdrawal_settings';
+
+export type PublicWithdrawalSettings = {
+  id: number;
+  minimum_withdrawal_ton: number | null;
+  show_next_plan_upgrade_requirement: boolean;
+};
 
 export type DepositSettings = {
   id: number;
@@ -609,6 +616,29 @@ export async function fetchWithdrawalMinimum(): Promise<number | null> {
     },
     { shouldCache: (value) => value !== null },
   );
+}
+
+export async function fetchWithdrawalDisplaySettings(bypassCache = true): Promise<PublicWithdrawalSettings | null> {
+  if (isDemoMode()) {
+    return {
+      id: 1,
+      minimum_withdrawal_ton: 5,
+      show_next_plan_upgrade_requirement: false,
+    };
+  }
+  const { data, error } = await invokePublicCatalog<{ item?: PublicWithdrawalSettings | null }>(
+    'withdrawal_settings',
+    undefined,
+    'Could not load withdrawal settings.',
+    bypassCache,
+  );
+  if (error || !data?.item) return null;
+  const minimum = Number(data.item.minimum_withdrawal_ton);
+  return {
+    id: Number(data.item.id ?? 1),
+    minimum_withdrawal_ton: Number.isFinite(minimum) && minimum > 0 ? minimum : null,
+    show_next_plan_upgrade_requirement: Boolean(data.item.show_next_plan_upgrade_requirement),
+  };
 }
 
 export async function processSpin(profileId: string, tgId: number) {

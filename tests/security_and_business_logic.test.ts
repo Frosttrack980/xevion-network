@@ -60,6 +60,11 @@ import {
   resolveVerifyDepositInvokeResult,
 } from '../src/lib/depositHelpers.ts';
 import {
+  formatPlanPrice,
+  resolveNextUpgradePlan,
+  sortPlansByHierarchy,
+} from '../src/lib/planUpgradeHelpers.ts';
+import {
   faqTranslations,
   translations,
 } from '../src/lib/i18n.ts';
@@ -2813,4 +2818,115 @@ describe('Multi-currency task rewards (AVX & TON) & duplicate-claim protection',
     expect(dashboardScreenSrc).toContain("{txCurrency ? ` ${txCurrency}` : ''}");
   });
 });
+
+describe('Show Next Plan Upgrade Requirement withdrawal setting', () => {
+  test('resolveNextUpgradePlan progressively resolves next plan across every tier and returns null at the highest tier', () => {
+    const now = '2026-12-04T00:00:00.000Z';
+    const plans = [
+      { id: 'plan-whale', name: 'Whale', description: 'Whale', mining_rate: 10.416666667, price: 2500, daily_roi: 10, duration_days: 0, is_active: true, sort_order: 9, created_at: now },
+      { id: 'plan-free', name: 'Free Plan', description: 'Free', mining_rate: 0.002083333, price: 0, daily_roi: 5, duration_days: 0, is_active: true, sort_order: 0, created_at: now },
+      { id: 'plan-bronze', name: 'Bronze', description: 'Bronze', mining_rate: 0.040625, price: 15, daily_roi: 6.5, duration_days: 0, is_active: true, sort_order: 2, created_at: now },
+      { id: 'plan-starter', name: 'Starter', description: 'Starter', mining_rate: 0.0125, price: 5, daily_roi: 6, duration_days: 0, is_active: true, sort_order: 1, created_at: now },
+      { id: 'plan-silver', name: 'Silver', description: 'Silver', mining_rate: 0.0875, price: 30, daily_roi: 7, duration_days: 0, is_active: true, sort_order: 3, created_at: now },
+      { id: 'plan-gold', name: 'Gold', description: 'Gold', mining_rate: 0.15625, price: 50, daily_roi: 7.5, duration_days: 0, is_active: true, sort_order: 4, created_at: now },
+      { id: 'plan-platinum', name: 'Platinum', description: 'Platinum', mining_rate: 0.333333333, price: 100, daily_roi: 8, duration_days: 0, is_active: true, sort_order: 5, created_at: now },
+      { id: 'plan-diamond', name: 'Diamond', description: 'Diamond', mining_rate: 0.885416667, price: 250, daily_roi: 8.5, duration_days: 0, is_active: true, sort_order: 6, created_at: now },
+      { id: 'plan-emerald', name: 'Emerald', description: 'Emerald', mining_rate: 1.875, price: 500, daily_roi: 9, duration_days: 0, is_active: true, sort_order: 7, created_at: now },
+      { id: 'plan-ruby', name: 'Ruby', description: 'Ruby', mining_rate: 3.958333333, price: 1000, daily_roi: 9.5, duration_days: 0, is_active: true, sort_order: 8, created_at: now },
+    ];
+
+    const ordered = sortPlansByHierarchy(plans);
+    expect(ordered.map((p) => p.name)).toEqual([
+      'Free Plan', 'Starter', 'Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Emerald', 'Ruby', 'Whale',
+    ]);
+
+    // Unassigned profile plan_id (null) resolves to first paid tier
+    expect(resolveNextUpgradePlan(plans, null).nextPlan?.name).toBe('Starter');
+
+    // Progressive step-by-step upgrades for every non-highest tier
+    for (let i = 0; i < ordered.length - 1; i += 1) {
+      const resolved = resolveNextUpgradePlan(plans, ordered[i].id);
+      expect(resolved.currentPlan?.id).toBe(ordered[i].id);
+      expect(resolved.nextPlan?.id).toBe(ordered[i + 1].id);
+    }
+
+    // Highest plan returns null (no upgrade message)
+    const highestResolved = resolveNextUpgradePlan(plans, 'plan-whale');
+    expect(highestResolved.currentPlan?.name).toBe('Whale');
+    expect(highestResolved.nextPlan).toBeNull();
+
+    // Custom dynamically added higher tier becomes the next plan for Whale without code changes
+    const withCustomTier = [
+      ...plans,
+      { id: 'plan-galaxy', name: 'Galaxy', description: 'Galaxy', mining_rate: 25, price: 5000, daily_roi: 11, duration_days: 0, is_active: true, sort_order: 10, created_at: now },
+    ];
+    expect(resolveNextUpgradePlan(withCustomTier, 'plan-whale').nextPlan?.name).toBe('Galaxy');
+    expect(resolveNextUpgradePlan(withCustomTier, 'plan-galaxy').nextPlan).toBeNull();
+
+    // Inactive higher plan is skipped; current highest active tier gets null
+    const withInactiveWhale = plans.map((p) => (p.id === 'plan-whale' ? { ...p, is_active: false } : p));
+    expect(resolveNextUpgradePlan(withInactiveWhale, 'plan-ruby').nextPlan).toBeNull();
+
+    // Unknown non-null plan_id without fallback returns null (never guesses lower tier)
+    expect(resolveNextUpgradePlan(plans, 'plan-missing').nextPlan).toBeNull();
+
+    // Price formatting check
+    expect(formatPlanPrice(5)).toBe('5');
+    expect(formatPlanPrice(2500)).toBe('2,500');
+  });
+
+  test('migration 20261210000000, Edge Functions, AdminScreen, and WithdrawScreen enforce setting invariants', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const migrationsDir = path.join(process.cwd(), 'supabase/migrations');
+    const migrationFiles = fs.readdirSync(migrationsDir).filter((name) => name.endsWith('.sql')).sort();
+    const timestamps = migrationFiles.map((name) => name.split('_')[0]);
+    expect(new Set(timestamps).size).toBe(timestamps.length);
+
+    const migrationSql = fs.readFileSync(
+      path.join(migrationsDir, '20261210000000_show_next_plan_upgrade_requirement.sql'),
+      'utf8',
+    );
+    expect(migrationSql).toContain('ADD COLUMN IF NOT EXISTS show_next_plan_upgrade_requirement boolean NOT NULL DEFAULT false');
+    expect(migrationSql).not.toContain('CREATE OR REPLACE FUNCTION public.request_withdrawal');
+
+    expect(PUBLIC_CATALOG_RESOURCES).toContain('withdrawal_settings');
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.withdrawal_settings).toContain('show_next_plan_upgrade_requirement');
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.withdrawal_settings).not.toContain('updated_by');
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.withdrawal_settings).not.toContain('free_withdrawal_enabled');
+    expect(parsePublicCatalogRequest({ initData: 'abc', resource: 'withdrawal_settings' }).ok).toBe(true);
+
+    const publicCatalogSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/public-catalog/index.ts'), 'utf8');
+    expect(publicCatalogSrc).toContain("parsed.resource === 'withdrawal_settings'");
+    expect(publicCatalogSrc).toContain('show_next_plan_upgrade_requirement: false');
+
+    const adminReadSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/admin-read/index.ts'), 'utf8');
+    expect(adminReadSrc).toContain('show_next_plan_upgrade_requirement');
+
+    const adminWithdrawalActionSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/admin-withdrawal-action/index.ts'), 'utf8');
+    expect(adminWithdrawalActionSrc).toContain("body.action === 'update-show-next-plan-upgrade-requirement'");
+    expect(adminWithdrawalActionSrc).toContain('show_next_plan_upgrade_requirement: body.enabled');
+
+    const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+    const freeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Free Withdrawal</h3>');
+    const upgradeIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Show Next Plan Upgrade Requirement</h3>');
+    const minIdx = adminScreenSrc.indexOf('<h3 className="text-base font-semibold text-white">Minimum Withdrawal</h3>');
+    expect(freeIdx).toBeGreaterThan(-1);
+    expect(upgradeIdx).toBeGreaterThan(freeIdx);
+    expect(minIdx).toBeGreaterThan(upgradeIdx);
+
+    const withdrawScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/WithdrawScreen.tsx'), 'utf8');
+    expect(withdrawScreenSrc).toContain('resolveNextUpgradePlan');
+    expect(withdrawScreenSrc).toContain('showNextPlanUpgradeNotice');
+    expect(withdrawScreenSrc).toContain('confirming || withdrawalInitiated');
+    // Upgrade prompt must never disable Confirm Withdrawal or Request Withdrawal buttons
+    expect(withdrawScreenSrc).not.toContain('showNextPlanUpgradeNotice ||');
+    expect(withdrawScreenSrc).not.toContain('Boolean(nextPlan)');
+
+    const dashboardScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/DashboardScreen.tsx'), 'utf8');
+    expect(dashboardScreenSrc).not.toContain('show_next_plan_upgrade_requirement');
+    expect(dashboardScreenSrc).not.toContain('next_plan_upgrade');
+  });
+});
+
 

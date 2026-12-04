@@ -165,6 +165,9 @@ export type Translations = {
   processing_dots: string;
   withdrawals_manual_note: string;
   withdrawal_timing_note: string;
+  next_plan_upgrade_title: string;
+  next_plan_upgrade_desc: string;
+  next_plan_upgrade_desc_no_current: string;
   approved: string;
   paid: string;
   rejected: string;
@@ -534,6 +537,9 @@ const en: Translations = {
   processing_dots: 'Processing...',
   withdrawals_manual_note: 'Verify your wallet address carefully.',
   withdrawal_timing_note: 'Your withdrawal is under review.',
+  next_plan_upgrade_title: 'Next Plan Upgrade Requirement',
+  next_plan_upgrade_desc: 'Your current plan is {currentPlan}. Upgrade to {nextPlan} ({price} TON) to meet the next plan upgrade requirement.',
+  next_plan_upgrade_desc_no_current: 'Upgrade to {nextPlan} ({price} TON) to meet the next plan upgrade requirement.',
   approved: 'Approved',
   paid: 'Paid',
   rejected: 'Rejected',
@@ -889,6 +895,9 @@ const ru: Translations = {
   processing_dots: 'Обработка...',
   withdrawals_manual_note: 'Внимательно проверьте адрес кошелька.',
   withdrawal_timing_note: 'Ваш вывод находится на рассмотрении.',
+  next_plan_upgrade_title: 'Требование повышения тарифа',
+  next_plan_upgrade_desc: 'Ваш текущий тариф — {currentPlan}. Перейдите на {nextPlan} ({price} TON), чтобы выполнить требование следующего тарифа.',
+  next_plan_upgrade_desc_no_current: 'Перейдите на {nextPlan} ({price} TON), чтобы выполнить требование следующего тарифа.',
   approved: 'Одобрено',
   paid: 'Выплачено',
   rejected: 'Отклонено',
@@ -1244,6 +1253,9 @@ const es: Translations = {
   processing_dots: 'Procesando...',
   withdrawals_manual_note: 'Verifica tu dirección cuidadosamente.',
   withdrawal_timing_note: 'Tu retiro está en revisión.',
+  next_plan_upgrade_title: 'Requisito de mejora al siguiente plan',
+  next_plan_upgrade_desc: 'Tu plan actual es {currentPlan}. Actualiza a {nextPlan} ({price} TON) para cumplir con el requisito del siguiente plan.',
+  next_plan_upgrade_desc_no_current: 'Actualiza a {nextPlan} ({price} TON) para cumplir con el requisito del siguiente plan.',
   approved: 'Aprobado',
   paid: 'Pagado',
   rejected: 'Rechazado',

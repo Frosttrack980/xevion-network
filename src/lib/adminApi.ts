@@ -896,14 +896,22 @@ export async function updateDepositSettings(
 export type WithdrawalSettings = {
   id: number;
   free_withdrawal_enabled: boolean;
+  show_next_plan_upgrade_requirement: boolean;
   minimum_withdrawal_ton: number;
   updated_at: string | null;
   updated_by: string | null;
+  schemaOutdated?: boolean;
 };
 
 export async function fetchWithdrawalSettings(): Promise<WithdrawalSettings | null> {
-  const result = await adminRead<{ withdrawalSettings: WithdrawalSettings | null }>('withdrawal-settings');
-  return result.data?.withdrawalSettings ?? null;
+  const result = await adminRead<{ withdrawalSettings: WithdrawalSettings | null; schemaOutdated?: boolean }>('withdrawal-settings');
+  const settings = result.data?.withdrawalSettings ?? null;
+  if (!settings) return null;
+  return {
+    ...settings,
+    show_next_plan_upgrade_requirement: Boolean(settings.show_next_plan_upgrade_requirement),
+    schemaOutdated: Boolean(result.data?.schemaOutdated),
+  };
 }
 
 export async function updateFreeWithdrawal(
@@ -922,6 +930,25 @@ export async function updateFreeWithdrawal(
   } catch (error) {
     console.error('free withdrawal update failed', error);
     return { error: 'Could not update free withdrawal. Please try again.' };
+  }
+}
+
+export async function updateShowNextPlanUpgradeRequirement(
+  enabled: boolean,
+  updatedBy?: string,
+): Promise<{ error: string | null; settings?: WithdrawalSettings }> {
+  const adminSecret = getAdminSecret();
+  if (!adminSecret) return { error: 'Not authenticated' };
+  try {
+    const { data, error } = await supabase.functions.invoke('admin-withdrawal-action', {
+      body: { action: 'update-show-next-plan-upgrade-requirement', enabled, updatedBy: updatedBy ?? 'admin' },
+      headers: { 'x-admin-secret': adminSecret },
+    });
+    if (error || data?.error) return { error: await getFunctionError(error, data, 'Could not update next plan upgrade requirement setting.') };
+    return { error: null, settings: data?.withdrawalSettings as WithdrawalSettings | undefined };
+  } catch (error) {
+    console.error('show next plan upgrade requirement update failed', error);
+    return { error: 'Could not update next plan upgrade requirement setting. Please try again.' };
   }
 }
 

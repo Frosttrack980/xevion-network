@@ -534,9 +534,21 @@ Deno.serve(async (req: Request) => {
     if (resource === 'withdrawal-settings') {
       const { data: settings, error: settingsError } = await supabase
         .from('withdrawal_settings')
-        .select('id, free_withdrawal_enabled, minimum_withdrawal_ton, updated_at, updated_by')
+        .select('id, free_withdrawal_enabled, show_next_plan_upgrade_requirement, minimum_withdrawal_ton, updated_at, updated_by')
         .eq('id', 1)
         .maybeSingle();
+      if (settingsError?.code === '42703') {
+        const { data: fallbackSettings, error: fallbackError } = await supabase
+          .from('withdrawal_settings')
+          .select('id, free_withdrawal_enabled, minimum_withdrawal_ton, updated_at, updated_by')
+          .eq('id', 1)
+          .maybeSingle();
+        if (fallbackError) return response({ error: 'Could not load withdrawal settings' }, 500);
+        return response({
+          withdrawalSettings: fallbackSettings ? { ...fallbackSettings, show_next_plan_upgrade_requirement: false } : null,
+          schemaOutdated: true,
+        });
+      }
       if (settingsError) return response({ error: 'Could not load withdrawal settings' }, 500);
       return response({ withdrawalSettings: settings ?? null });
     }

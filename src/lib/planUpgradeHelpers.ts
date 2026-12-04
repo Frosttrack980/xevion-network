@@ -1,0 +1,52 @@
+import type { InvestmentPlan } from './supabase';
+
+export function sortPlansByHierarchy(plans: readonly InvestmentPlan[]): InvestmentPlan[] {
+  return plans
+    .filter((plan) => plan.is_active !== false)
+    .slice()
+    .sort((a, b) => {
+      const orderDiff = (a.sort_order ?? 0) - (b.sort_order ?? 0);
+      if (orderDiff !== 0) return orderDiff;
+      const priceDiff = a.price - b.price;
+      if (priceDiff !== 0) return priceDiff;
+      return a.mining_rate - b.mining_rate;
+    });
+}
+
+export function resolveNextUpgradePlan(
+  plans: readonly InvestmentPlan[],
+  currentPlanId: string | null | undefined,
+  fallbackCurrentPlan?: InvestmentPlan | null,
+): { currentPlan: InvestmentPlan | null; nextPlan: InvestmentPlan | null } {
+  const ordered = sortPlansByHierarchy(plans);
+  if (ordered.length === 0) {
+    return { currentPlan: null, nextPlan: null };
+  }
+
+  let currentPlan: InvestmentPlan | null = null;
+  if (currentPlanId) {
+    currentPlan =
+      ordered.find((plan) => plan.id === currentPlanId)
+      ?? (fallbackCurrentPlan && fallbackCurrentPlan.id === currentPlanId ? fallbackCurrentPlan : null);
+
+    // If user has an assigned plan_id that could not be resolved yet, do not guess a lower tier.
+    if (!currentPlan) {
+      return { currentPlan: null, nextPlan: null };
+    }
+  } else {
+    currentPlan = ordered.find((plan) => plan.price <= 0) ?? null;
+  }
+
+  const currentPrice = currentPlan ? currentPlan.price : 0;
+  const currentIndex = currentPlan ? ordered.findIndex((plan) => plan.id === currentPlan.id) : -1;
+
+  const candidates = currentIndex >= 0 ? ordered.slice(currentIndex + 1) : ordered;
+  const nextPlan = candidates.find((plan) => plan.price > currentPrice) ?? null;
+
+  return { currentPlan, nextPlan };
+}
+
+export function formatPlanPrice(price: number): string {
+  if (!Number.isFinite(price)) return '0';
+  return Number.isInteger(price) ? price.toLocaleString('en-US') : String(Number(price.toFixed(4)));
+}

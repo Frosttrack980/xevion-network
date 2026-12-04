@@ -3,16 +3,26 @@ import { useProfile } from '@/hooks/useProfile';
 import { useWallet } from '@/hooks/useWallet';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
-import { submitWithdrawal, fetchWithdrawalRequests, fetchWithdrawalMinimum, type WithdrawalErrorCode } from '@/lib/api';
+import {
+  submitWithdrawal,
+  fetchWithdrawalRequests,
+  fetchWithdrawalMinimum,
+  fetchWithdrawalDisplaySettings,
+  fetchInvestmentPlansResult,
+  fetchInvestmentPlanById,
+  type WithdrawalErrorCode,
+} from '@/lib/api';
 import { haptic } from '@/lib/telegram';
 import { formatBalance, isValidTonAddress, toUserFriendlyAddress } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
-import type { WithdrawalRequest } from '@/lib/supabase';
+import { getPlanName } from '@/lib/planNames';
+import { resolveNextUpgradePlan, formatPlanPrice } from '@/lib/planUpgradeHelpers';
+import type { InvestmentPlan, WithdrawalRequest } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
 import { resolveWalletErrorMessage } from '@/lib/walletHelpers';
 import {
   ArrowLeft, Wallet, Check, Copy, AlertCircle,
-  Clock, XCircle, Loader2,
+  Clock, XCircle, Loader2, ArrowUpCircle,
 } from 'lucide-react';
 
 
@@ -46,7 +56,7 @@ function withdrawalErrorText(code: WithdrawalErrorCode, t: ReturnType<typeof use
 export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { onBack: () => void; focusRequestId?: string; isActive?: boolean }) {
   const { profile, refresh } = useProfile();
   const { connected, walletAddress, rawAddress, connect, walletError } = useWallet();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { play } = useSound();
 
   // Withdrawal state
@@ -54,31 +64,62 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
   const [wallet, setWallet] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [withdrawalInitiated, setWithdrawalInitiated] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [requests, setRequests] = useState<WithdrawalRequest[]>([]);
   const [walletCopied, setWalletCopied] = useState(false);
   const [copiedHistoryField, setCopiedHistoryField] = useState<string | null>(null);
   const [minWithdrawal, setMinWithdrawal] = useState<number | null | undefined>(undefined);
+  const [showNextPlanUpgrade, setShowNextPlanUpgrade] = useState(false);
+  const [plans, setPlans] = useState<InvestmentPlan[]>([]);
+  const [fallbackCurrentPlan, setFallbackCurrentPlan] = useState<InvestmentPlan | null>(null);
   const [historyError, setHistoryError] = useState(false);
 
   const tonBalance = profile?.ton_balance ?? 0;
   const eligibleTon = profile?.eligible_ton ?? 0;
   const loadMinimum = useCallback(async () => {
-    const minimum = await fetchWithdrawalMinimum();
+    const [displaySettings, rpcMinimum] = await Promise.all([
+      fetchWithdrawalDisplaySettings(true),
+      fetchWithdrawalMinimum(),
+    ]);
+    const minimum = displaySettings?.minimum_withdrawal_ton ?? rpcMinimum ?? null;
     setMinWithdrawal(minimum);
+    setShowNextPlanUpgrade(Boolean(displaySettings?.show_next_plan_upgrade_requirement));
     return minimum;
   }, []);
 
-  // Load withdrawal requests
+  const loadPlanHierarchy = useCallback(async () => {
+    const result = await fetchInvestmentPlansResult();
+    if (!result.error) {
+      setPlans(result.data);
+      if (profile?.plan_id && !result.data.some((plan) => plan.id === profile.plan_id)) {
+        const currentResult = await fetchInvestmentPlanById(profile.plan_id);
+        setFallbackCurrentPlan(currentResult.data);
+      } else {
+        setFallbackCurrentPlan(null);
+      }
+    }
+  }, [profile?.plan_id]);
+
+  const profileId = profile?.id;
+  const profileTgId = profile?.tg_id;
+
+  // Load withdrawal requests and settings
   useEffect(() => {
-    if (!profile || !isActive) return;
+    if (!isActive) {
+      setWithdrawalInitiated(false);
+      setConfirming(false);
+      return;
+    }
+    if (!profileId || profileTgId === undefined) return;
     let active = true;
     let lastResumeAt = 0;
     void refresh();
     void loadMinimum();
+    void loadPlanHierarchy();
     const loadRequests = async () => {
-      const data = await fetchWithdrawalRequests(profile.id, profile.tg_id);
+      const data = await fetchWithdrawalRequests(profileId, profileTgId);
       if (!active) return;
       if (data) {
         setRequests(data);
@@ -102,6 +143,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       void refresh();
       void loadRequests();
       void loadMinimum();
+      void loadPlanHierarchy();
     };
     document.addEventListener('visibilitychange', refreshOnResume);
     window.addEventListener('focus', refreshOnResume);
@@ -111,7 +153,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       document.removeEventListener('visibilitychange', refreshOnResume);
       window.removeEventListener('focus', refreshOnResume);
     };
-  }, [profile?.id, profile?.tg_id, isActive, refresh, loadMinimum]);
+  }, [profileId, profileTgId, isActive, refresh, loadMinimum, loadPlanHierarchy]);
 
   useEffect(() => {
     if (focusRequestId && requests.length > 0) {
@@ -146,6 +188,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
 
   const handleSubmit = async () => {
     if (!profile) return;
+    setWithdrawalInitiated(true);
 
     if (!connected || !rawAddress) {
       haptic('error');
@@ -177,7 +220,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       setError(t.wd_err_wallet_mismatch);
       return;
     }
-    const minimum = await loadMinimum();
+    const [minimum] = await Promise.all([loadMinimum(), loadPlanHierarchy()]);
     if (minimum === null) {
       haptic('error');
       play('error');
@@ -223,6 +266,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       haptic('success');
       play('success');
       setSuccess(true);
+      setWithdrawalInitiated(false);
       await refresh();
       const data = await fetchWithdrawalRequests(profile.id, profile.tg_id);
       if (data) {
@@ -238,6 +282,28 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
 
   if (!profile) return null;
 
+  const { currentPlan, nextPlan } = resolveNextUpgradePlan(plans, profile.plan_id, fallbackCurrentPlan);
+  const showNextPlanUpgradeNotice = Boolean(
+    showNextPlanUpgrade
+    && nextPlan
+    && (confirming || withdrawalInitiated)
+    && !success,
+  );
+  const nextPlanUpgradeNotice = showNextPlanUpgradeNotice && nextPlan ? (
+    <div className="flex items-start gap-2.5 mb-4 text-amber-200 bg-amber-500/10 border border-amber-500/25 rounded-2xl p-3.5">
+      <ArrowUpCircle size={17} className="text-amber-400 flex-shrink-0 mt-0.5" />
+      <div className="min-w-0">
+        <p className="text-xs font-semibold text-amber-300">{t.next_plan_upgrade_title}</p>
+        <p className="text-xs text-amber-200/90 mt-0.5 leading-relaxed">
+          {(currentPlan ? t.next_plan_upgrade_desc : t.next_plan_upgrade_desc_no_current)
+            .replace('{currentPlan}', currentPlan ? getPlanName(currentPlan.name, lang) : '')
+            .replace('{nextPlan}', getPlanName(nextPlan.name, lang))
+            .replace('{price}', formatPlanPrice(nextPlan.price))}
+        </p>
+      </div>
+    </div>
+  ) : null;
+
   // === Success screens ===
   if (success) {
     return (
@@ -251,7 +317,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
             {t.withdrawal_requested_desc.replace('{amount}', formatBalance(amountNum))}
           </p>
           <button
-            onClick={() => { setSuccess(false); setAmount(''); onBack(); }}
+            onClick={() => { setSuccess(false); setWithdrawalInitiated(false); setAmount(''); onBack(); }}
             className="w-full py-3 rounded-xl btn-aurevix-primary font-bold btn-press"
           >
             {t.done}
@@ -266,7 +332,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
     return (
       <PageShell>
         <div className="flex items-center gap-3 mb-6">
-          <button onClick={() => setConfirming(false)} className="p-2 rounded-xl glass-card btn-press">
+          <button onClick={() => { setConfirming(false); setWithdrawalInitiated(false); }} className="p-2 rounded-xl glass-card btn-press">
             <ArrowLeft size={20} className="text-aurevix-sky" />
           </button>
           <h1 className="text-2xl font-bold gradient-text">{t.confirm_withdrawal}</h1>
@@ -286,6 +352,8 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
             <span className="text-base font-semibold text-aurevix-sky text-right">TON</span>
           </div>
         </div>
+
+        {nextPlanUpgradeNotice}
 
         {error && (
           <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
@@ -310,7 +378,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
   return (
     <PageShell>
       <div className="flex items-center gap-3 mb-6">
-        <button onClick={onBack} className="p-2 rounded-xl glass-card btn-press">
+        <button onClick={() => { setWithdrawalInitiated(false); onBack(); }} className="p-2 rounded-xl glass-card btn-press">
           <ArrowLeft size={20} className="text-aurevix-sky" />
         </button>
         <h1 className="text-2xl font-bold gradient-text">{t.withdraw_title}</h1>
@@ -407,6 +475,8 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
           <div className="flex justify-between gap-3 text-xs"><span className="text-gray-500 shrink-0">{t.network}</span><span className="text-white text-right">TON</span></div>
         </div>
       )}
+
+      {nextPlanUpgradeNotice}
 
       {error && (
         <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
