@@ -56,7 +56,7 @@ function withdrawalErrorText(code: WithdrawalErrorCode, t: ReturnType<typeof use
     case 'FREE_MEMBER_BLOCKED': return t.deposit_required_withdraw;
     case 'NEXT_PLAN_UPGRADE_REQUIRED': return t.next_plan_upgrade_title;
     case 'TASK_COMPLETION_REQUIRED': return t.task_completion_required_title;
-    case 'TASK_UPGRADE_REQUIRED': return t.task_upgrade_required_title;
+    case 'TASK_UPGRADE_REQUIRED': return t.task_completion_required_title;
     case 'TELEGRAM_REQUIRED': return t.wd_err_telegram;
     case 'IDENTITY_UNVERIFIED': return t.wd_err_identity;
     case 'SERVICE_UNAVAILABLE': return t.wd_err_unavailable;
@@ -755,7 +755,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
     <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
       <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
       <div className="min-w-0">
-        <p className="text-sm font-semibold">{t.task_upgrade_required_title}</p>
+        <p className="text-sm font-semibold">{t.task_completion_required_title}</p>
         <p className="text-sm mt-0.5">
           {formatTaskRequirementMessage(
             t.task_upgrade_required_desc_one,

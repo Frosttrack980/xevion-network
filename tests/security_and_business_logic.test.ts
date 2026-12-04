@@ -3084,7 +3084,8 @@ describe('Show Next Plan Upgrade Requirement withdrawal setting', () => {
     expect(apiSrc).toContain('nextPlanPrice');
 
     expect(translations.en.deposit_required_withdraw).toBe('Deposit required to unlock withdrawals. Make your first deposit to withdraw TON.');
-    expect(translations.en.next_plan_upgrade_title).toBe('Next Plan Upgrade Required');
+    expect(translations.en.next_plan_upgrade_title).toBe('Plan Upgrade Required');
+    expect(translations.en.next_plan_upgrade_title).not.toBe('Next Plan Upgrade Required');
     const renderedRuby = translations.en.next_plan_upgrade_desc
       .replace('{currentPlan}', 'Ruby')
       .replace('{nextPlan}', 'Whale')
@@ -5205,7 +5206,10 @@ describe('Task Upgrade Requirement withdrawal setting & enforcement', () => {
     expect(withdrawScreenSrc).toContain('formatTaskRequirementMessage');
     expect(withdrawScreenSrc).toContain('showTaskUpgradeNotice');
     expect(withdrawScreenSrc).toContain("result.error === 'TASK_UPGRADE_REQUIRED'");
-    expect(withdrawScreenSrc).toContain('t.task_upgrade_required_title');
+    expect(withdrawScreenSrc).toContain("case 'TASK_COMPLETION_REQUIRED': return t.task_completion_required_title;");
+    expect(withdrawScreenSrc).toContain("case 'TASK_UPGRADE_REQUIRED': return t.task_completion_required_title;");
+    expect(withdrawScreenSrc).not.toContain('t.task_upgrade_required_title');
+    expect(withdrawScreenSrc).toContain('t.next_plan_upgrade_title');
 
     // Warning render priority in WithdrawScreen: Task Completion -> Task Upgrade -> Plan Upgrade
     const wsTaskCompIdx = withdrawScreenSrc.indexOf('showTaskCompletionNotice ? (');
@@ -5215,9 +5219,25 @@ describe('Task Upgrade Requirement withdrawal setting & enforcement', () => {
     expect(wsTaskUpgradeIdx).toBeGreaterThan(wsTaskCompIdx);
     expect(wsPlanUpgradeIdx).toBeGreaterThan(wsTaskUpgradeIdx);
 
-    // All 3 translations exist and carry {completed}/{required} placeholders
+    // Both Task Completion and Task Upgrade sections in WithdrawScreen display t.task_completion_required_title
+    const taskCompCard = withdrawScreenSrc.slice(wsTaskCompIdx, wsTaskUpgradeIdx);
+    const taskUpgradeCard = withdrawScreenSrc.slice(wsTaskUpgradeIdx, wsPlanUpgradeIdx);
+    expect(taskCompCard).toContain('{t.task_completion_required_title}');
+    expect(taskUpgradeCard).toContain('{t.task_completion_required_title}');
+
+    // All 3 translations match Task Completion title, use Plan Upgrade Required, and carry {completed}/{required} placeholders
+    expect(translations.en.task_completion_required_title).toBe('Task Completion Required');
+    expect(translations.en.task_upgrade_required_title).toBe('Task Completion Required');
+    expect(translations.en.next_plan_upgrade_title).toBe('Plan Upgrade Required');
+    expect(translations.ru.next_plan_upgrade_title).toBe('Требуется повышение тарифа');
+    expect(translations.es.next_plan_upgrade_title).toBe('Se requiere mejorar de plan');
+
     for (const locale of ['en', 'ru', 'es'] as const) {
-      expect(translations[locale].task_upgrade_required_title.length).toBeGreaterThan(5);
+      expect(translations[locale].task_upgrade_required_title).toBe(
+        translations[locale].task_completion_required_title,
+      );
+      expect(translations[locale].task_upgrade_required_title).not.toContain('Task Upgrade Required');
+      expect(translations[locale].next_plan_upgrade_title).not.toContain('Next Plan Upgrade Required');
       expect(translations[locale].task_upgrade_required_desc_one).toContain('{required}');
       expect(translations[locale].task_upgrade_required_desc_one).toContain('{completed}');
       expect(translations[locale].task_upgrade_required_desc).toContain('{required}');
