@@ -250,14 +250,14 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
             </button>
             <button
               onClick={() => { haptic('medium'); play('tap'); onNavigate('swap'); }}
-              className="min-w-0 flex items-center justify-center gap-1.5 rounded-xl border border-aurevix-silver/25 bg-navy-100/70 px-2 py-2.5 text-xs font-semibold text-aurevix-silver hover:border-aurevix-electric/40 btn-press"
+              className="min-w-0 flex items-center justify-center gap-1.5 rounded-xl btn-aurevix-primary px-2 py-2.5 text-xs font-semibold btn-press"
             >
               <ArrowDownUp size={15} className="shrink-0" />
               <span className="truncate">{t.swap_mnx_ton}</span>
             </button>
             <button
               onClick={() => { haptic('medium'); play('tap'); onNavigate('withdraw'); }}
-              className="min-w-0 flex items-center justify-center gap-1.5 rounded-xl border border-aurevix-electric/35 bg-aurevix-electric/10 px-2 py-2.5 text-xs font-semibold text-aurevix-sky hover:bg-aurevix-electric/15 btn-press"
+              className="min-w-0 flex items-center justify-center gap-1.5 rounded-xl btn-aurevix-primary px-2 py-2.5 text-xs font-semibold btn-press"
             >
               <ArrowUpFromLine size={15} className="shrink-0" />
               <span className="truncate">{t.withdraw}</span>
