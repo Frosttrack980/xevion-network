@@ -419,7 +419,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
     </div>
 
     {swapsDisabled && (
-      <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+      <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs font-medium text-amber-200">
         <AlertCircle size={15} className="shrink-0 text-amber-400" />
         <span>{t.swap_disabled_notice}</span>
       </div>

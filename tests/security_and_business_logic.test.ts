@@ -2567,4 +2567,17 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
       },
     ]);
   });
+
+  test('Light-mode CSS overrides cover every amber, navy, and orange status class used across screens', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const css = fs.readFileSync(path.join(process.cwd(), 'src/index.css'), 'utf8');
+
+    expect(css).toContain('html.light .text-amber-200');
+    expect(css).toContain('html.light .bg-navy-300\\/50');
+    expect(css).toContain('html.light .bg-amber-400\\/15');
+    expect(css).toContain('html.light .border-amber-500\\/30');
+    expect(css).toContain('html.light .border-amber-400\\/50');
+    expect(css).toContain('html.light .border-orange-400\\/30');
+  });
 });

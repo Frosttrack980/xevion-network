@@ -538,10 +538,12 @@ html.light .text-yellow-400,
 html.light .text-yellow-400\/80 {
   color: #854D0E !important;
 }
+html.light .text-amber-100,
+html.light .text-amber-200,
 html.light .text-amber-300,
 html.light .text-amber-400,
 html.light .text-amber-400\/90 {
-  color: #92400E !important;
+  color: #78350F !important;
 }
 html.light .text-orange-300,
 html.light .text-orange-300\/90,
@@ -685,6 +687,8 @@ html.light .bg-navy-100\/85 {
 html.light .bg-navy-200 {
   background-color: #FFFFFF !important;
 }
+html.light .bg-navy-200\/40,
+html.light .bg-navy-200\/50,
 html.light .bg-navy-200\/70 {
   background-color: #F2F6FC !important;
 }
@@ -694,9 +698,12 @@ html.light .bg-navy-200\/95 {
 html.light .bg-navy-300 {
   background-color: #EAF0F8 !important;
 }
+html.light .bg-navy-300\/40,
+html.light .bg-navy-300\/50,
 html.light .bg-navy-300\/60,
 html.light .bg-navy-300\/70,
 html.light .bg-navy-300\/75,
+html.light .bg-navy-300\/80,
 html.light .bg-navy-300\/90 {
   background-color: #EEF3FA !important;
 }
@@ -903,8 +910,9 @@ html.light .bg-orange-500\/10 {
   background-color: rgba(154, 52, 18, 0.10) !important;
 }
 html.light .border-orange-400\/20,
+html.light .border-orange-400\/30,
 html.light .border-orange-500\/20 {
-  border-color: rgba(154, 52, 18, 0.28) !important;
+  border-color: rgba(154, 52, 18, 0.30) !important;
 }
 html.light .bg-blue-500\/20 {
   background-color: rgba(29, 78, 216, 0.12) !important;
@@ -914,22 +922,25 @@ html.light .bg-gray-500\/20 {
   background-color: rgba(71, 85, 105, 0.11) !important;
 }
 html.light .bg-amber-400\/5 {
-  background-color: rgba(146, 64, 14, 0.07) !important;
+  background-color: rgba(180, 83, 9, 0.07) !important;
 }
 html.light .bg-amber-400\/10,
 html.light .bg-amber-500\/10 {
-  background-color: rgba(146, 64, 14, 0.10) !important;
+  background-color: rgba(180, 83, 9, 0.10) !important;
 }
+html.light .bg-amber-400\/15,
 html.light .bg-amber-500\/15 {
-  background-color: rgba(146, 64, 14, 0.14) !important;
+  background-color: rgba(180, 83, 9, 0.14) !important;
 }
 html.light .border-amber-400\/25,
 html.light .border-amber-400\/30,
 html.light .border-amber-400\/35,
 html.light .border-amber-400\/40,
+html.light .border-amber-400\/50,
 html.light .border-amber-500\/20,
-html.light .border-amber-500\/25 {
-  border-color: rgba(146, 64, 14, 0.30) !important;
+html.light .border-amber-500\/25,
+html.light .border-amber-500\/30 {
+  border-color: rgba(180, 83, 9, 0.34) !important;
 }
 html.light .bg-black\/20 {
   background-color: rgba(16, 27, 48, 0.05) !important;
