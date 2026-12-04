@@ -37,6 +37,7 @@ import {
 } from '@/lib/swapHelpers';
 import { invalidateSwapSettingsCache } from '@/lib/api';
 import type { Transaction, Task, Referral, InvestmentPlan, UserPlan, SpinHistory, SpinPrize } from '@/lib/supabase';
+import { getTaskRewardCurrency, type TaskRewardCurrency } from '@/lib/tasks';
 import { AdminReferralHistory } from '@/components/AdminReferralHistory';
 import { formatBalance, formatDateTime, toUserFriendlyAddress } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
@@ -3672,9 +3673,18 @@ function TransactionsTab({ onUserOpen }: { onUserOpen: (profileId: string) => vo
                 </p>
                 {tx.description && <p className="text-[10px] text-gray-600 mt-0.5 truncate">{tx.description}</p>}
               </div>
-              <span className={`text-sm font-bold flex-shrink-0 ${tx.amount >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                {tx.amount >= 0 ? '+' : ''}{formatBalance(tx.amount)}
-              </span>
+              {(() => {
+                const txCurrency = tx.token
+                  ? (tx.token.toUpperCase() === 'MNX' ? 'AVX' : tx.token.toUpperCase())
+                  : tx.type === 'task' || tx.type === 'daily' || tx.type === 'spin' || tx.type === 'mining'
+                  ? 'AVX'
+                  : null;
+                return (
+                  <span className={`text-sm font-bold flex-shrink-0 ${tx.amount >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                    {tx.amount >= 0 ? '+' : ''}{formatBalance(tx.amount)}{txCurrency ? ` ${txCurrency}` : ''}
+                  </span>
+                );
+              })()}
             </div>
           ))}
         </div>
@@ -3688,6 +3698,7 @@ function TasksTab() {
   const [loading, setLoading] = useState(true);
   const [section, setSection] = useState<'active' | 'inactive'>('active');
   const [editReward, setEditReward] = useState('');
+  const [editRewardCurrency, setEditRewardCurrency] = useState<TaskRewardCurrency>('AVX');
   const [editError, setEditError] = useState<string | null>(null);
   const [editingTask, setEditingTask] = useState<(Task & { completion_count?: number }) | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -3715,6 +3726,7 @@ function TasksTab() {
       verificationChannelUsername?: string | null;
       ensureInviteLink?: boolean;
       reward?: number;
+      rewardCurrency?: TaskRewardCurrency;
     };
   } | null>(null);
 
@@ -3722,6 +3734,7 @@ function TasksTab() {
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [newReward, setNewReward] = useState('0.5');
+  const [newRewardCurrency, setNewRewardCurrency] = useState<TaskRewardCurrency>('AVX');
   const [newIcon, setNewIcon] = useState('check-square');
   const [newVerificationType, setNewVerificationType] = useState('');
   const [newRequirement, setNewRequirement] = useState('1');
@@ -3763,6 +3776,7 @@ function TasksTab() {
     setNewTitle('');
     setNewDescription('');
     setNewReward('0.5');
+    setNewRewardCurrency('AVX');
     setNewIcon('check-square');
     setNewVerificationType('');
     setNewRequirement('1');
@@ -3784,7 +3798,7 @@ function TasksTab() {
     }
     const reward = Number(newReward);
     if (!Number.isFinite(reward) || reward <= 0 || reward > 1000) {
-      setCreateError('Reward must be greater than 0 and up to 1000 AVX.');
+      setCreateError(`Reward must be greater than 0 and up to 1000 ${newRewardCurrency}.`);
       return;
     }
     const sortOrder = Number(newSortOrder);
@@ -3808,6 +3822,7 @@ function TasksTab() {
       title,
       description: newDescription.trim() || null,
       reward,
+      rewardCurrency: newRewardCurrency,
       icon: newIcon,
       sortOrder,
       isActive: newIsActive,
@@ -3869,6 +3884,7 @@ function TasksTab() {
     setEditChannelId(task.verification_channel_id ?? '');
     setEditChannelUsername(task.verification_channel_username ?? '');
     setEditReward(String(task.reward));
+    setEditRewardCurrency(getTaskRewardCurrency(task.reward_currency));
     setEditError(null);
     setTaskNotice(null);
   };
@@ -3887,6 +3903,7 @@ function TasksTab() {
       verificationChannelUsername?: string | null;
       ensureInviteLink?: boolean;
       reward?: number;
+      rewardCurrency?: TaskRewardCurrency;
     },
   ) => {
     setTaskSaving(true);
@@ -3916,6 +3933,7 @@ function TasksTab() {
       verificationChannelUsername?: string | null;
       ensureInviteLink?: boolean;
       reward?: number;
+      rewardCurrency?: TaskRewardCurrency;
     } = {};
     const title = editTitle.trim();
     if (!title) {
@@ -3963,10 +3981,13 @@ function TasksTab() {
     }
     const reward = Number(editReward);
     if (!Number.isFinite(reward) || reward <= 0 || reward > 1000) {
-      setEditError('Reward must be greater than 0 and up to 1000 AVX.');
+      setEditError(`Reward must be greater than 0 and up to 1000 ${editRewardCurrency}.`);
       return;
     }
     if (reward !== Number(editingTask.reward)) updates.reward = reward;
+    if (editRewardCurrency !== getTaskRewardCurrency(editingTask.reward_currency)) {
+      updates.rewardCurrency = editRewardCurrency;
+    }
     const hasChannel = nextVerificationType === 'channel_join' || nextVerificationType === 'channel_join_request';
     const channelId = editChannelId.trim();
     if (hasChannel && !/^-?\d{5,20}$/.test(channelId)) {
@@ -4056,7 +4077,9 @@ function TasksTab() {
                     })()}
                     <span className="text-sm font-medium text-white break-words">{t.title}</span>
                   </div>
-                  <span className="text-sm font-bold text-emerald-400 flex-shrink-0">+{formatBalance(t.reward)}</span>
+                  <span className="text-sm font-bold text-emerald-400 flex-shrink-0">
+                    +{formatBalance(t.reward)} {getTaskRewardCurrency(t.reward_currency)}
+                  </span>
                 </div>
                 {t.description && <p className="text-xs text-gray-500 mb-2 break-words">{t.description}</p>}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-gray-500">
@@ -4145,7 +4168,7 @@ function TasksTab() {
               />
               <div className="grid grid-cols-2 gap-3 mb-3">
                 <div>
-                  <label className="text-xs text-gray-400 mb-1 block">Reward (AVX)</label>
+                  <label className="text-xs text-gray-400 mb-1 block">Reward Amount</label>
                   <input
                     value={newReward}
                     onChange={(event) => { setNewReward(event.target.value); setCreateError(null); }}
@@ -4155,16 +4178,25 @@ function TasksTab() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs text-gray-400 mb-1 block">Sort Order</label>
-                  <input
-                    value={newSortOrder}
-                    onChange={(event) => setNewSortOrder(event.target.value)}
-                    inputMode="numeric"
-                    placeholder="100"
+                  <label className="text-xs text-gray-400 mb-1 block">Reward Currency</label>
+                  <select
+                    value={newRewardCurrency}
+                    onChange={(event) => { setNewRewardCurrency(getTaskRewardCurrency(event.target.value)); setCreateError(null); }}
                     className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
-                  />
+                  >
+                    <option value="AVX">AVX</option>
+                    <option value="TON">TON</option>
+                  </select>
                 </div>
               </div>
+              <label className="text-xs text-gray-400 mb-1 block">Sort Order</label>
+              <input
+                value={newSortOrder}
+                onChange={(event) => setNewSortOrder(event.target.value)}
+                inputMode="numeric"
+                placeholder="100"
+                className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+              />
               <div className="grid grid-cols-2 gap-3 mb-3">
                 <div>
                   <label className="text-xs text-gray-400 mb-1 block">Icon</label>
@@ -4293,9 +4325,9 @@ function TasksTab() {
                 maxLength={300}
                 className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
               />
-              <div className="grid grid-cols-2 gap-3 mb-1">
+              <div className="grid grid-cols-2 gap-3 mb-3">
                 <div>
-                  <label className="text-xs text-gray-400 mb-1 block">Reward (AVX)</label>
+                  <label className="text-xs text-gray-400 mb-1 block">Reward Amount</label>
                   <input
                     value={editReward}
                     onChange={(event) => { setEditReward(event.target.value); setEditError(null); }}
@@ -4305,16 +4337,25 @@ function TasksTab() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs text-gray-400 mb-1 block">Sort Order</label>
-                  <input
-                    value={editSortOrder}
-                    onChange={(event) => { setEditSortOrder(event.target.value); setEditError(null); }}
-                    inputMode="numeric"
-                    placeholder="100"
+                  <label className="text-xs text-gray-400 mb-1 block">Reward Currency</label>
+                  <select
+                    value={editRewardCurrency}
+                    onChange={(event) => { setEditRewardCurrency(getTaskRewardCurrency(event.target.value)); setEditError(null); }}
                     className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
-                  />
+                  >
+                    <option value="AVX">AVX</option>
+                    <option value="TON">TON</option>
+                  </select>
                 </div>
               </div>
+              <label className="text-xs text-gray-400 mb-1 block">Sort Order</label>
+              <input
+                value={editSortOrder}
+                onChange={(event) => { setEditSortOrder(event.target.value); setEditError(null); }}
+                inputMode="numeric"
+                placeholder="100"
+                className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-1 focus:border-aurevix-electric/60 focus:outline-none"
+              />
               <p className="text-[10px] text-gray-500 mb-3">Applies to future completions only. Past rewards are not changed.</p>
               <div className="grid grid-cols-2 gap-3 mb-3">
                 <div>
@@ -4615,7 +4656,15 @@ function TaskCompletionsTab({ onUserOpen }: { onUserOpen: (profileId: string) =>
       })
     : completions;
 
-  const totalRewards = filtered.reduce((s, c) => s + Number(c.reward ?? c.task?.reward ?? 0), 0);
+  const getCompletionCurrency = (c: AdminTaskCompletion): TaskRewardCurrency =>
+    getTaskRewardCurrency(c.reward_currency ?? c.task?.reward_currency);
+
+  const totalAvxRewards = filtered
+    .filter((c) => getCompletionCurrency(c) === 'AVX')
+    .reduce((s, c) => s + Number(c.reward ?? c.task?.reward ?? 0), 0);
+  const totalTonRewards = filtered
+    .filter((c) => getCompletionCurrency(c) === 'TON')
+    .reduce((s, c) => s + Number(c.reward ?? c.task?.reward ?? 0), 0);
 
   return (
     <div>
@@ -4623,7 +4672,12 @@ function TaskCompletionsTab({ onUserOpen }: { onUserOpen: (profileId: string) =>
       {completions.length > 0 && (
         <div className="glass-card rounded-xl p-3 mb-4">
           <p className="text-xs text-gray-500">Total Rewards Awarded (shown)</p>
-          <p className="text-lg font-bold text-emerald-400">{formatBalance(totalRewards)} AVX</p>
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <p className="text-lg font-bold text-emerald-400">{formatBalance(totalAvxRewards)} AVX</p>
+            {totalTonRewards > 0 && (
+              <p className="text-lg font-bold text-aurevix-sky">{formatBalance(totalTonRewards)} TON</p>
+            )}
+          </div>
         </div>
       )}
       <div className="relative mb-4">
@@ -4645,6 +4699,7 @@ function TaskCompletionsTab({ onUserOpen }: { onUserOpen: (profileId: string) =>
           <div className="space-y-1">
             {filtered.map(c => {
               const Icon = adminTaskIconMap[c.task?.icon ?? 'check-square'] ?? CheckSquare;
+              const completionCurrency = getCompletionCurrency(c);
               return (
                 <div key={c.id} className="glass-card rounded-lg p-3 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -4659,7 +4714,7 @@ function TaskCompletionsTab({ onUserOpen }: { onUserOpen: (profileId: string) =>
                       <p className="text-[10px] text-gray-600">{formatDateTime(c.completed_at)}{c.channel_id ? ` · ${c.channel_id}` : ''}</p>
                     </div>
                   </div>
-                  <span className="text-sm font-bold text-emerald-400 flex-shrink-0 ml-2">+{formatBalance(c.reward ?? c.task?.reward ?? 0)}</span>
+                  <span className="text-sm font-bold text-emerald-400 flex-shrink-0 ml-2">+{formatBalance(c.reward ?? c.task?.reward ?? 0)} {completionCurrency}</span>
                 </div>
               );
             })}

@@ -17,6 +17,7 @@ import {
   countAvailableTasks,
   getChannelTaskUrl,
   getTaskRequirementProgress,
+  getTaskRewardCurrency,
   isChannelVerificationTask,
   isSafeTaskActionUrl,
   isTaskCompleted,
@@ -244,9 +245,12 @@ export function TasksScreen() {
           refresh(),
         ]);
         setCompletions(nextCompletions);
+        const rewardCurrency = getTaskRewardCurrency(result.reward_currency ?? task.reward_currency);
         setSuccess(result.alreadyCompleted
           ? t.completed
-          : t.earned_mnx.replace('{amount}', formatBalance(result.reward || task.reward)));
+          : t.task_earned
+              .replace('{amount}', formatBalance(result.reward || task.reward))
+              .replace('{currency}', rewardCurrency));
         setChannelReadyToVerify(null);
         setTimeout(() => setSuccess(null), 5000);
       } else {
@@ -279,7 +283,12 @@ export function TasksScreen() {
     const result = await completeTask(profile.id, task.id, profile.tg_id);
     if (result && !result.error) {
       haptic('success');
-      setSuccess(t.earned_mnx.replace('{amount}', formatBalance(result.reward || task.reward)));
+      const rewardCurrency = getTaskRewardCurrency(result.reward_currency ?? task.reward_currency);
+      setSuccess(
+        t.task_earned
+          .replace('{amount}', formatBalance(result.reward || task.reward))
+          .replace('{currency}', rewardCurrency),
+      );
       play('coin');
       const [, nextCompletions] = await Promise.all([
         refresh(),
@@ -375,11 +384,13 @@ export function TasksScreen() {
           const hasLinkStep = !reqProgress && !isChannelTask && Boolean(task.action_url && isSafeTaskActionUrl(task.action_url));
           const isLinkVisited = Boolean(visitedLinkTasks[task.id]);
           const isCompleting = completing === task.id;
-          const completionReward = completions.find(
+          const matchedCompletion = completions.find(
             (completion) =>
               completion.task_id === task.id &&
               (task.verification_type !== 'channel_join_request' || completion.channel_id === task.verification_channel_id),
-          )?.reward;
+          );
+          const completionReward = matchedCompletion?.reward;
+          const displayRewardCurrency = getTaskRewardCurrency(matchedCompletion?.reward_currency ?? task.reward_currency);
 
           return (
             <div
@@ -413,7 +424,7 @@ export function TasksScreen() {
                   )}
                   <div className="flex items-center gap-1 mt-1">
                     <Trophy size={12} className="text-amber-400 shrink-0" />
-                    <span className="text-xs font-bold text-emerald-400 tabular-nums">+{formatBalance(completionReward ?? task.reward)} AVX</span>
+                    <span className="text-xs font-bold text-emerald-400 tabular-nums">+{formatBalance(completionReward ?? task.reward)} {displayRewardCurrency}</span>
                   </div>
                 </div>
               </div>

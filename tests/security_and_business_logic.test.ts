@@ -85,6 +85,7 @@ import {
   countAvailableTasks,
   getChannelTaskUrl,
   getTaskRequirementProgress,
+  getTaskRewardCurrency,
   isSafeTaskActionUrl,
   isTaskCompleted,
   isTelegramTaskActionUrl,
@@ -1103,6 +1104,7 @@ describe('Tasks section helpers & admin task validation', () => {
         title: 'Join AUREVIX Channel',
         description: null,
         reward: 0.5,
+        reward_currency: 'AVX',
         icon: 'send',
         is_active: true,
         sort_order: 100,
@@ -1153,6 +1155,7 @@ describe('Tasks section helpers & admin task validation', () => {
         title: 'Invite 3 Friends',
         description: null,
         reward: 2.5,
+        reward_currency: 'AVX',
         icon: 'users',
         is_active: true,
         sort_order: 100,
@@ -2581,3 +2584,233 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
     expect(css).toContain('html.light .border-orange-400\\/30');
   });
 });
+
+describe('Multi-currency task rewards (AVX & TON) & duplicate-claim protection', () => {
+  test('getTaskRewardCurrency normalizes AVX/TON and preserves AVX default for legacy tasks', () => {
+    expect(getTaskRewardCurrency(undefined)).toBe('AVX');
+    expect(getTaskRewardCurrency(null)).toBe('AVX');
+    expect(getTaskRewardCurrency('')).toBe('AVX');
+    expect(getTaskRewardCurrency('AVX')).toBe('AVX');
+    expect(getTaskRewardCurrency('TON')).toBe('TON');
+    expect(getTaskRewardCurrency(' ton ')).toBe('TON');
+  });
+
+  test('validateAdminTaskCreatePayload and validateAdminTaskUpdatePayload validate AVX and TON rewardCurrency', () => {
+    const tonCreate = validateAdminTaskCreatePayload({
+      title: 'TON Deposit Bonus Task',
+      reward: 1.5,
+      rewardCurrency: 'TON',
+      icon: 'wallet',
+      verificationType: 'first_deposit',
+    });
+    expect(tonCreate).toEqual({
+      ok: true,
+      record: {
+        title: 'TON Deposit Bonus Task',
+        description: null,
+        reward: 1.5,
+        reward_currency: 'TON',
+        icon: 'wallet',
+        is_active: true,
+        sort_order: 100,
+        verification_type: 'first_deposit',
+        verification_requirement: 1,
+        verification_channel_id: null,
+        verification_channel_username: null,
+        action_url: null,
+      },
+    });
+
+    expect(
+      validateAdminTaskCreatePayload({
+        title: 'Legacy Default Task',
+        reward: 2,
+      }),
+    ).toMatchObject({
+      ok: true,
+      record: {
+        reward: 2,
+        reward_currency: 'AVX',
+      },
+    });
+
+    expect(
+      validateAdminTaskCreatePayload({
+        title: 'Invalid Currency Task',
+        reward: 2,
+        rewardCurrency: 'USDT',
+      }),
+    ).toEqual({ ok: false, error: 'Reward currency must be AVX or TON' });
+
+    const existingTask = {
+      title: 'Share AUREVIX',
+      reward_currency: 'AVX',
+      verification_type: null,
+      verification_requirement: null,
+      verification_channel_id: null,
+      verification_channel_username: null,
+      action_url: 'https://x.com/aurevix',
+    };
+
+    expect(
+      validateAdminTaskUpdatePayload({ rewardCurrency: 'TON', reward: 0.75 }, existingTask),
+    ).toEqual({
+      ok: true,
+      updates: { reward_currency: 'TON', reward: 0.75 },
+      effectiveVerificationType: null,
+      newChannelId: null,
+    });
+
+    expect(
+      validateAdminTaskUpdatePayload({ rewardCurrency: 'AVX' }, { ...existingTask, reward_currency: 'TON' }),
+    ).toEqual({
+      ok: true,
+      updates: { reward_currency: 'AVX' },
+      effectiveVerificationType: null,
+      newChannelId: null,
+    });
+
+    expect(validateAdminTaskUpdatePayload({ rewardCurrency: '' }, existingTask).ok).toBe(false);
+    expect(validateAdminTaskUpdatePayload({ rewardCurrency: 'BTC' }, existingTask).ok).toBe(false);
+    expect(validateAdminTaskUpdatePayload({ rewardCurrency: null }, existingTask).ok).toBe(false);
+  });
+
+  test('AVX and TON task claim simulation credits the exact balance and enforces duplicate-claim protection', () => {
+    type SimProfile = {
+      balance: number;
+      withdrawable_balance: number;
+      eligible_mnx: number;
+      ton_balance: number;
+      eligible_ton: number;
+    };
+    type SimTask = {
+      id: string;
+      title: string;
+      reward: number;
+      reward_currency?: 'AVX' | 'TON' | null;
+      is_active: boolean;
+    };
+    type SimTx = { task_id: string; amount: number; token: 'AVX' | 'TON' };
+
+    const profile: SimProfile = {
+      balance: 10,
+      withdrawable_balance: 10,
+      eligible_mnx: 10,
+      ton_balance: 2,
+      eligible_ton: 1,
+    };
+    const completions = new Map<string, { reward: number; reward_currency: 'AVX' | 'TON' }>();
+    const transactions: SimTx[] = [];
+
+    function simulateCompleteTask(task: SimTask): { success?: true; reward?: number; reward_currency?: 'AVX' | 'TON'; error?: string } {
+      if (!task.is_active) return { error: 'Task not found' };
+      if (completions.has(task.id)) return { error: 'Already completed' };
+      const currency = getTaskRewardCurrency(task.reward_currency);
+      completions.set(task.id, { reward: task.reward, reward_currency: currency });
+      if (currency === 'TON') {
+        profile.ton_balance += task.reward;
+        profile.eligible_ton += task.reward;
+      } else {
+        profile.balance += task.reward;
+        profile.withdrawable_balance += task.reward;
+        profile.eligible_mnx += task.reward;
+      }
+      transactions.push({ task_id: task.id, amount: task.reward, token: currency });
+      return { success: true, reward: task.reward, reward_currency: currency };
+    }
+
+    // 1. Legacy task without reward_currency credits AVX only
+    const legacyTask: SimTask = { id: 'task-legacy', title: 'Legacy Task', reward: 3, reward_currency: null, is_active: true };
+    expect(simulateCompleteTask(legacyTask)).toEqual({ success: true, reward: 3, reward_currency: 'AVX' });
+    expect(profile).toEqual({
+      balance: 13,
+      withdrawable_balance: 13,
+      eligible_mnx: 13,
+      ton_balance: 2,
+      eligible_ton: 1,
+    });
+
+    // Duplicate claim on AVX task must be rejected without modifying balances
+    expect(simulateCompleteTask(legacyTask)).toEqual({ error: 'Already completed' });
+    expect(profile.balance).toBe(13);
+    expect(profile.ton_balance).toBe(2);
+
+    // 2. TON reward task credits TON balance & eligible_ton only, leaving AVX untouched
+    const tonTask: SimTask = { id: 'task-ton', title: 'TON Task', reward: 0.75, reward_currency: 'TON', is_active: true };
+    expect(simulateCompleteTask(tonTask)).toEqual({ success: true, reward: 0.75, reward_currency: 'TON' });
+    expect(profile).toEqual({
+      balance: 13,
+      withdrawable_balance: 13,
+      eligible_mnx: 13,
+      ton_balance: 2.75,
+      eligible_ton: 1.75,
+    });
+
+    // Duplicate claim on TON task must be rejected without modifying balances
+    expect(simulateCompleteTask(tonTask)).toEqual({ error: 'Already completed' });
+    expect(profile.ton_balance).toBe(2.75);
+    expect(profile.eligible_ton).toBe(1.75);
+    expect(profile.balance).toBe(13);
+    expect(transactions).toEqual([
+      { task_id: 'task-legacy', amount: 3, token: 'AVX' },
+      { task_id: 'task-ton', amount: 0.75, token: 'TON' },
+    ]);
+  });
+
+  test('migration 20261209000000, Edge Functions, and UI screens enforce AVX/TON task reward integrity', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const migrationsDir = path.join(process.cwd(), 'supabase/migrations');
+    const migrationFiles = fs.readdirSync(migrationsDir).filter((name) => name.endsWith('.sql')).sort();
+    const timestamps = migrationFiles.map((name) => name.split('_')[0]);
+    expect(new Set(timestamps).size).toBe(timestamps.length);
+
+    const migrationSql = fs.readFileSync(
+      path.join(migrationsDir, '20261209000000_task_reward_currency_avx_ton.sql'),
+      'utf8',
+    );
+    expect(migrationSql).toContain("ADD COLUMN IF NOT EXISTS reward_currency text NOT NULL DEFAULT 'AVX'");
+    expect(migrationSql).toContain("CHECK (reward_currency IN ('AVX', 'TON'))");
+    expect(migrationSql).toContain('CREATE OR REPLACE FUNCTION public.snapshot_task_completion_reward()');
+    expect(migrationSql).toContain('out_reward_currency text');
+    expect(migrationSql).toContain("IF v_reward_currency = 'TON' THEN");
+    expect(migrationSql).toContain('SET ton_balance = ton_balance + v_task.reward,');
+    expect(migrationSql).toContain('eligible_ton = eligible_ton + v_task.reward');
+    expect(migrationSql).toContain("VALUES (p_profile_id, 'task', v_task.reward, 'completed', 'Task: ' || v_task.title, 'TON')");
+    expect(migrationSql).toContain('SET balance = balance + v_task.reward,');
+    expect(migrationSql).toContain('withdrawable_balance = withdrawable_balance + v_task.reward,');
+    expect(migrationSql).toContain('eligible_mnx = eligible_mnx + v_task.reward');
+    expect(migrationSql).toContain("VALUES (p_profile_id, 'task', v_task.reward, 'completed', 'Task: ' || v_task.title, 'AVX')");
+    expect(migrationSql).toContain("RETURN jsonb_build_object(\n    'success', true,\n    'reward', v_task.reward,\n    'reward_currency', v_reward_currency\n  );");
+    expect(migrationSql).toContain('WHEN unique_violation THEN');
+    expect(migrationSql).toContain('REVOKE ALL ON FUNCTION public.complete_task(uuid, uuid, bigint, uuid) FROM PUBLIC, anon, authenticated;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.complete_task(uuid, uuid, bigint, uuid) TO service_role;');
+
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.tasks).toContain('reward_currency');
+
+    const adminReadSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/admin-read/index.ts'), 'utf8');
+    expect(adminReadSrc).toContain('reward, reward_currency, profile:profiles!profile_id(id, username, first_name, tg_id), task:tasks!task_id(title, reward, reward_currency, icon)');
+
+    const verifyTaskSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/verify-task/index.ts'), 'utf8');
+    expect(verifyTaskSrc).toContain('reward_currency: completeResult?.reward_currency');
+
+    const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+    expect(adminScreenSrc).toContain('Reward Currency');
+    expect(adminScreenSrc).toContain('<option value="AVX">AVX</option>');
+    expect(adminScreenSrc).toContain('<option value="TON">TON</option>');
+    expect(adminScreenSrc).toContain('rewardCurrency: newRewardCurrency');
+    expect(adminScreenSrc).toContain('updates.rewardCurrency = editRewardCurrency');
+
+    const tasksScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/TasksScreen.tsx'), 'utf8');
+    expect(tasksScreenSrc).toContain('getTaskRewardCurrency(matchedCompletion?.reward_currency ?? task.reward_currency)');
+    expect(tasksScreenSrc).toContain('t.task_earned');
+
+    const earningsScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/EarningsScreen.tsx'), 'utf8');
+    expect(earningsScreenSrc).toContain("transaction.token === null || transaction.token === 'MNX' || transaction.token === 'AVX'");
+    expect(earningsScreenSrc).toContain("{txCurrency ? ` ${txCurrency}` : ''}");
+
+    const dashboardScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/DashboardScreen.tsx'), 'utf8');
+    expect(dashboardScreenSrc).toContain("{txCurrency ? ` ${txCurrency}` : ''}");
+  });
+});
+

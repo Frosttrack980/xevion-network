@@ -111,6 +111,12 @@ export function isSafeTaskActionUrl(rawUrl: string | null | undefined): boolean 
   }
 }
 
+export type TaskRewardCurrency = 'AVX' | 'TON';
+
+export function getTaskRewardCurrency(currency?: string | null): TaskRewardCurrency {
+  return typeof currency === 'string' && currency.trim().toUpperCase() === 'TON' ? 'TON' : 'AVX';
+}
+
 export function isTelegramTaskActionUrl(rawUrl: string | null | undefined): boolean {
   const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
   if (!trimmed) return false;

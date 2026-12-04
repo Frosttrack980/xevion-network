@@ -313,6 +313,7 @@ export type AdminCreateTaskPayload = {
   title: string;
   description?: string | null;
   reward: number;
+  rewardCurrency?: 'AVX' | 'TON';
   icon?: string;
   isActive?: boolean;
   sortOrder?: number;
@@ -357,6 +358,7 @@ export async function updateAdminTask(
     verificationChannelUsername?: string | null;
     ensureInviteLink?: boolean;
     reward?: number;
+    rewardCurrency?: 'AVX' | 'TON';
   },
 ): Promise<{ error: string | null; task?: Task }> {
   const adminSecret = getAdminSecret();
@@ -381,8 +383,9 @@ export type AdminTaskCompletion = {
   completed_at: string;
   channel_id: string | null;
   reward: number | null;
+  reward_currency?: string | null;
   profile?: Pick<Profile, 'id' | 'username' | 'first_name' | 'tg_id'> | null;
-  task?: Pick<Task, 'title' | 'reward' | 'icon'> | null;
+  task?: Pick<Task, 'title' | 'reward' | 'reward_currency' | 'icon'> | null;
 };
 
 export async function fetchAdminTaskCompletions(page = 1): Promise<{ completions: AdminTaskCompletion[]; hasMore: boolean }> {

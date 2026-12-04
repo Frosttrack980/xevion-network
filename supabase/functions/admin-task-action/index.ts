@@ -112,7 +112,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: current, error: currentError } = await supabase
       .from('tasks')
-      .select('title, verification_type, verification_requirement, verification_channel_id, verification_channel_username, action_url')
+      .select('title, reward_currency, verification_type, verification_requirement, verification_channel_id, verification_channel_username, action_url')
       .eq('id', body.taskId)
       .maybeSingle();
     if (currentError) {

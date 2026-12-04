@@ -504,7 +504,7 @@ Deno.serve(async (req: Request) => {
       const offset = (page - 1) * pageSize;
       const { data: completions, error } = await supabase
         .from('task_completions')
-        .select('id, profile_id, task_id, completed_at, channel_id, reward, profile:profiles!profile_id(id, username, first_name, tg_id), task:tasks!task_id(title, reward, icon)')
+        .select('id, profile_id, task_id, completed_at, channel_id, reward, reward_currency, profile:profiles!profile_id(id, username, first_name, tg_id), task:tasks!task_id(title, reward, reward_currency, icon)')
         .order('completed_at', { ascending: false })
         .range(offset, offset + pageSize - 1);
       if (error) return response({ error: 'Could not load task completions' }, 500);

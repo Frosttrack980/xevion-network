@@ -285,6 +285,12 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
             );
           }
 
+          const txCurrency = tx.token
+            ? (tx.token.toUpperCase() === 'MNX' ? 'AVX' : tx.token.toUpperCase())
+            : tx.type === 'task' || tx.type === 'daily' || tx.type === 'spin' || tx.type === 'mining'
+            ? 'AVX'
+            : null;
+
           return (
             <div key={tx.id} className="glass-card rounded-xl p-3 flex items-center justify-between gap-3 min-w-0">
               <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -309,8 +315,8 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
                   )}
                 </div>
               </div>
-              <span className={`text-sm font-bold flex-shrink-0 tabular-nums ${tx.amount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                {tx.amount > 0 ? '+' : ''}{formatBalance(tx.amount)}
+              <span className={`text-sm font-bold flex-shrink-0 whitespace-nowrap tabular-nums ${tx.amount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                {tx.amount > 0 ? '+' : ''}{formatBalance(tx.amount)}{txCurrency ? ` ${txCurrency}` : ''}
               </span>
             </div>
           );

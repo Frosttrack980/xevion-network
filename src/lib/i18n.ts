@@ -227,6 +227,7 @@ export type Translations = {
   telegram_required: string;
   failed_complete: string;
   earned_mnx: string;
+  task_earned: string;
   no_tasks_title: string;
   no_tasks_desc: string;
   tasks_load_error: string;
@@ -592,6 +593,7 @@ const en: Translations = {
   telegram_required: 'Open this app inside Telegram to verify channel membership.',
   failed_complete: 'Failed to complete task',
   earned_mnx: '+{amount} AVX earned!',
+  task_earned: '+{amount} {currency} earned!',
   no_tasks_title: 'No tasks available right now',
   no_tasks_desc: 'New AVX reward tasks will appear here soon.',
   tasks_load_error: 'Could not load tasks. Please try again.',
@@ -946,6 +948,7 @@ const ru: Translations = {
   telegram_required: 'Откройте приложение в Telegram, чтобы подтвердить подписку на канал.',
   failed_complete: 'Не удалось выполнить задание',
   earned_mnx: '+{amount} AVX получено!',
+  task_earned: '+{amount} {currency} получено!',
   no_tasks_title: 'Сейчас нет доступных заданий',
   no_tasks_desc: 'Новые задания с наградами в AVX появятся здесь позже.',
   tasks_load_error: 'Не удалось загрузить задания. Попробуйте снова.',
@@ -1300,6 +1303,7 @@ const es: Translations = {
   telegram_required: 'Abre esta aplicación dentro de Telegram para verificar la membresía del canal.',
   failed_complete: 'Error al completar la tarea',
   earned_mnx: '¡+{amount} AVX ganados!',
+  task_earned: '¡+{amount} {currency} ganados!',
   no_tasks_title: 'No hay tareas disponibles en este momento',
   no_tasks_desc: 'Pronto aparecerán nuevas tareas con recompensas en AVX.',
   tasks_load_error: 'No se pudieron cargar las tareas. Inténtalo de nuevo.',

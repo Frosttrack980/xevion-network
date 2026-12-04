@@ -108,8 +108,8 @@ function getDemoPlans(): InvestmentPlan[] {
 
 function getDemoTasks(): Task[] {
   return [
-    { id: 'task-1', title: 'Join AUREVIX Announcements', description: 'Stay updated with official AUREVIX news', reward: 0.5, action_url: getOfficialChannelUrl() || null, icon: 'send', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 1 },
-    { id: 'task-2', title: 'Follow AUREVIX on X', description: 'Follow our official X account', reward: 0.3, action_url: 'https://x.com', icon: 'twitter', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 2 },
+    { id: 'task-1', title: 'Join AUREVIX Announcements', description: 'Stay updated with official AUREVIX news', reward: 0.5, reward_currency: 'AVX', action_url: getOfficialChannelUrl() || null, icon: 'send', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 1 },
+    { id: 'task-2', title: 'Follow AUREVIX on X', description: 'Follow our official X account', reward: 0.3, reward_currency: 'AVX', action_url: 'https://x.com', icon: 'twitter', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 2 },
   ];
 }
 
@@ -460,6 +460,7 @@ export async function fetchTaskCompletionsResult(
         out_verified_at?: string | null;
         out_channel_id?: string | null;
         out_reward?: number | null;
+        out_reward_currency?: string | null;
       }>>('get_my_task_completions', {
         p_profile_id: profileId,
         p_tg_id: tgId,
@@ -468,14 +469,18 @@ export async function fetchTaskCompletionsResult(
         return { data: [], error: 'Could not load task progress. Please try again.' };
       }
       return {
-        data: (data ?? []).map((row) => ({
-          id: row.id ?? row.out_id ?? '',
-          profile_id: row.profile_id ?? row.out_profile_id ?? profileId,
-          task_id: row.task_id ?? row.out_task_id ?? '',
-          completed_at: row.completed_at ?? row.out_completed_at ?? '',
-          channel_id: row.channel_id ?? row.out_channel_id ?? null,
-          reward: row.reward ?? row.out_reward ?? null,
-        })),
+        data: (data ?? []).map((row) => {
+          const rawCurrency = row.reward_currency ?? row.out_reward_currency ?? null;
+          return {
+            id: row.id ?? row.out_id ?? '',
+            profile_id: row.profile_id ?? row.out_profile_id ?? profileId,
+            task_id: row.task_id ?? row.out_task_id ?? '',
+            completed_at: row.completed_at ?? row.out_completed_at ?? '',
+            channel_id: row.channel_id ?? row.out_channel_id ?? null,
+            reward: row.reward ?? row.out_reward ?? null,
+            reward_currency: rawCurrency ? (rawCurrency.toUpperCase() === 'TON' ? 'TON' : 'AVX') : null,
+          };
+        }),
         error: null,
       };
     },
@@ -684,7 +689,7 @@ export async function expireBonusSpins(
 
 export async function completeTask(profileId: string, taskId: string, tgId: number) {
   if (isDemoMode()) return { error: DEMO_ACTION_ERROR };
-  const { data, error } = await verifiedRpc<{ success?: boolean; reward?: number; error?: string }>('complete_task', {
+  const { data, error } = await verifiedRpc<{ success?: boolean; reward?: number; reward_currency?: string; error?: string }>('complete_task', {
     p_profile_id: profileId,
     p_task_id: taskId,
     p_tg_id: tgId,
@@ -1147,7 +1152,7 @@ export async function verifyChannelAndCompleteTask(
   tgId: number,
   channelId: string,
   channelUsername: string,
-): Promise<{ joined: boolean; verified: boolean; success: boolean; alreadyCompleted?: boolean; reward?: number; error?: string }> {
+): Promise<{ joined: boolean; verified: boolean; success: boolean; alreadyCompleted?: boolean; reward?: number; reward_currency?: string; error?: string }> {
   if (isDemoMode()) return { joined: false, verified: false, success: false, error: DEMO_ACTION_ERROR };
   try {
     const { data, error } = await promiseWithTimeout(

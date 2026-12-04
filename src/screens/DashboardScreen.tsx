@@ -323,6 +323,11 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
         {recentTx.map((tx) => {
           const Icon = transactionIcons[tx.type] || Gift;
           const iconColor = transactionColors[tx.type] || 'text-gray-400';
+          const txCurrency = tx.token
+            ? (tx.token.toUpperCase() === 'MNX' ? 'AVX' : tx.token.toUpperCase())
+            : tx.type === 'task' || tx.type === 'daily' || tx.type === 'spin' || tx.type === 'mining'
+            ? 'AVX'
+            : null;
           return (
           <div key={tx.id} className="glass-card rounded-xl p-3 flex items-center justify-between gap-3 min-w-0">
             <div className="flex items-center gap-3 min-w-0">
@@ -334,8 +339,8 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
                 <p className="text-[10px] text-gray-500 break-all">{tx.description ? tx.description.replace(/\bMNX\b/g, 'AVX').replace(/\bMintrix\b/gi, 'AUREVIX') : ''}</p>
               </div>
             </div>
-            <span className={`text-sm font-bold flex-shrink-0 tabular-nums ${tx.amount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-              {tx.amount > 0 ? '+' : ''}{formatBalance(tx.amount)}
+            <span className={`text-sm font-bold flex-shrink-0 whitespace-nowrap tabular-nums ${tx.amount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+              {tx.amount > 0 ? '+' : ''}{formatBalance(tx.amount)}{txCurrency ? ` ${txCurrency}` : ''}
             </span>
           </div>
           );

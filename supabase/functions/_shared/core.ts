@@ -279,8 +279,11 @@ export const TASK_VERIFICATION_TYPE_ALLOWLIST = [
   'swap_count',
 ] as const;
 
+export const TASK_REWARD_CURRENCY_ALLOWLIST = ['AVX', 'TON'] as const;
+
 export type TaskIconName = (typeof TASK_ICON_ALLOWLIST)[number];
 export type TaskVerificationType = (typeof TASK_VERIFICATION_TYPE_ALLOWLIST)[number];
+export type TaskRewardCurrency = (typeof TASK_REWARD_CURRENCY_ALLOWLIST)[number];
 
 export function validateSafeTaskActionUrl(
   value: unknown,
@@ -305,6 +308,7 @@ export type AdminTaskCreateValidated = {
   title: string;
   description: string | null;
   reward: number;
+  reward_currency: TaskRewardCurrency;
   icon: TaskIconName;
   is_active: boolean;
   sort_order: number;
@@ -331,8 +335,20 @@ export function validateAdminTaskCreatePayload(
     description = body.description.trim() || null;
   }
 
+  let rewardCurrency: TaskRewardCurrency = 'AVX';
+  if (body.rewardCurrency !== undefined && body.rewardCurrency !== null && body.rewardCurrency !== '') {
+    if (typeof body.rewardCurrency !== 'string') {
+      return { ok: false, error: 'Reward currency must be AVX or TON' };
+    }
+    const normalizedCurrency = body.rewardCurrency.trim().toUpperCase();
+    if (!(TASK_REWARD_CURRENCY_ALLOWLIST as readonly string[]).includes(normalizedCurrency)) {
+      return { ok: false, error: 'Reward currency must be AVX or TON' };
+    }
+    rewardCurrency = normalizedCurrency as TaskRewardCurrency;
+  }
+
   if (typeof body.reward !== 'number' || !Number.isFinite(body.reward) || body.reward <= 0 || body.reward > 1000) {
-    return { ok: false, error: 'Reward must be greater than 0 and up to 1000 AVX' };
+    return { ok: false, error: `Reward must be greater than 0 and up to 1000 ${rewardCurrency}` };
   }
   const reward = body.reward;
 
@@ -430,6 +446,7 @@ export function validateAdminTaskCreatePayload(
       title,
       description,
       reward,
+      reward_currency: rewardCurrency,
       icon,
       is_active: isActive,
       sort_order: sortOrder,
@@ -444,6 +461,7 @@ export function validateAdminTaskCreatePayload(
 
 export type ExistingTaskForUpdate = {
   title: string;
+  reward_currency?: string | null;
   verification_type: string | null;
   verification_requirement?: number | null;
   verification_channel_id: string | null;
@@ -481,9 +499,26 @@ export function validateAdminTaskUpdatePayload(
     updates.is_active = body.isActive;
   }
 
+  let effectiveRewardCurrency: TaskRewardCurrency =
+    typeof current.reward_currency === 'string' && current.reward_currency.trim().toUpperCase() === 'TON'
+      ? 'TON'
+      : 'AVX';
+
+  if (body.rewardCurrency !== undefined) {
+    if (typeof body.rewardCurrency !== 'string') {
+      return { ok: false, error: 'Reward currency must be AVX or TON' };
+    }
+    const normalizedCurrency = body.rewardCurrency.trim().toUpperCase();
+    if (!(TASK_REWARD_CURRENCY_ALLOWLIST as readonly string[]).includes(normalizedCurrency)) {
+      return { ok: false, error: 'Reward currency must be AVX or TON' };
+    }
+    effectiveRewardCurrency = normalizedCurrency as TaskRewardCurrency;
+    updates.reward_currency = effectiveRewardCurrency;
+  }
+
   if (body.reward !== undefined) {
     if (typeof body.reward !== 'number' || !Number.isFinite(body.reward) || body.reward <= 0 || body.reward > 1000) {
-      return { ok: false, error: 'Reward must be greater than 0 and up to 1000 AVX' };
+      return { ok: false, error: `Reward must be greater than 0 and up to 1000 ${effectiveRewardCurrency}` };
     }
     updates.reward = body.reward;
   }
@@ -624,7 +659,7 @@ export type PublicCatalogResource = (typeof PUBLIC_CATALOG_RESOURCES)[number];
 
 export const PUBLIC_CATALOG_SELECT_FIELDS: Record<PublicCatalogResource, string> = {
   investment_plans: 'id, name, description, mining_rate, price, daily_roi, duration_days, is_active, sort_order, created_at',
-  tasks: 'id, title, description, reward, action_url, icon, is_active, verification_type, verification_channel_id, verification_channel_username, verification_requirement, sort_order',
+  tasks: 'id, title, description, reward, reward_currency, action_url, icon, is_active, verification_type, verification_channel_id, verification_channel_username, verification_requirement, sort_order',
   spin_prizes: 'id, prize_value, label, prize_order, color, is_active',
   deposit_settings: 'id, ton_receiving_address, updated_at',
   swap_settings: 'avx_reference_price_usd, mnx_to_ton_rate, ton_to_mnx_rate, rate_mode, swap_fee_mnx, swap_fee_ton, fee_type, fee_percentage, min_swap_amount, max_swap_amount, swaps_enabled',

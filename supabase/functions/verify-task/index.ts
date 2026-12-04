@@ -47,6 +47,7 @@ async function completeVerifiedTask(
     verified: true,
     success: true,
     reward: completeResult?.reward,
+    reward_currency: completeResult?.reward_currency,
   }, 200);
 }
 

@@ -21,8 +21,8 @@ function createMockSupabaseClient(): SupabaseClient {
   ];
 
   const demoTasks = [
-    { id: 'task-1', title: 'Join AUREVIX Announcements', description: 'Stay updated with official AUREVIX news', reward: 25, action_url: getOfficialChannelUrl() || null, icon: 'send', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 1 },
-    { id: 'task-2', title: 'Follow AUREVIX on X', description: 'Follow our official X account', reward: 20, action_url: 'https://x.com', icon: 'twitter', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 2 },
+    { id: 'task-1', title: 'Join AUREVIX Announcements', description: 'Stay updated with official AUREVIX news', reward: 25, reward_currency: 'AVX', action_url: getOfficialChannelUrl() || null, icon: 'send', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 1 },
+    { id: 'task-2', title: 'Follow AUREVIX on X', description: 'Follow our official X account', reward: 20, reward_currency: 'AVX', action_url: 'https://x.com', icon: 'twitter', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 2 },
   ];
 
   const demoTableData: Record<string, unknown[]> = {
@@ -168,6 +168,7 @@ export type Task = {
   title: string;
   description: string | null;
   reward: number;
+  reward_currency?: 'AVX' | 'TON' | null;
   action_url: string | null;
   icon: string;
   is_active: boolean;
@@ -186,6 +187,7 @@ export type TaskCompletion = {
   completed_at: string;
   channel_id: string | null;
   reward: number | null;
+  reward_currency?: 'AVX' | 'TON' | null;
 };
 
 export type Referral = {
