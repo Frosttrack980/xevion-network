@@ -153,9 +153,9 @@ export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}
       </div>
 
       {walletConnectionRequired && (
-        <div className="bg-amber-500/10 border border-amber-500/25 rounded-2xl p-3.5 mb-6 flex items-start gap-2.5">
-          <Wallet size={16} className="text-amber-400 flex-shrink-0 mt-0.5" />
-          <p className="text-[11px] text-amber-200/90 leading-relaxed break-words">
+        <div className="bg-aurevix-electric/10 border border-aurevix-electric/25 rounded-2xl p-3.5 mb-6 flex items-start gap-2.5">
+          <Wallet size={16} className="text-aurevix-sky flex-shrink-0 mt-0.5" />
+          <p className="text-[11px] text-aurevix-silver/80 leading-relaxed break-words">
             {t.referral_wallet_requirement_notice}
           </p>
         </div>

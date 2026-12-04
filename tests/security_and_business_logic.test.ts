@@ -5352,6 +5352,10 @@ describe('Referral Wallet Connection Requirement (OFF vs ON, first-time wallet t
     expect(referralsScreenSrc).toContain('fetchReferralDisplaySettings');
     expect(referralsScreenSrc).toContain('filterVisibleReferrals');
     expect(referralsScreenSrc).toContain('t.referral_wallet_requirement_notice');
+    expect(referralsScreenSrc).toContain('{walletConnectionRequired && (');
+    expect(referralsScreenSrc).toContain('<Wallet size={16} className="text-aurevix-sky flex-shrink-0 mt-0.5" />');
+    expect(referralsScreenSrc).toContain('text-aurevix-silver/80 leading-relaxed break-words');
+    expect(referralsScreenSrc).not.toContain('bg-amber-500/10 border border-amber-500/25');
 
     const tasksScreenSrc = fs.readFileSync(
       path.join(process.cwd(), 'src/screens/TasksScreen.tsx'),
@@ -5360,6 +5364,10 @@ describe('Referral Wallet Connection Requirement (OFF vs ON, first-time wallet t
     expect(tasksScreenSrc).toContain('fetchReferralDisplaySettings');
     expect(tasksScreenSrc).toContain('countReferralTaskProgress');
     expect(tasksScreenSrc).toContain('t.referral_wallet_required_task_hint');
+
+    expect(translations.en.referral_wallet_requirement_notice).toBe(
+      'Only referrals who connect a wallet for the first time will appear in Referral History and count toward referral tasks and rewards.',
+    );
 
     for (const locale of ['en', 'ru', 'es'] as const) {
       expect(translations[locale].referral_wallet_requirement_notice.trim().length).toBeGreaterThan(10);
