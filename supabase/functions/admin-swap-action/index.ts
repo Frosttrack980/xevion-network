@@ -88,35 +88,6 @@ Deno.serve(async (req: Request) => {
 
     const supabase = getServiceSupabaseClient(supabaseUrl, serviceKey);
 
-    if (body.action === 'get-settings') {
-      const { data: settings, error } = await supabase
-        .from('swap_settings')
-        .select(SWAP_SETTINGS_ADMIN_FIELDS)
-        .eq('id', 1)
-        .maybeSingle();
-
-      if (error?.code === '42703') {
-        const { data: fallbackSettings, error: fallbackError } = await supabase
-          .from('swap_settings')
-          .select(SWAP_SETTINGS_BASE_FIELDS)
-          .eq('id', 1)
-          .maybeSingle();
-        if (fallbackError) {
-          console.error('swap-settings fallback load failed:', fallbackError);
-          return response({ error: 'Could not load swap settings' }, 500);
-        }
-        return response({
-          swapSettings: fallbackSettings ? { ...fallbackSettings, avx_reference_price_usd: 1 } : null,
-        });
-      }
-
-      if (error) {
-        console.error('swap-settings load failed:', error);
-        return response({ error: 'Could not load swap settings' }, 500);
-      }
-      return response({ swapSettings: settings ?? null });
-    }
-
     if (body.action === 'toggle-swaps') {
       if (typeof body.swapsEnabled !== 'boolean') {
         return response({ error: 'Swaps enabled flag must be true or false.' }, 400);

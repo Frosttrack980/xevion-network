@@ -2,7 +2,7 @@ import type { SpinPrize } from './supabase';
 
 export type OfficialChannelVerificationType = 'channel_join' | 'channel_join_request';
 
-export type ChannelTaskCandidate = {
+type ChannelTaskCandidate = {
   id: string;
   title?: string | null;
   verification_type?: string | null;

@@ -225,7 +225,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (resource === 'banned-users') {
-      const { data: users, error } = await supabase.from('profiles').select('id, username, first_name, tg_id, balance, total_deposited, created_at, is_banned').eq('is_banned', true).order('created_at', { ascending: false }).limit(200);
+      const { data: users, error } = await supabase.from('profiles').select('id, username, first_name, tg_id, balance, total_deposited, created_at').eq('is_banned', true).order('created_at', { ascending: false }).limit(200);
       if (error) return response({ error: 'Could not load banned users' }, 500);
       return response({ users: users ?? [] });
     }
@@ -354,7 +354,6 @@ Deno.serve(async (req: Request) => {
         depositsResult,
         transactionsResult,
         plansResult,
-        referralsResult,
         spinsResult,
         swapsResult,
         specialAccessResult,
@@ -364,7 +363,6 @@ Deno.serve(async (req: Request) => {
         supabase.from('deposit_verifications').select('*').eq('profile_id', profileId).order('created_at', { ascending: false }).limit(100),
         supabase.from('transactions').select('*').eq('profile_id', profileId).order('created_at', { ascending: false }).limit(100),
         supabase.from('user_plans').select('*').eq('profile_id', profileId).order('created_at', { ascending: false }).limit(50),
-        supabase.from('referrals').select('*').or(`referrer_id.eq.${profileId},referred_id.eq.${profileId}`).order('created_at', { ascending: false }).limit(100),
         supabase.from('spin_history').select('*').eq('profile_id', profileId).order('spun_at', { ascending: false }).limit(100),
         supabase.from('swap_transactions').select('*').eq('profile_id', profileId).order('created_at', { ascending: false }).limit(100),
         supabase.rpc('admin_get_special_spin_access', { p_profile_id: profileId }),
@@ -382,7 +380,6 @@ Deno.serve(async (req: Request) => {
       logSubqueryError('deposits', depositsResult.error);
       logSubqueryError('transactions', transactionsResult.error);
       logSubqueryError('plans', plansResult.error);
-      logSubqueryError('referrals', referralsResult.error);
       logSubqueryError('spins', spinsResult.error);
       logSubqueryError('swaps', swapsResult.error);
       logSubqueryError('special spin access', specialAccessResult.error);
@@ -411,33 +408,19 @@ Deno.serve(async (req: Request) => {
         plan: row.plan_id && planMap[row.plan_id as string] ? { name: planMap[row.plan_id as string] } : null,
       }));
 
-      const referralRows = referralsResult.error ? [] : (referralsResult.data ?? []);
-      const referralProfileIds = [...new Set([
-        profileResult.data.referred_by,
-        ...referralRows.flatMap((row) => [row.referrer_id as string | null | undefined, row.referred_id as string | null | undefined]),
-      ].filter(Boolean))] as string[];
-      let referralProfileMap: Record<string, { id: string; username: string | null; first_name: string | null; tg_id: number }> = {};
-      if (referralProfileIds.length > 0) {
-        const { data: relatedProfiles, error: relatedProfilesError } = await supabase
+      let referrerProfile: { id: string; username: string | null; first_name: string | null; tg_id: number } | null = null;
+      if (profileResult.data.referred_by) {
+        const { data: relatedProfile, error: relatedProfileError } = await supabase
           .from('profiles')
           .select('id, username, first_name, tg_id')
-          .in('id', referralProfileIds);
-        if (relatedProfilesError) {
-          logSubqueryError('referral profiles', relatedProfilesError);
+          .eq('id', profileResult.data.referred_by)
+          .maybeSingle();
+        if (relatedProfileError) {
+          logSubqueryError('referrer profile', relatedProfileError);
         } else {
-          referralProfileMap = Object.fromEntries((relatedProfiles ?? []).map((p) => [p.id as string, p]));
+          referrerProfile = relatedProfile;
         }
       }
-
-      const enrichedReferrals = referralRows.map((row) => ({
-        ...row,
-        referrer: row.referrer_id ? referralProfileMap[row.referrer_id as string] ?? null : null,
-        referred: row.referred_id ? referralProfileMap[row.referred_id as string] ?? null : null,
-      }));
-
-      const referrerProfile = profileResult.data.referred_by
-        ? referralProfileMap[profileResult.data.referred_by as string] ?? null
-        : null;
       const currentPlanName = profileResult.data.plan_id
         ? planMap[profileResult.data.plan_id as string] ?? null
         : null;
@@ -448,7 +431,6 @@ Deno.serve(async (req: Request) => {
         deposits: depositsResult.error ? [] : (depositsResult.data ?? []),
         transactions: transactionsResult.error ? [] : (transactionsResult.data ?? []),
         plans: enrichedPlans,
-        referrals: enrichedReferrals,
         spins: spinsResult.error ? [] : (spinsResult.data ?? []),
         swaps: swapsResult.error ? [] : (swapsResult.data ?? []),
         specialSpinAccess: specialAccessResult.error
@@ -740,7 +722,7 @@ Deno.serve(async (req: Request) => {
       },
       referrals: () => supabase.from('referrals').select('*, referrer:profiles!referrer_id(id, username, first_name, tg_id), referred:profiles!referred_id(id, username, first_name, tg_id)').order('created_at', { ascending: false }).limit(200),
       plans: () => supabase.from('investment_plans').select('*').order('sort_order', { ascending: true }),
-      'user-plans': () => supabase.from('user_plans').select('*, profile:profiles!profile_id(id, username, first_name, tg_id), plan:investment_plans!plan_id(name)').order('created_at', { ascending: false }).limit(100),
+      'user-plans': () => supabase.from('user_plans').select('*, profile:profiles!profile_id(id, username, first_name), plan:investment_plans!plan_id(name)').order('created_at', { ascending: false }).limit(100),
     };
 
     const runQuery = buildQuery[resource];

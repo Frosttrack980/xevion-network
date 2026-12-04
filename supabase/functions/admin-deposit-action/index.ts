@@ -102,20 +102,6 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    if (body.action === 'get-settings') {
-      const { data: settings, error } = await supabase
-        .from('deposit_settings')
-        .select('id, ton_receiving_address, updated_at, updated_by')
-        .eq('id', 1)
-        .maybeSingle();
-
-      if (error) {
-        return response({ error: 'Could not load deposit settings' }, 500);
-      }
-
-      return response({ depositSettings: settings ?? null });
-    }
-
     return response({ error: 'Unknown action' }, 400);
   } catch (error) {
     console.error('admin-deposit-action error:', error);

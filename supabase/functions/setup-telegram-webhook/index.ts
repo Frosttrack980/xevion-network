@@ -70,7 +70,6 @@ Deno.serve(async (req: Request) => {
           bot_permissions: member.ok ? {
             can_manage_chat: result?.can_manage_chat === true,
             can_invite_users: result?.can_invite_users === true,
-            can_post_messages: result?.can_post_messages === true,
           } : null,
           error: member.ok ? null : member.result?.description ?? 'Telegram channel check failed',
         };
@@ -80,7 +79,6 @@ Deno.serve(async (req: Request) => {
         bot: me.ok ? { id: botId, username: me.result?.result?.username ?? null, first_name: me.result?.result?.first_name ?? null } : null,
         webhook: webhookInfo.result?.result ?? null,
         webhookSecretValid,
-        appUrlConfigured: Boolean(webAppUrl),
         channels,
       });
     }

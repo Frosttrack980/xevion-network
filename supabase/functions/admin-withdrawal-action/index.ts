@@ -30,7 +30,6 @@ Deno.serve(async (req: Request) => {
       action?: unknown;
       enabled?: unknown;
       minimumWithdrawalTon?: unknown;
-      profileId?: unknown;
       updatedBy?: unknown;
     } | null;
 

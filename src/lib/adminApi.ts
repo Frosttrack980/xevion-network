@@ -53,7 +53,7 @@ async function adminRead<T>(resource: string, params: Record<string, string> = {
   }
 }
 
-export type TelegramChannelStatus = {
+type TelegramChannelStatus = {
   id: string;
   title: string;
   verification_type: string;
@@ -61,15 +61,14 @@ export type TelegramChannelStatus = {
   verification_channel_username: string | null;
   action_url: string | null;
   bot_status: string;
-  bot_permissions: { can_manage_chat: boolean; can_invite_users: boolean; can_post_messages: boolean } | null;
+  bot_permissions: { can_manage_chat: boolean; can_invite_users: boolean } | null;
   error?: string | null;
 };
 
 export type TelegramStatus = {
   bot: { id: number; username: string | null; first_name: string | null } | null;
-  webhook: { url?: string; pending_update_count?: number; last_error_message?: string } | null;
+  webhook: { url?: string; pending_update_count?: number } | null;
   webhookSecretValid?: boolean;
-  appUrlConfigured?: boolean;
   channels: TelegramChannelStatus[];
 };
 
@@ -159,10 +158,6 @@ export type AdminUserDetail = {
   deposits: DepositVerification[];
   transactions: Transaction[];
   plans: (UserPlan & { plan?: Pick<InvestmentPlan, 'name'> | null })[];
-  referrals: (Referral & {
-    referrer?: Pick<Profile, 'id' | 'username' | 'first_name' | 'tg_id'> | null;
-    referred?: Pick<Profile, 'id' | 'username' | 'first_name' | 'tg_id'> | null;
-  })[];
   spins: SpinHistory[];
   swaps: SwapTransaction[];
   specialSpinAccess?: SpecialSpinAccess;
@@ -212,11 +207,6 @@ export async function fetchAdminUserDetailResult(
     return { data: null, error: result.error ?? 'Could not load user details' };
   }
   return { data: result.data, error: null };
-}
-
-export async function fetchAdminUserDetail(profileId: string): Promise<AdminUserDetail | null> {
-  const result = await fetchAdminUserDetailResult(profileId);
-  return result.data;
 }
 
 export type AdminUserReferral = {
@@ -319,11 +309,6 @@ export async function fetchAdminTransactionsPage(params: {
   };
 }
 
-export async function fetchAdminTransactions(limit = 100): Promise<AdminTransactionRow[]> {
-  const page = await fetchAdminTransactionsPage({ limit });
-  return page.transactions;
-}
-
 export async function fetchAdminTasksResult(): Promise<{ tasks: (Task & { completion_count?: number })[]; error: string | null }> {
   const result = await adminRead<ResourceResponse<(Task & { completion_count?: number })[]>>('tasks');
   if (result.error) {
@@ -337,7 +322,7 @@ export async function fetchAdminTasks(): Promise<(Task & { completion_count?: nu
   return result.tasks;
 }
 
-export type AdminCreateTaskPayload = {
+type AdminCreateTaskPayload = {
   title: string;
   description?: string | null;
   reward: number;
@@ -431,7 +416,7 @@ export async function fetchAdminPlans(): Promise<InvestmentPlan[]> {
   return result.data?.plans ?? [];
 }
 
-export type AdminPlanUpdatePayload = {
+type AdminPlanUpdatePayload = {
   isActive?: boolean;
   name?: string;
   icon?: string;
@@ -514,11 +499,6 @@ export async function fetchAdminSpinHistoryPage(params: {
     totalSpinsAllTime: Number(result.data.totalSpinsAllTime ?? total),
     error: null,
   };
-}
-
-export async function fetchAdminSpinHistory(): Promise<AdminSpinHistoryRow[]> {
-  const page = await fetchAdminSpinHistoryPage();
-  return page.spins;
 }
 
 export async function fetchAdminSpinPrizes(): Promise<SpinPrize[]> {
@@ -609,7 +589,7 @@ export type SpecialSpinAccessUser = {
   } | null;
 };
 
-export type BonusSpinGrantStatus = 'granted' | 'claimed' | 'expired' | 'revoked';
+type BonusSpinGrantStatus = 'granted' | 'claimed' | 'expired' | 'revoked';
 
 export type BonusSpinGrant = {
   id: string;
@@ -677,23 +657,23 @@ export async function fetchBonusSpinUsersSummary(): Promise<BonusSpinUserSummary
   return result.data?.users ?? [];
 }
 
-export const BONUS_SPIN_BATCH_SIZE = 250;
+const BONUS_SPIN_BATCH_SIZE = 250;
 
-export type BonusSpinSendTarget = { profileIds: string[] } | { allMembers: true };
+type BonusSpinSendTarget = { profileIds: string[] } | { allMembers: true };
 
-export type BonusSpinSendOptions = {
+type BonusSpinSendOptions = {
   claimDeadlineSeconds?: number | null;
   usageExpirySeconds?: number | null;
   reason?: string;
 };
 
-export type BonusSpinSendResult = {
+type BonusSpinSendResult = {
   error: string | null;
   grantedCount: number;
   alreadyGrantedCount: number;
 };
 
-export type BonusSpinSendCallbacks = {
+type BonusSpinSendCallbacks = {
   onBatchStart?: (batchNumber: number, totalBatches: number | null) => void;
   onBatchDone?: (batchNumber: number, counts: { granted: number; alreadyGranted: number }) => void;
   onBatchFailed?: (batchNumber: number) => void;
@@ -1151,7 +1131,7 @@ export type SwapSettingsAuditEntry = {
   changed_at: string;
 };
 
-export type UpdateSwapSettingsPayload = {
+type UpdateSwapSettingsPayload = {
   swapsEnabled: boolean;
   rateMode: SwapRateMode;
   avxReferencePriceUsd: number;

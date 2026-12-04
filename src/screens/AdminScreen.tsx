@@ -1016,7 +1016,6 @@ function AdminSettingsTab() {
             good={Boolean(withdrawalSettings?.show_next_plan_upgrade_requirement)}
           />
           {withdrawalSettings && <StatusRow label="Last updated" value={withdrawalSettings.updated_at ? formatDateTime(withdrawalSettings.updated_at) : 'Never'} good />}
-          {withdrawalSettings && <StatusRow label="Updated by" value={withdrawalSettings.updated_by ?? 'Unknown'} good />}
         </div>
 
         <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-navy-50 px-3 py-3">
