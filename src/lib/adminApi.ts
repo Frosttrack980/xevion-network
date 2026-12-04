@@ -1004,6 +1004,7 @@ export type SwapSettingsAuditEntry = {
 export type UpdateSwapSettingsPayload = {
   swapsEnabled: boolean;
   rateMode: SwapRateMode;
+  avxReferencePriceUsd: number;
   mnxToTonRate: number;
   tonToMnxRate: number;
   feeType: SwapFeeType;
@@ -1014,9 +1015,29 @@ export type UpdateSwapSettingsPayload = {
   maxSwapAmount: number | null;
 };
 
+function normalizeAdminSwapSettingsRow(row: AdminSwapSettings | null | undefined): AdminSwapSettings | null {
+  if (!row) return null;
+  const maxRaw = row.max_swap_amount as unknown;
+  const maxParsed = maxRaw === null || maxRaw === undefined || maxRaw === '' ? null : Number(maxRaw);
+  return {
+    ...row,
+    swaps_enabled: typeof row.swaps_enabled === 'boolean' ? row.swaps_enabled : true,
+    rate_mode: row.rate_mode === 'fixed' ? 'fixed' : 'market',
+    avx_reference_price_usd: Number(row.avx_reference_price_usd ?? 1),
+    mnx_to_ton_rate: Number(row.mnx_to_ton_rate ?? 1),
+    ton_to_mnx_rate: Number(row.ton_to_mnx_rate ?? 1),
+    fee_type: row.fee_type === 'percentage' ? 'percentage' : 'fixed',
+    swap_fee_mnx: Number(row.swap_fee_mnx ?? 0.1),
+    swap_fee_ton: Number(row.swap_fee_ton ?? 0.1),
+    fee_percentage: Number(row.fee_percentage ?? 0),
+    min_swap_amount: Number(row.min_swap_amount ?? 1),
+    max_swap_amount: maxParsed !== null && Number.isFinite(maxParsed) ? maxParsed : null,
+  };
+}
+
 export async function fetchAdminSwapSettings(): Promise<{ settings: AdminSwapSettings | null; error: string | null }> {
   const result = await adminRead<{ swapSettings: AdminSwapSettings | null }>('swap-settings');
-  return { settings: result.data?.swapSettings ?? null, error: result.error };
+  return { settings: normalizeAdminSwapSettingsRow(result.data?.swapSettings), error: result.error };
 }
 
 export async function fetchSwapSettingsAuditLog(): Promise<SwapSettingsAuditEntry[]> {
@@ -1036,7 +1057,7 @@ export async function updateSwapSettings(
       headers: { 'x-admin-secret': adminSecret },
     });
     if (error || data?.error) return { error: await getFunctionError(error, data, 'Could not update swap settings.') };
-    return { error: null, settings: data?.swapSettings as AdminSwapSettings | undefined };
+    return { error: null, settings: normalizeAdminSwapSettingsRow(data?.swapSettings as AdminSwapSettings | undefined) ?? undefined };
   } catch (error) {
     console.error('swap settings update failed', error);
     return { error: 'Could not update swap settings. Please try again.' };

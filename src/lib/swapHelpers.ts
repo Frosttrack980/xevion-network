@@ -3,6 +3,7 @@ import type { SwapDirection, SwapFeeType, SwapRateMode, SwapSettings } from './s
 export const DEFAULT_SWAP_SETTINGS: SwapSettings = {
   swaps_enabled: true,
   rate_mode: 'market',
+  avx_reference_price_usd: 1,
   mnx_to_ton_rate: 1,
   ton_to_mnx_rate: 1,
   fee_type: 'fixed',
@@ -40,6 +41,7 @@ export function normalizeSwapSettings(raw?: Partial<SwapSettings> | null): SwapS
   return {
     swaps_enabled: typeof raw?.swaps_enabled === 'boolean' ? raw.swaps_enabled : DEFAULT_SWAP_SETTINGS.swaps_enabled,
     rate_mode: raw?.rate_mode === 'fixed' ? 'fixed' : 'market',
+    avx_reference_price_usd: roundSwapAmount(finiteOr(raw?.avx_reference_price_usd, DEFAULT_SWAP_SETTINGS.avx_reference_price_usd, (n) => n > 0 && n <= 1_000_000)),
     mnx_to_ton_rate: roundSwapAmount(finiteOr(raw?.mnx_to_ton_rate, DEFAULT_SWAP_SETTINGS.mnx_to_ton_rate, (n) => n > 0 && n <= 1_000_000)),
     ton_to_mnx_rate: roundSwapAmount(finiteOr(raw?.ton_to_mnx_rate, DEFAULT_SWAP_SETTINGS.ton_to_mnx_rate, (n) => n > 0 && n <= 1_000_000)),
     fee_type: raw?.fee_type === 'percentage' ? 'percentage' : 'fixed',
@@ -105,8 +107,14 @@ export function computeSwapQuote(input: {
     if (typeof tonMarketPriceUsd !== 'number' || !Number.isFinite(tonMarketPriceUsd) || tonMarketPriceUsd <= 0 || tonMarketPriceUsd > 1_000_000) {
       return { ok: false, error: 'PRICE_UNAVAILABLE', message: 'Live TON market price is invalid or unavailable' };
     }
-    rate = 1 / tonMarketPriceUsd;
-    displayRate = direction === 'mnx_to_ton' ? rate : tonMarketPriceUsd;
+    const avxRefUsd = settings.avx_reference_price_usd;
+    if (typeof avxRefUsd !== 'number' || !Number.isFinite(avxRefUsd) || avxRefUsd <= 0 || avxRefUsd > 1_000_000) {
+      return { ok: false, error: 'INVALID_RATE', message: 'Configured AVX reference price is invalid' };
+    }
+    rate = avxRefUsd / tonMarketPriceUsd;
+    displayRate = direction === 'mnx_to_ton'
+      ? avxRefUsd / tonMarketPriceUsd
+      : tonMarketPriceUsd / avxRefUsd;
     outputMultiplier = displayRate;
   }
 
@@ -148,8 +156,19 @@ export function computeSwapPreview(input: {
   let displayRate: number | null = null;
   if (settings.rate_mode === 'fixed') {
     displayRate = direction === 'mnx_to_ton' ? settings.mnx_to_ton_rate : settings.ton_to_mnx_rate;
-  } else if (typeof tonMarketPriceUsd === 'number' && Number.isFinite(tonMarketPriceUsd) && tonMarketPriceUsd > 0 && tonMarketPriceUsd <= 1_000_000) {
-    displayRate = direction === 'mnx_to_ton' ? 1 / tonMarketPriceUsd : tonMarketPriceUsd;
+  } else if (
+    typeof tonMarketPriceUsd === 'number'
+    && Number.isFinite(tonMarketPriceUsd)
+    && tonMarketPriceUsd > 0
+    && tonMarketPriceUsd <= 1_000_000
+    && typeof settings.avx_reference_price_usd === 'number'
+    && Number.isFinite(settings.avx_reference_price_usd)
+    && settings.avx_reference_price_usd > 0
+    && settings.avx_reference_price_usd <= 1_000_000
+  ) {
+    displayRate = direction === 'mnx_to_ton'
+      ? settings.avx_reference_price_usd / tonMarketPriceUsd
+      : tonMarketPriceUsd / settings.avx_reference_price_usd;
   }
 
   const validAmount = Number.isFinite(amountIn) && amountIn > 0 ? amountIn : 0;
@@ -188,9 +207,19 @@ export function computeMaxSwapInput(
   return Math.max(0, roundSwapAmount(maxVal));
 }
 
+export function formatUsdPrice(value: number): string {
+  const rounded = roundSwapAmount(value);
+  if (!Number.isFinite(rounded) || rounded <= 0) return '0.00';
+  const trimmed = rounded.toFixed(6).replace(/0+$/, '');
+  const [whole, frac = ''] = trimmed.split('.');
+  if (frac.length <= 2) return rounded.toFixed(2);
+  return `${whole}.${frac}`;
+}
+
 export type SwapSettingsFormInput = {
   swapsEnabled: boolean;
   rateMode: SwapRateMode;
+  avxReferencePriceUsd: string;
   mnxToTonRate: string;
   tonToMnxRate: string;
   feeType: SwapFeeType;
@@ -207,6 +236,7 @@ export function validateAdminSwapSettingsForm(form: SwapSettingsFormInput):
     payload: {
       swapsEnabled: boolean;
       rateMode: SwapRateMode;
+      avxReferencePriceUsd: number;
       mnxToTonRate: number;
       tonToMnxRate: number;
       feeType: SwapFeeType;
@@ -224,6 +254,11 @@ export function validateAdminSwapSettingsForm(form: SwapSettingsFormInput):
     const parsed = Number(trimmed);
     return Number.isFinite(parsed) ? parsed : null;
   };
+
+  const avxReferencePriceUsd = parseField(form.avxReferencePriceUsd);
+  if (avxReferencePriceUsd === null || avxReferencePriceUsd < 0.000001 || avxReferencePriceUsd > 1_000_000) {
+    return { ok: false, error: 'AVX Reference Price (USD) must be between 0.000001 and 1,000,000.' };
+  }
 
   const mnxToTonRate = parseField(form.mnxToTonRate);
   if (mnxToTonRate === null || mnxToTonRate < 0.000001 || mnxToTonRate > 1_000_000) {
@@ -272,6 +307,7 @@ export function validateAdminSwapSettingsForm(form: SwapSettingsFormInput):
     payload: {
       swapsEnabled: form.swapsEnabled,
       rateMode: form.rateMode,
+      avxReferencePriceUsd: roundSwapAmount(avxReferencePriceUsd),
       mnxToTonRate: roundSwapAmount(mnxToTonRate),
       tonToMnxRate: roundSwapAmount(tonToMnxRate),
       feeType: form.feeType,
@@ -356,6 +392,11 @@ const AUDIT_TRACKED_FIELDS: Array<{
     key: 'rate_mode',
     label: 'Exchange Rate Source',
     format: (v) => (v === 'fixed' ? 'Custom Fixed Rates' : v === 'market' ? 'Live Market Price' : '—'),
+  },
+  {
+    key: 'avx_reference_price_usd',
+    label: 'AVX Reference Price (USD)',
+    format: (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '') ? `$${formatUsdPrice(Number(v))}` : '—'),
   },
   {
     key: 'mnx_to_ton_rate',

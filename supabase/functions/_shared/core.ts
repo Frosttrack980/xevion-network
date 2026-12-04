@@ -627,7 +627,7 @@ export const PUBLIC_CATALOG_SELECT_FIELDS: Record<PublicCatalogResource, string>
   tasks: 'id, title, description, reward, action_url, icon, is_active, verification_type, verification_channel_id, verification_channel_username, verification_requirement, sort_order',
   spin_prizes: 'id, prize_value, label, prize_order, color, is_active',
   deposit_settings: 'id, ton_receiving_address, updated_at',
-  swap_settings: 'mnx_to_ton_rate, ton_to_mnx_rate, rate_mode, swap_fee_mnx, swap_fee_ton, fee_type, fee_percentage, min_swap_amount, max_swap_amount, swaps_enabled',
+  swap_settings: 'avx_reference_price_usd, mnx_to_ton_rate, ton_to_mnx_rate, rate_mode, swap_fee_mnx, swap_fee_ton, fee_type, fee_percentage, min_swap_amount, max_swap_amount, swaps_enabled',
 };
 
 export function parsePublicCatalogRequest(
@@ -1049,6 +1049,7 @@ export type SwapDirection = 'mnx_to_ton' | 'ton_to_mnx';
 export type SwapSettingsConfig = {
   swaps_enabled: boolean;
   rate_mode: SwapRateMode;
+  avx_reference_price_usd: number;
   mnx_to_ton_rate: number;
   ton_to_mnx_rate: number;
   fee_type: SwapFeeType;
@@ -1086,6 +1087,14 @@ export function validateSwapSettingsPayload(
   const rateModeRaw = body.rateMode !== undefined ? body.rateMode : (current?.rate_mode ?? 'market');
   if (rateModeRaw !== 'market' && rateModeRaw !== 'fixed') {
     return { ok: false, error: 'Rate mode must be either market or fixed.' };
+  }
+
+  const avxReferenceRaw = body.avxReferencePriceUsd !== undefined
+    ? body.avxReferencePriceUsd
+    : (current?.avx_reference_price_usd ?? 1);
+  const avxReferencePriceUsd = parseFiniteSwapNumber(avxReferenceRaw);
+  if (avxReferencePriceUsd === null || avxReferencePriceUsd < 0.000001 || avxReferencePriceUsd > 1_000_000) {
+    return { ok: false, error: 'AVX Reference Price (USD) must be between 0.000001 and 1,000,000.' };
   }
 
   const mnxToTonRaw = body.mnxToTonRate !== undefined ? body.mnxToTonRate : (current?.mnx_to_ton_rate ?? 1);
@@ -1147,6 +1156,7 @@ export function validateSwapSettingsPayload(
     record: {
       swaps_enabled: swapsEnabledRaw,
       rate_mode: rateModeRaw,
+      avx_reference_price_usd: roundSwapAmount(avxReferencePriceUsd),
       mnx_to_ton_rate: roundSwapAmount(mnxToTonRate),
       ton_to_mnx_rate: roundSwapAmount(tonToMnxRate),
       fee_type: feeTypeRaw,
@@ -1213,8 +1223,14 @@ export function computeSwapQuote(input: {
     if (!isValidTonUsdPrice(tonMarketPriceUsd)) {
       return { ok: false, error: 'PRICE_UNAVAILABLE', message: 'Live TON market price is invalid or unavailable' };
     }
-    rate = 1 / tonMarketPriceUsd;
-    displayRate = direction === 'mnx_to_ton' ? rate : tonMarketPriceUsd;
+    const avxRefUsd = settings.avx_reference_price_usd ?? 1;
+    if (typeof avxRefUsd !== 'number' || !Number.isFinite(avxRefUsd) || avxRefUsd <= 0 || avxRefUsd > 1_000_000) {
+      return { ok: false, error: 'INVALID_RATE', message: 'Configured AVX reference price is invalid' };
+    }
+    rate = avxRefUsd / tonMarketPriceUsd;
+    displayRate = direction === 'mnx_to_ton'
+      ? avxRefUsd / tonMarketPriceUsd
+      : tonMarketPriceUsd / avxRefUsd;
     outputMultiplier = displayRate;
   }
 

@@ -29,6 +29,7 @@ import {
   type AdminSupportMessage, type TelegramStatus,
 } from '@/lib/adminApi';
 import {
+  formatUsdPrice,
   getSwapSettingsAuditDiffs,
   validateAdminSwapSettingsForm,
   type SwapSettingsFormInput,
@@ -353,6 +354,7 @@ function AdminSettingsTab() {
   const [swapDraft, setSwapDraft] = useState<SwapSettingsFormInput>({
     swapsEnabled: true,
     rateMode: 'market',
+    avxReferencePriceUsd: '1.00',
     mnxToTonRate: '1',
     tonToMnxRate: '1',
     feeType: 'fixed',
@@ -369,6 +371,7 @@ function AdminSettingsTab() {
     setSwapDraft({
       swapsEnabled: settingsRow.swaps_enabled,
       rateMode: settingsRow.rate_mode,
+      avxReferencePriceUsd: formatUsdPrice(Number(settingsRow.avx_reference_price_usd ?? 1)),
       mnxToTonRate: String(settingsRow.mnx_to_ton_rate),
       tonToMnxRate: String(settingsRow.ton_to_mnx_rate),
       feeType: settingsRow.fee_type,
@@ -563,17 +566,28 @@ function AdminSettingsTab() {
     setTimeout(() => setAuditCopied(current => current === copyKey ? null : current), 2000);
   };
 
+  const isNumericFieldDifferent = (draftRaw: string, savedVal: number): boolean => {
+    const trimmed = draftRaw.trim();
+    if (!trimmed) return true;
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) return trimmed !== String(savedVal);
+    return parsed !== Number(savedVal);
+  };
+
   const isSwapDirty = swapSettings ? (
     swapDraft.swapsEnabled !== swapSettings.swaps_enabled
     || swapDraft.rateMode !== swapSettings.rate_mode
-    || swapDraft.mnxToTonRate.trim() !== String(swapSettings.mnx_to_ton_rate)
-    || swapDraft.tonToMnxRate.trim() !== String(swapSettings.ton_to_mnx_rate)
+    || isNumericFieldDifferent(swapDraft.avxReferencePriceUsd, swapSettings.avx_reference_price_usd)
+    || isNumericFieldDifferent(swapDraft.mnxToTonRate, swapSettings.mnx_to_ton_rate)
+    || isNumericFieldDifferent(swapDraft.tonToMnxRate, swapSettings.ton_to_mnx_rate)
     || swapDraft.feeType !== swapSettings.fee_type
-    || swapDraft.swapFeeMnx.trim() !== String(swapSettings.swap_fee_mnx)
-    || swapDraft.swapFeeTon.trim() !== String(swapSettings.swap_fee_ton)
-    || swapDraft.feePercentage.trim() !== String(swapSettings.fee_percentage)
-    || swapDraft.minSwapAmount.trim() !== String(swapSettings.min_swap_amount)
-    || swapDraft.maxSwapAmount.trim() !== (swapSettings.max_swap_amount === null ? '' : String(swapSettings.max_swap_amount))
+    || isNumericFieldDifferent(swapDraft.swapFeeMnx, swapSettings.swap_fee_mnx)
+    || isNumericFieldDifferent(swapDraft.swapFeeTon, swapSettings.swap_fee_ton)
+    || isNumericFieldDifferent(swapDraft.feePercentage, swapSettings.fee_percentage)
+    || isNumericFieldDifferent(swapDraft.minSwapAmount, swapSettings.min_swap_amount)
+    || (swapSettings.max_swap_amount === null
+      ? swapDraft.maxSwapAmount.trim() !== ''
+      : isNumericFieldDifferent(swapDraft.maxSwapAmount, swapSettings.max_swap_amount))
   ) : false;
 
   const handleSaveSwapSettings = async () => {
@@ -873,13 +887,18 @@ function AdminSettingsTab() {
             good
           />
           <StatusRow
+            label="AVX Reference Price (USD)"
+            value={swapSettings ? `$${formatUsdPrice(swapSettings.avx_reference_price_usd)} (${swapSettings.rate_mode === 'market' ? 'Active' : 'Inactive in fixed mode'})` : '—'}
+            good
+          />
+          <StatusRow
             label="AVX → TON rate"
-            value={swapSettings ? (swapSettings.rate_mode === 'market' ? `Live ($1 / TON_USD) · Fixed fallback (inactive): ${formatBalance(swapSettings.mnx_to_ton_rate)} TON` : `1 AVX = ${formatBalance(swapSettings.mnx_to_ton_rate)} TON (Active)`) : '—'}
+            value={swapSettings ? (swapSettings.rate_mode === 'market' ? `Live ($${formatUsdPrice(swapSettings.avx_reference_price_usd)} / TON_USD) · Fixed fallback (inactive): ${formatBalance(swapSettings.mnx_to_ton_rate)} TON` : `1 AVX = ${formatBalance(swapSettings.mnx_to_ton_rate)} TON (Active)`) : '—'}
             good
           />
           <StatusRow
             label="TON → AVX rate"
-            value={swapSettings ? (swapSettings.rate_mode === 'market' ? `Live (TON_USD AVX) · Fixed fallback (inactive): ${formatBalance(swapSettings.ton_to_mnx_rate)} AVX` : `1 TON = ${formatBalance(swapSettings.ton_to_mnx_rate)} AVX (Active)`) : '—'}
+            value={swapSettings ? (swapSettings.rate_mode === 'market' ? `Live (TON_USD / $${formatUsdPrice(swapSettings.avx_reference_price_usd)}) · Fixed fallback (inactive): ${formatBalance(swapSettings.ton_to_mnx_rate)} AVX` : `1 TON = ${formatBalance(swapSettings.ton_to_mnx_rate)} AVX (Active)`) : '—'}
             good
           />
           <StatusRow
@@ -944,27 +963,51 @@ function AdminSettingsTab() {
             </div>
             <p className="mt-1.5 text-[11px] text-gray-500">
               {swapDraft.rateMode === 'market'
-                ? 'Live Market Price calculates 1 AVX = $1.00 / TON_USD and 1 TON = TON_USD AVX automatically using live TON market feeds.'
-                : 'Custom Fixed Rates overrides live market pricing and uses your exact AVX → TON and TON → AVX rates below.'}
+                ? 'Live Market Price calculates AVX → TON = AVX Reference Price (USD) / live TON USD and TON → AVX = live TON USD / AVX Reference Price (USD) automatically using live TON market feeds.'
+                : 'Custom Fixed Rates overrides live market pricing and uses your exact independent AVX → TON and TON → AVX rates below (independent of AVX Reference Price USD).'}
             </p>
           </div>
 
           {swapDraft.rateMode === 'market' ? (
-            <div className="rounded-xl border border-white/10 bg-navy-50/60 p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-              <div className="text-[11px] text-gray-400">
-                <div className="font-semibold text-gray-200">Custom fixed rates are inactive in Live Market mode</div>
-                <div className="mt-0.5 text-gray-500">
-                  Saved fixed values: 1 AVX = {swapDraft.mnxToTonRate || '1'} TON · 1 TON = {swapDraft.tonToMnxRate || '1'} AVX
+            <div className="space-y-3">
+              <div>
+                <label htmlFor="avx-reference-price-usd" className="mb-1 block text-[11px] text-gray-400">
+                  AVX Reference Price (USD)
+                </label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">$</span>
+                  <input
+                    id="avx-reference-price-usd"
+                    type="number"
+                    step="any"
+                    inputMode="decimal"
+                    placeholder="1.00"
+                    value={swapDraft.avxReferencePriceUsd}
+                    onChange={(e) => { setSwapDraft((prev) => ({ ...prev, avxReferencePriceUsd: e.target.value })); setSwapMessage(null); }}
+                    disabled={!swapSettings || swapSaving}
+                    className="w-full rounded-xl border border-white/10 bg-navy-50 pl-7 pr-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
+                  />
                 </div>
+                <p className="mt-1 text-[10px] text-gray-500">
+                  TON/USD stays live from market providers. Set AVX reference USD (e.g. 1.00 or 0.50) to scale both Live Market swap directions.
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={() => { setSwapDraft((prev) => ({ ...prev, rateMode: 'fixed' })); setSwapMessage(null); }}
-                disabled={!swapSettings || swapSaving}
-                className="shrink-0 rounded-lg border border-aurevix-electric/40 bg-aurevix-electric/15 px-3 py-1.5 text-[11px] font-semibold text-aurevix-sky hover:bg-aurevix-electric/25 disabled:opacity-50"
-              >
-                Switch to Custom Fixed Rates
-              </button>
+              <div className="rounded-xl border border-white/10 bg-navy-50/60 p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                <div className="text-[11px] text-gray-400">
+                  <div className="font-semibold text-gray-200">Custom fixed rates are inactive in Live Market mode</div>
+                  <div className="mt-0.5 text-gray-500">
+                    Saved fixed values: 1 AVX = {swapDraft.mnxToTonRate || '1'} TON · 1 TON = {swapDraft.tonToMnxRate || '1'} AVX
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setSwapDraft((prev) => ({ ...prev, rateMode: 'fixed' })); setSwapMessage(null); }}
+                  disabled={!swapSettings || swapSaving}
+                  className="shrink-0 rounded-lg border border-aurevix-electric/40 bg-aurevix-electric/15 px-3 py-1.5 text-[11px] font-semibold text-aurevix-sky hover:bg-aurevix-electric/25 disabled:opacity-50"
+                >
+                  Switch to Custom Fixed Rates
+                </button>
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

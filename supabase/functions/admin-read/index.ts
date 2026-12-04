@@ -544,7 +544,7 @@ Deno.serve(async (req: Request) => {
     if (resource === 'swap-settings') {
       const { data: settings, error: settingsError } = await supabase
         .from('swap_settings')
-        .select('id, swaps_enabled, rate_mode, mnx_to_ton_rate, ton_to_mnx_rate, fee_type, swap_fee_mnx, swap_fee_ton, fee_percentage, min_swap_amount, max_swap_amount, updated_at, updated_by')
+        .select('id, swaps_enabled, rate_mode, avx_reference_price_usd, mnx_to_ton_rate, ton_to_mnx_rate, fee_type, swap_fee_mnx, swap_fee_ton, fee_percentage, min_swap_amount, max_swap_amount, updated_at, updated_by')
         .eq('id', 1)
         .maybeSingle();
       if (settingsError) return response({ error: 'Could not load swap settings' }, 500);

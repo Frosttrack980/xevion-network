@@ -43,6 +43,7 @@ import {
   computeSwapQuote as computeFrontendSwapQuote,
   DEFAULT_SWAP_SETTINGS,
   formatSwapTxRef,
+  formatUsdPrice,
   getSwapSettingsAuditDiffs,
   normalizeSwapSettings,
   resolveHistoricalSwapRate,
@@ -2019,6 +2020,7 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
     const validFixed = validateSwapSettingsPayload({
       swapsEnabled: true,
       rateMode: 'fixed',
+      avxReferencePriceUsd: 0.5,
       mnxToTonRate: 1.25,
       tonToMnxRate: 0.9,
       feeType: 'percentage',
@@ -2033,6 +2035,7 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
       expect(validFixed.record).toEqual({
         swaps_enabled: true,
         rate_mode: 'fixed',
+        avx_reference_price_usd: 0.5,
         mnx_to_ton_rate: 1.25,
         ton_to_mnx_rate: 0.9,
         fee_type: 'percentage',
@@ -2058,10 +2061,15 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
     });
     expect(unlimitedMax.ok).toBe(true);
     if (unlimitedMax.ok) {
+      expect(unlimitedMax.record.avx_reference_price_usd).toBe(1);
       expect(unlimitedMax.record.max_swap_amount).toBeNull();
       expect(unlimitedMax.record.swaps_enabled).toBe(false);
     }
 
+    expect(validateSwapSettingsPayload({ avxReferencePriceUsd: 0 }).ok).toBe(false);
+    expect(validateSwapSettingsPayload({ avxReferencePriceUsd: -0.5 }).ok).toBe(false);
+    expect(validateSwapSettingsPayload({ avxReferencePriceUsd: 2_000_000 }).ok).toBe(false);
+    expect(validateSwapSettingsPayload({ avxReferencePriceUsd: Number.NaN }).ok).toBe(false);
     expect(validateSwapSettingsPayload({ mnxToTonRate: 0 }).ok).toBe(false);
     expect(validateSwapSettingsPayload({ mnxToTonRate: -1 }).ok).toBe(false);
     expect(validateSwapSettingsPayload({ tonToMnxRate: 2_000_000 }).ok).toBe(false);
@@ -2076,9 +2084,43 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
     expect(validateSwapSettingsPayload({ swapsEnabled: 'yes' }).ok).toBe(false);
     expect(validateSwapSettingsPayload({ mnxToTonRate: Number.NaN }).ok).toBe(false);
 
+    const validMarketForm = validateAdminSwapSettingsForm({
+      swapsEnabled: true,
+      rateMode: 'market',
+      avxReferencePriceUsd: '0.50',
+      mnxToTonRate: '1',
+      tonToMnxRate: '1',
+      feeType: 'fixed',
+      swapFeeMnx: '0.1',
+      swapFeeTon: '0.1',
+      feePercentage: '0',
+      minSwapAmount: '1',
+      maxSwapAmount: '',
+    });
+    expect(validMarketForm.ok).toBe(true);
+    if (validMarketForm.ok) {
+      expect(validMarketForm.payload.avxReferencePriceUsd).toBe(0.5);
+    }
+
+    const invalidRefPriceForm = validateAdminSwapSettingsForm({
+      swapsEnabled: true,
+      rateMode: 'market',
+      avxReferencePriceUsd: '0',
+      mnxToTonRate: '1',
+      tonToMnxRate: '1',
+      feeType: 'fixed',
+      swapFeeMnx: '0.1',
+      swapFeeTon: '0.1',
+      feePercentage: '0',
+      minSwapAmount: '1',
+      maxSwapAmount: '',
+    });
+    expect(invalidRefPriceForm.ok).toBe(false);
+
     const invalidForm = validateAdminSwapSettingsForm({
       swapsEnabled: true,
       rateMode: 'fixed',
+      avxReferencePriceUsd: '1.00',
       mnxToTonRate: '-2',
       tonToMnxRate: '1',
       feeType: 'fixed',
@@ -2116,10 +2158,75 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
       expect(marketBackend.totalDeduct).toBe(2.1);
     }
 
-    // 2. Custom independent fixed rates + percentage fee + rounding parity
+    // 1b. Live market mode with custom avx_reference_price_usd = $0.50 and live TON = $2.00 scales both directions
+    const scaledMarketSettings = normalizeSwapSettings({
+      ...DEFAULT_SWAP_SETTINGS,
+      rate_mode: 'market',
+      avx_reference_price_usd: 0.5,
+    });
+    const scaledAvxToTonBack = computeBackendSwapQuote({
+      direction: 'mnx_to_ton',
+      amountIn: 10,
+      settings: scaledMarketSettings,
+      tonMarketPriceUsd: 2.0,
+    });
+    const scaledAvxToTonFront = computeFrontendSwapQuote({
+      direction: 'mnx_to_ton',
+      amountIn: 10,
+      settings: scaledMarketSettings,
+      tonMarketPriceUsd: 2.0,
+    });
+    const scaledAvxToTonPreview = computeSwapPreview({
+      direction: 'mnx_to_ton',
+      amountIn: 10,
+      settings: scaledMarketSettings,
+      tonMarketPriceUsd: 2.0,
+    });
+    expect(scaledAvxToTonBack).toEqual(scaledAvxToTonFront);
+    expect(scaledAvxToTonBack.ok).toBe(true);
+    if (scaledAvxToTonBack.ok) {
+      expect(scaledAvxToTonBack.displayRate).toBe(0.25); // 0.50 / 2.00
+      expect(scaledAvxToTonBack.amountOut).toBe(2.5);
+      expect(scaledAvxToTonBack.fee).toBe(0.1);
+      expect(scaledAvxToTonBack.totalDeduct).toBe(10.1);
+      expect(scaledAvxToTonPreview.displayRate).toBe(0.25);
+      expect(scaledAvxToTonPreview.amountOut).toBe(2.5);
+    }
+
+    const scaledTonToAvxBack = computeBackendSwapQuote({
+      direction: 'ton_to_mnx',
+      amountIn: 10,
+      settings: scaledMarketSettings,
+      tonMarketPriceUsd: 2.0,
+    });
+    const scaledTonToAvxFront = computeFrontendSwapQuote({
+      direction: 'ton_to_mnx',
+      amountIn: 10,
+      settings: scaledMarketSettings,
+      tonMarketPriceUsd: 2.0,
+    });
+    const scaledTonToAvxPreview = computeSwapPreview({
+      direction: 'ton_to_mnx',
+      amountIn: 10,
+      settings: scaledMarketSettings,
+      tonMarketPriceUsd: 2.0,
+    });
+    expect(scaledTonToAvxBack).toEqual(scaledTonToAvxFront);
+    expect(scaledTonToAvxBack.ok).toBe(true);
+    if (scaledTonToAvxBack.ok) {
+      expect(scaledTonToAvxBack.displayRate).toBe(4); // 2.00 / 0.50
+      expect(scaledTonToAvxBack.amountOut).toBe(40);
+      expect(scaledTonToAvxBack.fee).toBe(0.1);
+      expect(scaledTonToAvxBack.totalDeduct).toBe(10.1);
+      expect(scaledTonToAvxPreview.displayRate).toBe(4);
+      expect(scaledTonToAvxPreview.amountOut).toBe(40);
+    }
+
+    // 2. Custom independent fixed rates + percentage fee + rounding parity (completely independent of avx_reference_price_usd)
     const fixedSettings = normalizeSwapSettings({
       swaps_enabled: true,
       rate_mode: 'fixed',
+      avx_reference_price_usd: 0.5,
       mnx_to_ton_rate: 0.75,
       ton_to_mnx_rate: 1.6,
       fee_type: 'percentage',
@@ -2130,9 +2237,9 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
       max_swap_amount: 100,
     });
 
-    const mnxToTonBack = computeBackendSwapQuote({ direction: 'mnx_to_ton', amountIn: 10, settings: fixedSettings });
-    const mnxToTonFront = computeFrontendSwapQuote({ direction: 'mnx_to_ton', amountIn: 10, settings: fixedSettings });
-    const mnxPreview = computeSwapPreview({ direction: 'mnx_to_ton', amountIn: 10, settings: fixedSettings });
+    const mnxToTonBack = computeBackendSwapQuote({ direction: 'mnx_to_ton', amountIn: 10, settings: fixedSettings, tonMarketPriceUsd: 2.0 });
+    const mnxToTonFront = computeFrontendSwapQuote({ direction: 'mnx_to_ton', amountIn: 10, settings: fixedSettings, tonMarketPriceUsd: 2.0 });
+    const mnxPreview = computeSwapPreview({ direction: 'mnx_to_ton', amountIn: 10, settings: fixedSettings, tonMarketPriceUsd: 2.0 });
     expect(mnxToTonBack).toEqual(mnxToTonFront);
     expect(mnxToTonBack.ok).toBe(true);
     if (mnxToTonBack.ok) {
@@ -2148,8 +2255,8 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
       });
     }
 
-    const tonToMnxBack = computeBackendSwapQuote({ direction: 'ton_to_mnx', amountIn: 10, settings: fixedSettings });
-    const tonToMnxFront = computeFrontendSwapQuote({ direction: 'ton_to_mnx', amountIn: 10, settings: fixedSettings });
+    const tonToMnxBack = computeBackendSwapQuote({ direction: 'ton_to_mnx', amountIn: 10, settings: fixedSettings, tonMarketPriceUsd: 2.0 });
+    const tonToMnxFront = computeFrontendSwapQuote({ direction: 'ton_to_mnx', amountIn: 10, settings: fixedSettings, tonMarketPriceUsd: 2.0 });
     expect(tonToMnxBack).toEqual(tonToMnxFront);
     expect(tonToMnxBack.ok).toBe(true);
     if (tonToMnxBack.ok) {
@@ -2158,6 +2265,11 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
       expect(tonToMnxBack.amountOut).toBe(16);
       expect(tonToMnxBack.totalDeduct).toBe(10.25);
     }
+
+    // Changing avx_reference_price_usd in fixed mode does not affect fixed-rate quotes
+    const fixedDifferentRef = { ...fixedSettings, avx_reference_price_usd: 2.5 };
+    expect(computeBackendSwapQuote({ direction: 'mnx_to_ton', amountIn: 10, settings: fixedDifferentRef, tonMarketPriceUsd: 2.0 })).toEqual(mnxToTonBack);
+    expect(computeBackendSwapQuote({ direction: 'ton_to_mnx', amountIn: 10, settings: fixedDifferentRef, tonMarketPriceUsd: 2.0 })).toEqual(tonToMnxBack);
 
     // 3. computeMaxSwapInput guarantees max + fee <= available for both percentage & fixed fees and respects max_swap_amount
     const maxPct = computeMaxSwapInput(10.25, 'mnx_to_ton', fixedSettings);
@@ -2201,14 +2313,17 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
 
     const catalogSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/public-catalog/index.ts'), 'utf8');
     expect(catalogSrc).toContain("parsed.resource === 'swap_settings'");
+    expect(adminSwapSrc).toContain('avx_reference_price_usd');
     expect(PUBLIC_CATALOG_SELECT_FIELDS.swap_settings).not.toContain('updated_by');
     expect(PUBLIC_CATALOG_SELECT_FIELDS.swap_settings).toContain('swaps_enabled');
     expect(PUBLIC_CATALOG_SELECT_FIELDS.swap_settings).toContain('rate_mode');
+    expect(PUBLIC_CATALOG_SELECT_FIELDS.swap_settings).toContain('avx_reference_price_usd');
     expect(PUBLIC_CATALOG_SELECT_FIELDS.swap_settings).toContain('fee_type');
 
     const adminReadSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/admin-read/index.ts'), 'utf8');
     expect(adminReadSrc).toContain("resource === 'swap-settings'");
     expect(adminReadSrc).toContain("resource === 'swap-settings-audit-log'");
+    expect(adminReadSrc).toContain('avx_reference_price_usd');
 
     const swapScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/SwapScreen.tsx'), 'utf8');
     expect(swapScreenSrc).toContain('computeSwapPreview');
@@ -2221,6 +2336,8 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
     expect(adminScreenSrc).toContain('handleSaveSwapSettings');
     expect(adminScreenSrc).toContain('handleCancelSwapSettings');
     expect(adminScreenSrc).toContain('Swap Settings Change History');
+    expect(adminScreenSrc).toContain('AVX Reference Price (USD)');
+    expect(adminScreenSrc).toContain('id="avx-reference-price-usd"');
 
     const migrationSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/migrations/20261207000000_configurable_swap_settings.sql'), 'utf8');
     expect(migrationSrc).toContain('swaps_enabled boolean NOT NULL DEFAULT true');
@@ -2233,6 +2350,15 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
     expect(migrationSrc).toContain('MAXIMUM_AMOUNT');
     expect(migrationSrc).toContain('REVOKE ALL ON FUNCTION public.swap_mnx_ton(uuid, bigint, text, numeric, numeric) FROM PUBLIC, anon, authenticated');
     expect(migrationSrc).toContain('GRANT EXECUTE ON FUNCTION public.swap_mnx_ton(uuid, bigint, text, numeric, numeric) TO service_role');
+
+    const avxRefMigrationSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/migrations/20261208000000_add_avx_reference_price_usd.sql'), 'utf8');
+    expect(avxRefMigrationSrc).toContain('avx_reference_price_usd numeric NOT NULL DEFAULT 1.00');
+    expect(avxRefMigrationSrc).toContain('v_avx_ref_usd / p_ton_market_price');
+    expect(avxRefMigrationSrc).toContain('p_ton_market_price / v_avx_ref_usd');
+    expect(avxRefMigrationSrc).toContain('GRANT SELECT (');
+    expect(avxRefMigrationSrc).toContain('avx_reference_price_usd,');
+    expect(avxRefMigrationSrc).toContain('REVOKE ALL ON FUNCTION public.swap_mnx_ton(uuid, bigint, text, numeric, numeric) FROM PUBLIC, anon, authenticated');
+    expect(avxRefMigrationSrc).toContain('GRANT EXECUTE ON FUNCTION public.swap_mnx_ton(uuid, bigint, text, numeric, numeric) TO service_role');
 
     expect(catalogSrc).toContain('Cache-Control');
     expect(swapScreenSrc).toContain('resolveHistoricalSwapRate');
@@ -2294,11 +2420,16 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
       label: '1 TON = 1.600000 AVX',
     });
 
-    // Admin audit diff reports only changed fields with formatted previous -> next values
+    // Admin audit diff reports only changed fields with formatted previous -> next values (including avx_reference_price_usd, without false diffs on legacy entries)
+    expect(formatUsdPrice(1)).toBe('1.00');
+    expect(formatUsdPrice(0.5)).toBe('0.50');
+    expect(formatUsdPrice(0.125)).toBe('0.125');
+
     const diffs = getSwapSettingsAuditDiffs(
       {
         swaps_enabled: true,
         rate_mode: 'market',
+        avx_reference_price_usd: 1,
         mnx_to_ton_rate: 1,
         ton_to_mnx_rate: 1,
         fee_type: 'fixed',
@@ -2311,6 +2442,7 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
       {
         swaps_enabled: true,
         rate_mode: 'fixed',
+        avx_reference_price_usd: 0.5,
         mnx_to_ton_rate: 0.75,
         ton_to_mnx_rate: 1.333333,
         fee_type: 'fixed',
@@ -2327,6 +2459,12 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
         label: 'Exchange Rate Source',
         previous: 'Live Market Price',
         next: 'Custom Fixed Rates',
+      },
+      {
+        key: 'avx_reference_price_usd',
+        label: 'AVX Reference Price (USD)',
+        previous: '$1.00',
+        next: '$0.50',
       },
       {
         key: 'mnx_to_ton_rate',
@@ -2351,6 +2489,19 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
         label: 'Maximum Swap',
         previous: 'No limit',
         next: '500',
+      },
+    ]);
+
+    const legacyDiffs = getSwapSettingsAuditDiffs(
+      { swaps_enabled: true, rate_mode: 'market' },
+      { swaps_enabled: false, rate_mode: 'market' },
+    );
+    expect(legacyDiffs).toEqual([
+      {
+        key: 'swaps_enabled',
+        label: 'Swaps Status',
+        previous: 'Enabled',
+        next: 'Paused',
       },
     ]);
   });

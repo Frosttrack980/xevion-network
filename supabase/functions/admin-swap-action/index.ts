@@ -10,6 +10,7 @@ const SWAP_SETTINGS_ADMIN_FIELDS = [
   'id',
   'swaps_enabled',
   'rate_mode',
+  'avx_reference_price_usd',
   'mnx_to_ton_rate',
   'ton_to_mnx_rate',
   'fee_type',
@@ -110,6 +111,7 @@ Deno.serve(async (req: Request) => {
       const trackedKeys = [
         'swaps_enabled',
         'rate_mode',
+        'avx_reference_price_usd',
         'mnx_to_ton_rate',
         'ton_to_mnx_rate',
         'fee_type',

@@ -33,6 +33,7 @@ function createMockSupabaseClient(): SupabaseClient {
       id: 1,
       swaps_enabled: true,
       rate_mode: 'market',
+      avx_reference_price_usd: 1,
       mnx_to_ton_rate: 1,
       ton_to_mnx_rate: 1,
       fee_type: 'fixed',
@@ -296,6 +297,7 @@ export type SwapDirection = 'mnx_to_ton' | 'ton_to_mnx';
 export type SwapSettings = {
   swaps_enabled: boolean;
   rate_mode: SwapRateMode;
+  avx_reference_price_usd: number;
   mnx_to_ton_rate: number;
   ton_to_mnx_rate: number;
   fee_type: SwapFeeType;
