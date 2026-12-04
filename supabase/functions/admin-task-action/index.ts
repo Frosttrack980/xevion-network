@@ -130,12 +130,14 @@ Deno.serve(async (req: Request) => {
     const ensureInviteLink = body.ensureInviteLink === true;
 
     if (effectiveVerificationType === 'channel_join_request') {
+      const explicitActionUrl = typeof body.actionUrl === 'string' && body.actionUrl.trim().length > 0;
       const channelChanged = newChannelId !== null && newChannelId !== current.verification_channel_id;
+      const switchedToJoinRequest = updates.verification_type === 'channel_join_request';
       const effectiveActionUrl = updates.action_url !== undefined
         ? (updates.action_url as string | null)
         : current.action_url;
       const missingLink = ensureInviteLink && !effectiveActionUrl;
-      if (channelChanged || missingLink) {
+      if (!explicitActionUrl && (channelChanged || switchedToJoinRequest || missingLink)) {
         const linkChatId = newChannelId ?? current.verification_channel_id;
         if (!linkChatId) return response({ error: 'This task has no channel ID yet' }, 400);
         if (!botToken) {

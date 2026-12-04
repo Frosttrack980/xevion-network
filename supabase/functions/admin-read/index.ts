@@ -1,5 +1,9 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
+  buildProfileSearchFilters,
+  buildSpinOrFilters,
+  buildTransactionOrFilters,
+  calculateAllTimeSpinAwarded,
   corsPreflightResponse,
   createJsonResponder,
   getEnv,
@@ -62,6 +66,38 @@ async function sumPaginatedPaidWithdrawals(supabase: ReturnType<typeof createCli
     offset += STATS_PAGE_SIZE;
   }
   return totalWithdrawn;
+}
+
+async function sumPaginatedSpinHistoryTotals(supabase: ReturnType<typeof createClient>) {
+  let offset = 0;
+  let totalAwarded = 0;
+  let totalSpins = 0;
+  while (true) {
+    const { data, error } = await supabase
+      .from('spin_history')
+      .select('prize_amount, reward_status')
+      .order('id', { ascending: true })
+      .range(offset, offset + STATS_PAGE_SIZE - 1);
+    if (error) throw error;
+    const rows = data ?? [];
+    totalAwarded += calculateAllTimeSpinAwarded(rows);
+    totalSpins += rows.length;
+    if (rows.length < STATS_PAGE_SIZE) break;
+    offset += STATS_PAGE_SIZE;
+  }
+  return { totalAwarded, totalSpins };
+}
+
+async function findMatchingProfileIds(supabase: ReturnType<typeof createClient>, rawSearch: string): Promise<string[]> {
+  const filters = buildProfileSearchFilters(rawSearch);
+  if (filters.length === 0) return [];
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id')
+    .or(filters.join(','))
+    .limit(500);
+  if (error) throw error;
+  return (data ?? []).map((row) => row.id as string).filter(Boolean);
 }
 
 Deno.serve(async (req: Request) => {
@@ -594,6 +630,95 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    if (resource === 'transactions') {
+      const search = url.searchParams.get('search')?.trim() ?? '';
+      const limit = Number.parseInt(url.searchParams.get('limit') ?? '50', 10);
+      const offset = Number.parseInt(url.searchParams.get('offset') ?? '0', 10);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 200 || !Number.isInteger(offset) || offset < 0) {
+        return response({ error: 'Invalid paging' }, 400);
+      }
+
+      let orFilters: string[] = [];
+      if (search) {
+        const matchingProfileIds = await findMatchingProfileIds(supabase, search);
+        orFilters = buildTransactionOrFilters(search, matchingProfileIds);
+        if (orFilters.length === 0) {
+          return response({ transactions: [], total: 0, hasMore: false });
+        }
+      }
+
+      let query = supabase
+        .from('transactions')
+        .select('*, profile:profiles!profile_id(id, username, first_name, tg_id)', { count: 'exact' });
+      if (orFilters.length > 0) {
+        query = query.or(orFilters.join(','));
+      }
+      const { data, count, error } = await query
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(offset, offset + limit - 1);
+
+      if (error) return response({ error: 'Could not load transactions' }, 500);
+      const rows = data ?? [];
+      const total = count ?? rows.length;
+      return response({
+        transactions: rows,
+        total,
+        hasMore: offset + rows.length < total,
+      });
+    }
+
+    if (resource === 'spins') {
+      const search = url.searchParams.get('search')?.trim() ?? '';
+      const limit = Number.parseInt(url.searchParams.get('limit') ?? '50', 10);
+      const offset = Number.parseInt(url.searchParams.get('offset') ?? '0', 10);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 200 || !Number.isInteger(offset) || offset < 0) {
+        return response({ error: 'Invalid paging' }, 400);
+      }
+
+      let orFilters: string[] = [];
+      if (search) {
+        const matchingProfileIds = await findMatchingProfileIds(supabase, search);
+        orFilters = buildSpinOrFilters(search, matchingProfileIds);
+        if (orFilters.length === 0) {
+          const allTimeTotals = await sumPaginatedSpinHistoryTotals(supabase);
+          return response({
+            spins: [],
+            total: 0,
+            hasMore: false,
+            totalAwarded: allTimeTotals.totalAwarded,
+            totalSpinsAllTime: allTimeTotals.totalSpins,
+          });
+        }
+      }
+
+      let query = supabase
+        .from('spin_history')
+        .select('*, profile:profiles!profile_id(id, username, first_name, tg_id)', { count: 'exact' });
+      if (orFilters.length > 0) {
+        query = query.or(orFilters.join(','));
+      }
+
+      const [listResult, allTimeTotals] = await Promise.all([
+        query
+          .order('spun_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(offset, offset + limit - 1),
+        sumPaginatedSpinHistoryTotals(supabase),
+      ]);
+
+      if (listResult.error) return response({ error: 'Could not load spin history' }, 500);
+      const rows = listResult.data ?? [];
+      const total = listResult.count ?? rows.length;
+      return response({
+        spins: rows,
+        total,
+        hasMore: offset + rows.length < total,
+        totalAwarded: allTimeTotals.totalAwarded,
+        totalSpinsAllTime: allTimeTotals.totalSpins,
+      });
+    }
+
     if (status && !ALLOWED_STATUS_FILTERS.has(status)) {
       return response({ error: 'Invalid status filter' }, 400);
     }
@@ -613,11 +738,9 @@ Deno.serve(async (req: Request) => {
         if (status && status !== 'all') query = query.eq('status', status);
         return query.order('created_at', { ascending: false }).limit(100);
       },
-      transactions: () => supabase.from('transactions').select('*, profile:profiles!profile_id(id, username, first_name, tg_id)').order('created_at', { ascending: false }).limit(100),
       referrals: () => supabase.from('referrals').select('*, referrer:profiles!referrer_id(id, username, first_name, tg_id), referred:profiles!referred_id(id, username, first_name, tg_id)').order('created_at', { ascending: false }).limit(200),
       plans: () => supabase.from('investment_plans').select('*').order('sort_order', { ascending: true }),
       'user-plans': () => supabase.from('user_plans').select('*, profile:profiles!profile_id(id, username, first_name, tg_id), plan:investment_plans!plan_id(name)').order('created_at', { ascending: false }).limit(100),
-      spins: () => supabase.from('spin_history').select('*, profile:profiles!profile_id(id, username, first_name, tg_id)').order('spun_at', { ascending: false }).limit(100),
     };
 
     const runQuery = buildQuery[resource];

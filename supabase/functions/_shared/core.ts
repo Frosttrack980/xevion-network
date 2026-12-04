@@ -720,6 +720,9 @@ export function validateAdminTaskUpdatePayload(
       if (body.verificationChannelUsername !== undefined) {
         if (body.verificationChannelUsername === null || body.verificationChannelUsername === '') {
           updates.verification_channel_username = null;
+          if (body.actionUrl === undefined) {
+            updates.action_url = null;
+          }
         } else {
           if (
             typeof body.verificationChannelUsername !== 'string'
@@ -733,6 +736,12 @@ export function validateAdminTaskUpdatePayload(
             updates.action_url = `https://t.me/${username}`;
           }
         }
+      } else if (
+        updates.verification_type === 'channel_join'
+        && body.actionUrl === undefined
+        && !current.verification_channel_username
+      ) {
+        updates.action_url = null;
       }
     } else if (updates.verification_type !== undefined && current.verification_channel_username !== null) {
       updates.verification_channel_username = null;
@@ -1458,3 +1467,155 @@ export function evaluateWithdrawalPlanUpgradeRequirement(
 
   return { allowed: true, currentPlan, nextPlan: null };
 }
+
+export type SpinPrizeValidationRow = {
+  id: string;
+  is_active?: boolean | null;
+  probability: number | string;
+};
+
+export type SpinProbabilityUpdateEntry = {
+  id: string;
+  probability: number;
+};
+
+export function validateSpinProbabilityUpdates(
+  prizesInDb: readonly SpinPrizeValidationRow[],
+  submittedUpdates: readonly SpinProbabilityUpdateEntry[],
+): { ok: true; updates: SpinProbabilityUpdateEntry[]; activeTotal: number } | { ok: false; error: string } {
+  if (prizesInDb.length === 0) {
+    return { ok: false, error: 'No spin prizes found' };
+  }
+
+  const prizeById = new Map(prizesInDb.map((prize) => [prize.id, prize]));
+  const updateMap = new Map<string, number>();
+
+  for (const entry of submittedUpdates) {
+    const existing = prizeById.get(entry.id);
+    if (!existing) {
+      return { ok: false, error: 'Unknown spin prize id' };
+    }
+    if (updateMap.has(entry.id)) {
+      return { ok: false, error: 'Duplicate spin prize id in updates' };
+    }
+    if (typeof entry.probability !== 'number' || !Number.isFinite(entry.probability) || entry.probability < 0 || entry.probability > 100) {
+      return { ok: false, error: 'Each probability must be a number between 0 and 100' };
+    }
+    if (existing.is_active === false) {
+      const currentProb = Math.round(Number(existing.probability) * 100) / 100;
+      const nextProb = Math.round(entry.probability * 100) / 100;
+      if (nextProb !== currentProb) {
+        return { ok: false, error: 'Inactive slices cannot be updated. Only active slices can be edited and counted toward 100%.' };
+      }
+      continue;
+    }
+    updateMap.set(entry.id, entry.probability);
+  }
+
+  const activePrizes = prizesInDb.filter((prize) => prize.is_active !== false);
+  if (activePrizes.length === 0) {
+    return { ok: false, error: 'No active spin slices found' };
+  }
+
+  const total = activePrizes.reduce((sum, prize) => {
+    const updated = updateMap.get(prize.id);
+    return sum + (updated !== undefined ? updated : Number(prize.probability));
+  }, 0);
+  const rounded = Math.round(total * 100) / 100;
+
+  if (rounded !== 100) {
+    return {
+      ok: false,
+      error: `Active slice probabilities must total exactly 100%. Current active total: ${rounded.toFixed(2)}%`,
+    };
+  }
+
+  const activeUpdates: SpinProbabilityUpdateEntry[] = [];
+  for (const [id, probability] of updateMap.entries()) {
+    activeUpdates.push({ id, probability });
+  }
+
+  return { ok: true, updates: activeUpdates, activeTotal: rounded };
+}
+
+export function buildProfileSearchFilters(rawSearch: string): string[] {
+  const trimmed = rawSearch.trim();
+  if (!trimmed) return [];
+  const withoutAt = trimmed.replace(/^@+/, '');
+  const sanitized = sanitizePostgrestSearch(withoutAt);
+  const filters: string[] = [];
+  if (sanitized) {
+    filters.push(`username.ilike.%${sanitized}%`);
+    if (!trimmed.startsWith('@')) {
+      filters.push(`first_name.ilike.%${sanitized}%`);
+    }
+  }
+  if (!trimmed.startsWith('@') && /^\d+$/.test(trimmed)) {
+    filters.push(`tg_id.eq.${trimmed}`);
+  }
+  if (isUuid(trimmed)) {
+    filters.push(`id.eq.${trimmed}`);
+  }
+  return filters;
+}
+
+export function buildTransactionOrFilters(rawSearch: string, matchingProfileIds: readonly string[]): string[] {
+  const trimmed = rawSearch.trim();
+  if (!trimmed) return [];
+  const filters: string[] = [];
+  if (matchingProfileIds.length > 0) {
+    filters.push(`profile_id.in.(${matchingProfileIds.join(',')})`);
+  }
+  if (!trimmed.startsWith('@')) {
+    const sanitized = sanitizePostgrestSearch(trimmed);
+    if (sanitized) {
+      filters.push(
+        `type.ilike.%${sanitized}%`,
+        `description.ilike.%${sanitized}%`,
+        `status.ilike.%${sanitized}%`,
+        `tx_hash.ilike.%${sanitized}%`,
+        `token.ilike.%${sanitized}%`,
+      );
+    }
+    if (isUuid(trimmed)) {
+      filters.push(`id.eq.${trimmed}`, `profile_id.eq.${trimmed}`);
+    }
+  }
+  return filters;
+}
+
+export function buildSpinOrFilters(rawSearch: string, matchingProfileIds: readonly string[]): string[] {
+  const trimmed = rawSearch.trim();
+  if (!trimmed) return [];
+  const filters: string[] = [];
+  if (matchingProfileIds.length > 0) {
+    filters.push(`profile_id.in.(${matchingProfileIds.join(',')})`);
+  }
+  if (!trimmed.startsWith('@')) {
+    const sanitized = sanitizePostgrestSearch(trimmed);
+    if (sanitized) {
+      filters.push(
+        `reward_status.ilike.%${sanitized}%`,
+        `prize_label.ilike.%${sanitized}%`,
+        `probability_config.ilike.%${sanitized}%`,
+      );
+    }
+    if (isUuid(trimmed)) {
+      filters.push(`id.eq.${trimmed}`, `profile_id.eq.${trimmed}`);
+    }
+  }
+  return filters;
+}
+
+export function calculateAllTimeSpinAwarded(
+  rows: readonly { prize_amount?: number | string | null; reward_status?: string | null }[],
+): number {
+  let total = 0;
+  for (const row of rows) {
+    if (row.reward_status === 'failed') continue;
+    const value = Number(row.prize_amount ?? 0);
+    if (Number.isFinite(value)) total += value;
+  }
+  return total;
+}
+

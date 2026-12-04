@@ -4,6 +4,7 @@ import {
   createJsonResponder,
   isAdminAuthorized,
   isUuid,
+  validateSpinProbabilityUpdates,
 } from '../_shared/config.ts';
 // admin-spin-action: update spin prize probabilities with validation
 
@@ -63,25 +64,12 @@ Deno.serve(async (req: Request) => {
       return response({ error: 'Could not load spin prizes' }, 500);
     }
 
-    if (!allPrizes || allPrizes.length === 0) {
-      return response({ error: 'No spin prizes found' }, 404);
+    const validation = validateSpinProbabilityUpdates(allPrizes ?? [], updates);
+    if (!validation.ok) {
+      return response({ error: validation.error }, 400);
     }
 
-    const updateMap = new Map(updates.map((u) => [u.id, u.probability]));
-    const newProbabilities = allPrizes.map((prize) => {
-      const updated = updateMap.get(prize.id);
-      return updated !== undefined ? updated : Number(prize.probability);
-    });
-
-    const total = newProbabilities.reduce((sum, p) => sum + p, 0);
-    const rounded = Math.round(total * 100) / 100;
-    if (rounded !== 100) {
-      return response({
-        error: `Probabilities must total exactly 100%. Current total: ${rounded.toFixed(2)}%`,
-      }, 400);
-    }
-
-    for (const { id, probability } of updates) {
+    for (const { id, probability } of validation.updates) {
       const { error: updateError } = await supabase
         .from('spin_prizes')
         .update({ probability })

@@ -3,16 +3,17 @@ import {
   LayoutDashboard, Users, ArrowDownToLine, ArrowUpFromLine,
   Wallet, Gift, RefreshCw, LogOut, Search, Eye, EyeOff,
   TrendingUp, Activity, CheckCircle2, XCircle, Clock,
-  ChevronRight, X, ExternalLink, Target, Coins, MessageSquare, Settings, ShieldCheck,
+  ChevronLeft, ChevronRight, X, ExternalLink, Target, Coins, MessageSquare, Settings, ShieldCheck,
   Send, CornerDownRight, Megaphone, Edit3, Trash2, CheckSquare, Youtube, Twitter, Copy, Check, Ban, ShieldOff, Plus, Users2, RotateCcw, History, Save, AlertTriangle, Loader2, ArrowLeftRight,
+  Repeat2, Trophy,
 } from 'lucide-react';
 import {
   getAdminSecret, setAdminSecret, clearAdminSecret, configureTelegramBot, fetchTelegramStatus,
   fetchAdminStats, fetchAdminUsers, fetchAdminUsersPage, fetchAdminUserDetailResult, fetchAdminDeposits, retryAdminPendingDeposits,
   confirmAdminDeposit, failAdminDeposit,
-  fetchAdminWithdrawals, fetchAdminTransactions, fetchAdminTasks, fetchAdminTasksResult, createAdminTask, updateAdminTask,
+  fetchAdminWithdrawals, fetchAdminTransactionsPage, fetchAdminTasks, fetchAdminTasksResult, createAdminTask, updateAdminTask,
   fetchAdminReferrals, fetchAdminPlans, fetchAdminUserPlans, updateAdminPlan,
-  fetchAdminSpinHistory, fetchAdminSpinPrizes, updateAdminSpinProbabilities,
+  fetchAdminSpinHistoryPage, fetchAdminSpinPrizes, updateAdminSpinProbabilities,
   processWithdrawalAction, setUserBanStatus, verifyAdminSecret,
   fetchAdminTaskCompletions, type AdminTaskCompletion,
   setSpecialSpinAccess, type SpecialSpinAccess, type SpecialSpinAccessUser, fetchSpecialSpinAccessUsers,
@@ -26,8 +27,21 @@ import {
   type AdminSwapSettings, type SwapSettingsAuditEntry,
   type DepositSettings, type TonAddressDetails, type DepositAddressAuditEntry, type WithdrawalSettings,
   type AdminStats, type AdminUser, type AdminUserDetail, type AdminUserSort, type AdminUserSortDirection, type AdminDeposit, type AdminWithdrawal,
+  type AdminTransactionRow, type AdminSpinHistoryRow,
   type AdminSupportMessage, type TelegramStatus,
 } from '@/lib/adminApi';
+import {
+  computeActiveSpinProbabilitySummary,
+  getAdminTransactionTypeColor,
+  getAdminTransactionTypeLabel,
+  isOfficialChannelVerificationType,
+  partitionSpinPrizes,
+  resolveNotificationActionNoticeType,
+  resolveSupportActionFeedback,
+  selectOfficialChannelTask,
+  type NoticeSeverity,
+  type OfficialChannelVerificationType,
+} from '@/lib/adminHelpers';
 import {
   formatUsdPrice,
   getSwapSettingsAuditDiffs,
@@ -37,7 +51,7 @@ import {
 } from '@/lib/swapHelpers';
 import { invalidateInvestmentPlansCache, invalidateSwapSettingsCache } from '@/lib/api';
 import { dispatchPlansChangedEvent } from '@/hooks/usePlanRefreshSignal';
-import type { Transaction, Task, Referral, InvestmentPlan, UserPlan, SpinHistory, SpinPrize } from '@/lib/supabase';
+import type { Task, Referral, InvestmentPlan, UserPlan, SpinPrize } from '@/lib/supabase';
 import { getTaskRewardCurrency, type TaskRewardCurrency } from '@/lib/tasks';
 import { PLAN_ICON_OPTIONS, hourlyRateToDaily, resolvePlanIcon, resolvePlanIconId, type PlanIconId } from '@/lib/planIcons';
 import { AdminReferralHistory } from '@/components/AdminReferralHistory';
@@ -61,7 +75,8 @@ const adminTaskIconMap: Record<string, typeof CheckSquare> = {
   twitter: Twitter,
   users: Users,
   wallet: Wallet,
-  trophy: Coins,
+  trophy: Trophy,
+  'repeat-2': Repeat2,
 };
 
 export function AdminScreen({ onExit }: { onExit: () => void }) {
@@ -189,7 +204,7 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
     setTelegramSetupMessage(null);
     const error = await configureTelegramBot();
     setTelegramSetup(error ? 'error' : 'success');
-    setTelegramSetupMessage(error ?? 'Telegram bot description updated. Reopen the bot profile in Telegram to see the new text.');
+    setTelegramSetupMessage(error ?? 'Telegram bot setup updated (webhook, commands, descriptions, and menu button). Reopen the bot in Telegram if needed.');
   };
 
   const tabs: { id: AdminTab; label: string; icon: typeof Users }[] = [
@@ -238,8 +253,8 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
                   ? 'bg-red-500/10 border-red-500/20'
                   : 'glass-card'
               }`}
-              title={telegramSetup === 'success' ? 'Telegram description updated' : telegramSetup === 'error' ? 'Telegram update failed — try again' : 'Update Telegram bot description'}
-              aria-label="Update Telegram bot description"
+              title={telegramSetup === 'success' ? 'Telegram bot setup updated' : telegramSetup === 'error' ? 'Telegram bot setup failed — try again' : 'Setup Telegram bot (webhook, commands, descriptions & menu button)'}
+              aria-label="Setup Telegram bot (webhook, commands, descriptions & menu button)"
             >
               {telegramSetup === 'loading' ? <RefreshCw size={16} className="text-aurevix-sky animate-spin" /> : telegramSetup === 'success' ? <Check size={16} className="text-emerald-400" /> : <Send size={16} className={telegramSetup === 'error' ? 'text-red-400' : 'text-aurevix-sky'} />}
             </button>
@@ -332,6 +347,9 @@ function StatCard({ icon: Icon, label, value, color }: { icon: typeof Users; lab
 function AdminSettingsTab() {
   const [status, setStatus] = useState<TelegramStatus | null>(null);
   const [tasks, setTasks] = useState<(Task & { completion_count?: number })[]>([]);
+  const [selectedChannelTaskId, setSelectedChannelTaskId] = useState('');
+  const selectedChannelTaskIdRef = useRef('');
+  const [channelVerificationType, setChannelVerificationType] = useState<OfficialChannelVerificationType>('channel_join');
   const [channelId, setChannelId] = useState('');
   const [channelUsername, setChannelUsername] = useState('');
   const [loading, setLoading] = useState(true);
@@ -406,10 +424,22 @@ function AdminSettingsTab() {
       fetchSwapSettingsAuditLog({ limit: SWAP_AUDIT_PAGE_SIZE, offset: 0 }),
     ]);
     if (telegram.status) setStatus(telegram.status);
-    const officialTask = taskRows.find(task => task.verification_type === 'channel_join');
+    const channelTasks = taskRows.filter((task) => isOfficialChannelVerificationType(task.verification_type));
+    const currentSelectedId = selectedChannelTaskIdRef.current;
+    const officialTask =
+      (currentSelectedId ? channelTasks.find((task) => task.id === currentSelectedId) : undefined)
+      ?? selectOfficialChannelTask(taskRows);
     if (officialTask) {
+      selectedChannelTaskIdRef.current = officialTask.id;
+      setSelectedChannelTaskId(officialTask.id);
+      setChannelVerificationType(
+        officialTask.verification_type === 'channel_join_request' ? 'channel_join_request' : 'channel_join',
+      );
       setChannelId(officialTask.verification_channel_id ?? '');
       setChannelUsername(officialTask.verification_channel_username ?? '');
+    } else {
+      selectedChannelTaskIdRef.current = '';
+      setSelectedChannelTaskId('');
     }
     setTasks(taskRows);
     setDepositSettings(deposit);
@@ -445,29 +475,66 @@ function AdminSettingsTab() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const officialTask = tasks.find(task => task.verification_type === 'channel_join');
+  const channelTasks = tasks.filter((task) => isOfficialChannelVerificationType(task.verification_type));
+  const officialTask =
+    (selectedChannelTaskId ? channelTasks.find((task) => task.id === selectedChannelTaskId) : undefined)
+    ?? selectOfficialChannelTask(tasks);
   const officialStatus = status?.channels.find(channel => channel.id === officialTask?.id);
   const webhookReady = Boolean(status?.webhook?.url?.endsWith('/functions/v1/telegram-webhook'));
   const botAdmin = officialStatus?.bot_status === 'administrator' || officialStatus?.bot_status === 'creator';
   const botPermissions = officialStatus?.bot_permissions;
 
+  const handleSelectChannelTask = (taskId: string) => {
+    selectedChannelTaskIdRef.current = taskId;
+    setSelectedChannelTaskId(taskId);
+    const chosen = channelTasks.find((task) => task.id === taskId);
+    if (chosen) {
+      setChannelVerificationType(
+        chosen.verification_type === 'channel_join_request' ? 'channel_join_request' : 'channel_join',
+      );
+      setChannelId(chosen.verification_channel_id ?? '');
+      setChannelUsername(chosen.verification_channel_username ?? '');
+    }
+  };
+
   const saveChannel = async () => {
     if (!officialTask) {
-      setMessage({ type: 'error', text: 'The official channel task could not be found.' });
+      setMessage({ type: 'error', text: 'No official channel task could be found.' });
+      return;
+    }
+    const trimmedChannelId = channelId.trim();
+    if (!/^-?\d{5,20}$/.test(trimmedChannelId)) {
+      setMessage({ type: 'error', text: 'Channel ID must be a numeric Telegram chat ID such as -1001234567890.' });
+      return;
+    }
+    const normalizedUsername = channelUsername.trim().replace(/^@/, '');
+    if (channelVerificationType === 'channel_join' && normalizedUsername && !/^[A-Za-z0-9_]{3,64}$/.test(normalizedUsername)) {
+      setMessage({ type: 'error', text: 'Channel username must be a valid Telegram username.' });
       return;
     }
     setSaving(true);
     setMessage(null);
-    const result = await updateAdminTask(officialTask.id, {
-      verificationChannelId: channelId.trim(),
-      verificationChannelUsername: channelUsername.trim(),
-    });
+    const result = await updateAdminTask(
+      officialTask.id,
+      channelVerificationType === 'channel_join_request'
+        ? {
+            verificationType: 'channel_join_request',
+            verificationChannelId: trimmedChannelId,
+            verificationChannelUsername: null,
+            ensureInviteLink: true,
+          }
+        : {
+            verificationType: 'channel_join',
+            verificationChannelId: trimmedChannelId,
+            verificationChannelUsername: normalizedUsername || null,
+          },
+    );
     setSaving(false);
     if (result.error) {
       setMessage({ type: 'error', text: result.error });
       return;
     }
-    setMessage({ type: 'success', text: 'Official channel settings saved. Existing records were preserved.' });
+    setMessage({ type: 'success', text: 'Official channel settings and task Action URL saved. Existing records were preserved.' });
     await load();
   };
 
@@ -1571,14 +1638,56 @@ function AdminSettingsTab() {
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">Official Channel Configuration</h3>
-            <p className="mt-1 text-xs text-gray-500">These values update the existing official-channel task and its Telegram link.</p>
+            <p className="mt-1 text-xs text-gray-500">Supports both Channel Join and Channel Join Request. Changing the official channel automatically updates the task Action URL.</p>
           </div>
           <Send size={20} className={botAdmin ? 'text-emerald-400' : 'text-gray-600'} />
         </div>
-        <label className="mb-1 block text-[11px] text-gray-500">Channel username</label>
-        <input value={channelUsername} onChange={event => setChannelUsername(event.target.value)} placeholder="YOUR_AUREVIX_CHANNEL" className="mb-3 w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60" />
+        {channelTasks.length > 1 && (
+          <>
+            <label className="mb-1 block text-[11px] text-gray-500">Channel task</label>
+            <select
+              value={officialTask?.id ?? ''}
+              onChange={(event) => handleSelectChannelTask(event.target.value)}
+              className="mb-3 w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60"
+            >
+              {channelTasks.map((task) => (
+                <option key={task.id} value={task.id}>
+                  {task.title} ({task.verification_type === 'channel_join_request' ? 'Channel Join Request' : 'Channel Join'})
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+        <label className="mb-1 block text-[11px] text-gray-500">Verification mode</label>
+        <select
+          value={channelVerificationType}
+          onChange={(event) => setChannelVerificationType(event.target.value as OfficialChannelVerificationType)}
+          className="mb-3 w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60"
+        >
+          <option value="channel_join">Channel Join</option>
+          <option value="channel_join_request">Channel Join Request</option>
+        </select>
+        {channelVerificationType === 'channel_join' && (
+          <>
+            <label className="mb-1 block text-[11px] text-gray-500">Channel username</label>
+            <input value={channelUsername} onChange={event => setChannelUsername(event.target.value)} placeholder="AurevixOfficial" className="mb-3 w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60" />
+          </>
+        )}
         <label className="mb-1 block text-[11px] text-gray-500">Channel ID</label>
         <input value={channelId} onChange={event => setChannelId(event.target.value)} placeholder="-1001234567890" className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60" />
+        <p className="mt-2 text-[11px] text-gray-500">
+          {channelVerificationType === 'channel_join'
+            ? `Action URL updates automatically on save${channelUsername.trim() ? ` to https://t.me/${channelUsername.trim().replace(/^@/, '')}` : ' (cleared when username is empty)'}.`
+            : 'Saving automatically generates and updates a Telegram join-request invite link as the task Action URL when the channel changes or mode switches.'}
+        </p>
+        {officialTask?.action_url && (
+          <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-navy-50/60 px-3 py-2 text-[11px]">
+            <span className="text-gray-500 flex-shrink-0">Current Action URL</span>
+            <a href={officialTask.action_url} target="_blank" rel="noopener noreferrer" className="text-aurevix-sky truncate flex items-center gap-1">
+              {officialTask.action_url} <ExternalLink size={10} className="flex-shrink-0" />
+            </a>
+          </div>
+        )}
         <div className="mt-4 space-y-2 text-xs">
           <StatusRow label="Official channel access" value={officialStatus?.bot_status ?? 'Not checked'} good={botAdmin} />
           <StatusRow label="Manage channel permission" value={botPermissions?.can_manage_chat ? 'Granted' : 'Not confirmed'} good={Boolean(botPermissions?.can_manage_chat)} />
@@ -2077,8 +2186,6 @@ function UserDetailModal({ user, detail, onClose, onBanStatusChange, onDetailCha
     { label: 'Withdrawable', value: formatBalance(user.withdrawable_balance) },
     { label: 'Total Mined', value: formatBalance(user.total_mined) },
     { label: 'Total Deposited', value: formatBalance(user.total_deposited) },
-    { label: 'Mining Power', value: formatBalance(user.mining_power) },
-    { label: 'Energy', value: `${user.energy} / ${user.max_energy}` },
     { label: 'Daily Streak', value: String(user.daily_streak) },
     { label: 'Plan', value: user.plan_name ?? 'Free' },
     { label: 'Referral Code', value: user.referral_code },
@@ -3693,66 +3800,138 @@ function WithdrawalActionModal({
   );
 }
 
+const TRANSACTIONS_PAGE_SIZE = 50;
+
 function TransactionsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
-  const [transactions, setTransactions] = useState<(Transaction & { profile?: { id: string; username: string | null; first_name: string | null; tg_id: number } | null })[]>([]);
+  const [transactions, setTransactions] = useState<AdminTransactionRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [page, setPage] = useState(0);
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
-    fetchAdminTransactions(100).then(data => {
-      setTransactions(data);
+    const timer = setTimeout(() => {
+      const nextSearch = search.trim();
+      setDebouncedSearch(nextSearch);
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    const requestId = ++requestIdRef.current;
+    setLoading(true);
+    setError('');
+    void fetchAdminTransactionsPage({
+      search: debouncedSearch,
+      offset: page * TRANSACTIONS_PAGE_SIZE,
+      limit: TRANSACTIONS_PAGE_SIZE,
+    }).then((result) => {
+      if (requestId !== requestIdRef.current) return;
+      setTransactions(result.transactions);
+      setTotal(result.total);
+      setHasMore(result.hasMore);
+      setError(result.error ?? '');
       setLoading(false);
     });
-  }, []);
+  }, [debouncedSearch, page]);
 
-  const typeColors: Record<string, string> = {
-    deposit: 'text-emerald-400',
-    withdraw: 'text-red-400',
-    mining: 'text-aurevix-sky',
-    referral: 'text-blue-400',
-    daily: 'text-orange-400',
-    spin: 'text-yellow-400',
-    task: 'text-pink-400',
-    verification: 'text-purple-400',
-  };
+  const totalPages = Math.max(1, Math.ceil(total / TRANSACTIONS_PAGE_SIZE));
+  const rangeStart = total === 0 ? 0 : page * TRANSACTIONS_PAGE_SIZE + 1;
+  const rangeEnd = page * TRANSACTIONS_PAGE_SIZE + transactions.length;
 
   return (
     <div>
-      <SectionHeader title="Transactions" count={transactions.length} />
+      <SectionHeader title="Transactions" count={total} />
+      <div className="relative mb-4">
+        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search by user, @username, TG ID, type, status, or description..."
+          className="w-full bg-navy-50 border border-white/10 rounded-xl pl-10 pr-9 py-2.5 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none"
+        />
+        {search && (
+          <button
+            type="button"
+            onClick={() => setSearch('')}
+            aria-label="Clear transaction search"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white"
+          >
+            <X size={15} />
+          </button>
+        )}
+      </div>
+      {error && <p className="mb-4 text-xs text-red-400">{error}</p>}
       {loading ? (
         <div className="text-center text-gray-500 py-8">Loading...</div>
       ) : transactions.length === 0 ? (
         <EmptyState message="No transactions found" />
       ) : (
-        <div className="space-y-1">
-          {transactions.map(tx => (
-            <div key={tx.id} className="glass-card rounded-lg p-3 flex items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className={`text-xs font-semibold capitalize ${typeColors[tx.type] || 'text-gray-400'}`}>{tx.type}</span>
-                  <StatusBadge status={tx.status} />
+        <>
+          <div className="space-y-1">
+            {transactions.map(tx => (
+              <div key={tx.id} className="glass-card rounded-lg p-3 flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className={`text-xs font-semibold capitalize ${getAdminTransactionTypeColor(tx.type)}`}>
+                      {getAdminTransactionTypeLabel(tx.type)}
+                    </span>
+                    <StatusBadge status={tx.status} />
+                  </div>
+                  <p className="text-[10px] text-gray-500 mt-0.5">
+                    <button type="button" onClick={() => tx.profile?.id && onUserOpen(tx.profile.id)} className="hover:text-aurevix-sky transition-colors">
+                      {tx.profile?.username ? `@${tx.profile.username}` : tx.profile?.first_name ?? 'Unknown'}
+                    </button>
+                    {' · '}
+                    {formatDateTime(tx.created_at)}
+                  </p>
+                  {tx.description && <p className="text-[10px] text-gray-600 mt-0.5 truncate">{tx.description}</p>}
                 </div>
-                <p className="text-[10px] text-gray-500 mt-0.5">
-                  <button type="button" onClick={() => tx.profile?.id && onUserOpen(tx.profile.id)} className="hover:text-aurevix-sky transition-colors">{tx.profile?.username ? `@${tx.profile.username}` : tx.profile?.first_name ?? 'Unknown'}</button>
-                  {' · '}
-                  {formatDateTime(tx.created_at)}
-                </p>
-                {tx.description && <p className="text-[10px] text-gray-600 mt-0.5 truncate">{tx.description}</p>}
+                {(() => {
+                  const txCurrency = tx.token
+                    ? (tx.token.toUpperCase() === 'MNX' ? 'AVX' : tx.token.toUpperCase())
+                    : tx.type === 'task' || tx.type === 'daily' || tx.type === 'spin' || tx.type === 'mining'
+                    ? 'AVX'
+                    : null;
+                  return (
+                    <span className={`text-sm font-bold flex-shrink-0 ${tx.amount >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                      {tx.amount >= 0 ? '+' : ''}{formatBalance(tx.amount)}{txCurrency ? ` ${txCurrency}` : ''}
+                    </span>
+                  );
+                })()}
               </div>
-              {(() => {
-                const txCurrency = tx.token
-                  ? (tx.token.toUpperCase() === 'MNX' ? 'AVX' : tx.token.toUpperCase())
-                  : tx.type === 'task' || tx.type === 'daily' || tx.type === 'spin' || tx.type === 'mining'
-                  ? 'AVX'
-                  : null;
-                return (
-                  <span className={`text-sm font-bold flex-shrink-0 ${tx.amount >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                    {tx.amount >= 0 ? '+' : ''}{formatBalance(tx.amount)}{txCurrency ? ` ${txCurrency}` : ''}
-                  </span>
-                );
-              })()}
+            ))}
+          </div>
+          <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-500">
+            <span>
+              Showing {rangeStart}–{rangeEnd} of {total} transactions (Page {page + 1} of {totalPages})
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+                disabled={page === 0 || loading}
+                className="flex items-center gap-1 rounded-xl border border-white/10 bg-navy-50 px-3 py-1.5 text-xs text-gray-200 hover:border-aurevix-electric/50 hover:text-white disabled:opacity-40"
+              >
+                <ChevronLeft size={14} /> Previous
+              </button>
+              <button
+                type="button"
+                onClick={() => setPage((p) => p + 1)}
+                disabled={!hasMore || loading}
+                className="flex items-center gap-1 rounded-xl border border-white/10 bg-navy-50 px-3 py-1.5 text-xs text-gray-200 hover:border-aurevix-electric/50 hover:text-white disabled:opacity-40"
+              >
+                Next <ChevronRight size={14} />
+              </button>
             </div>
-          ))}
-        </div>
+          </div>
+        </>
       )}
     </div>
   );
@@ -5080,10 +5259,9 @@ function SpinsManagementTab() {
     return edited !== undefined ? edited : Number(prize.probability);
   };
 
-  const total = prizes.reduce((sum, p) => sum + getProbability(p), 0);
-  const totalRounded = Math.round(total * 100) / 100;
-  const isValid = totalRounded === 100;
-  const hasChanges = Object.keys(edits).length > 0;
+  const { activePrizes, inactivePrizes } = partitionSpinPrizes(prizes);
+  const { activeTotal: totalRounded, isValid } = computeActiveSpinProbabilitySummary(prizes, edits);
+  const hasChanges = activePrizes.some((prize) => edits[prize.id] !== undefined);
 
   const handleChange = (prizeId: string, value: string) => {
     const num = parseFloat(value);
@@ -5095,10 +5273,10 @@ function SpinsManagementTab() {
   };
 
   const handleSave = async () => {
-    if (!isValid) return;
+    if (!isValid || activePrizes.length === 0) return;
     setSaving(true);
     setNotice(null);
-    const updates = prizes.map(p => ({
+    const updates = activePrizes.map(p => ({
       id: p.id,
       probability: getProbability(p),
     }));
@@ -5109,7 +5287,7 @@ function SpinsManagementTab() {
     } else {
       setEdits({});
       if (refreshed) setPrizes(refreshed);
-      setNotice({ type: 'success', message: 'Spin probabilities updated. New spins will use these odds immediately.' });
+      setNotice({ type: 'success', message: 'Active spin probabilities updated. New spins will use these odds immediately.' });
     }
   };
 
@@ -5119,7 +5297,7 @@ function SpinsManagementTab() {
 
   return (
     <div>
-      <SectionHeader title="Spin & Win Probabilities" count={prizes.length} />
+      <SectionHeader title="Spin & Win Probabilities" count={activePrizes.length} />
 
       {notice && (
         <div className={`mb-4 rounded-xl border px-3 py-2 text-xs ${notice.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>
@@ -5129,7 +5307,14 @@ function SpinsManagementTab() {
 
       <div className="glass-card rounded-xl p-3 mb-4">
         <div className="flex items-center justify-between">
-          <span className="text-xs text-gray-500">Total Probability</span>
+          <div>
+            <span className="text-xs text-gray-500">Active Slices Probability Total</span>
+            {inactivePrizes.length > 0 && (
+              <p className="text-[10px] text-gray-500 mt-0.5">
+                {inactivePrizes.length} inactive slice{inactivePrizes.length === 1 ? '' : 's'} excluded from wheel &amp; 100% check
+              </p>
+            )}
+          </div>
           <span className={`text-lg font-bold font-mono ${isValid ? 'text-emerald-400' : totalRounded > 100 ? 'text-red-400' : 'text-orange-400'}`}>
             {totalRounded.toFixed(2)}%
           </span>
@@ -5137,13 +5322,13 @@ function SpinsManagementTab() {
         {!isValid && (
           <div className="flex items-center gap-1.5 mt-2 text-[11px] text-orange-400">
             <AlertTriangle size={12} />
-            Probabilities must total exactly 100%. {totalRounded > 100 ? `Reduce by ${(totalRounded - 100).toFixed(2)}%` : `Add ${(100 - totalRounded).toFixed(2)}%`}
+            Active slice probabilities must total exactly 100%. {totalRounded > 100 ? `Reduce by ${(totalRounded - 100).toFixed(2)}%` : `Add ${(100 - totalRounded).toFixed(2)}%`}
           </div>
         )}
       </div>
 
       <div className="space-y-2">
-        {prizes.map(prize => {
+        {activePrizes.map(prize => {
           const prob = getProbability(prize);
           const edited = edits[prize.id] !== undefined;
           return (
@@ -5155,7 +5340,10 @@ function SpinsManagementTab() {
                 <Coins size={16} className="text-on-accent" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-white">{formatBalance(prize.prize_value)} AVX</p>
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-medium text-white">{formatBalance(prize.prize_value)} AVX</p>
+                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded border bg-emerald-500/10 text-emerald-400 border-emerald-500/25">Active</span>
+                </div>
                 <p className="text-[10px] text-gray-500 truncate">{prize.label}</p>
               </div>
               <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -5177,6 +5365,37 @@ function SpinsManagementTab() {
         })}
       </div>
 
+      {inactivePrizes.length > 0 && (
+        <div className="mt-5">
+          <p className="text-xs font-semibold text-gray-400 mb-2">
+            Inactive Slices ({inactivePrizes.length}) — Excluded from Wheel &amp; 100% Total
+          </p>
+          <div className="space-y-2">
+            {inactivePrizes.map(prize => (
+              <div key={prize.id} className="glass-card rounded-lg p-3 flex items-center gap-3 opacity-65">
+                <div
+                  className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 border border-white/10 grayscale"
+                  style={{ background: `linear-gradient(145deg, ${prize.color} 0%, #101B30 130%)` }}
+                >
+                  <Coins size={16} className="text-on-accent" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-medium text-gray-300">{formatBalance(prize.prize_value)} AVX</p>
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded border bg-gray-500/10 text-gray-400 border-gray-500/20">Inactive</span>
+                  </div>
+                  <p className="text-[10px] text-gray-500 truncate">{prize.label}</p>
+                </div>
+                <div className="text-right flex-shrink-0">
+                  <span className="text-xs font-mono text-gray-400 block">{Number(prize.probability).toFixed(2)}%</span>
+                  <span className="text-[10px] text-gray-500">Excluded</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <button
         onClick={handleSave}
         disabled={!isValid || !hasChanges || saving}
@@ -5187,55 +5406,137 @@ function SpinsManagementTab() {
       </button>
 
       <p className="text-[10px] text-gray-600 mt-3 text-center">
-        Changes apply immediately to all future spins. Historical records are not affected.
+        Changes apply immediately to all active slices on future spins. Inactive slices are excluded and historical records are not affected.
       </p>
     </div>
   );
 }
 
+const SPINS_PAGE_SIZE = 50;
+
 function SpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
-  const [spins, setSpins] = useState<(SpinHistory & { profile?: { id: string; username: string | null; first_name: string | null } | null })[]>([]);
+  const [spins, setSpins] = useState<AdminSpinHistoryRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [totalAwarded, setTotalAwarded] = useState(0);
+  const [totalSpinsAllTime, setTotalSpinsAllTime] = useState(0);
+  const [page, setPage] = useState(0);
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
-    fetchAdminSpinHistory().then(data => {
-      setSpins(data);
+    const timer = setTimeout(() => {
+      const nextSearch = search.trim();
+      setDebouncedSearch(nextSearch);
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    const requestId = ++requestIdRef.current;
+    setLoading(true);
+    setError('');
+    void fetchAdminSpinHistoryPage({
+      search: debouncedSearch,
+      offset: page * SPINS_PAGE_SIZE,
+      limit: SPINS_PAGE_SIZE,
+    }).then((result) => {
+      if (requestId !== requestIdRef.current) return;
+      setSpins(result.spins);
+      setTotal(result.total);
+      setHasMore(result.hasMore);
+      setTotalAwarded(result.totalAwarded);
+      setTotalSpinsAllTime(result.totalSpinsAllTime);
+      setError(result.error ?? '');
       setLoading(false);
     });
-  }, []);
+  }, [debouncedSearch, page]);
 
-  const totalAwarded = spins.reduce((s, sp) => s + sp.prize_amount, 0);
+  const totalPages = Math.max(1, Math.ceil(total / SPINS_PAGE_SIZE));
+  const rangeStart = total === 0 ? 0 : page * SPINS_PAGE_SIZE + 1;
+  const rangeEnd = page * SPINS_PAGE_SIZE + spins.length;
 
   return (
     <div>
-      <SectionHeader title="Spin History" count={spins.length} />
-      {spins.length > 0 && (
+      <SectionHeader title="Spin History" count={total} />
+      {(!loading || totalSpinsAllTime > 0) && (
         <div className="glass-card rounded-xl p-3 mb-4">
-          <p className="text-xs text-gray-500">Total Awarded</p>
+          <p className="text-xs text-gray-500">Total Awarded (All-Time)</p>
           <p className="text-lg font-bold text-emerald-400">{formatBalance(totalAwarded)} AVX</p>
+          <p className="text-[10px] text-gray-500 mt-0.5">Across all {totalSpinsAllTime} recorded spins</p>
         </div>
       )}
+      <div className="relative mb-4">
+        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search by user, @username, TG ID, status, or prize label..."
+          className="w-full bg-navy-50 border border-white/10 rounded-xl pl-10 pr-9 py-2.5 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none"
+        />
+        {search && (
+          <button
+            type="button"
+            onClick={() => setSearch('')}
+            aria-label="Clear spin history search"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white"
+          >
+            <X size={15} />
+          </button>
+        )}
+      </div>
+      {error && <p className="mb-4 text-xs text-red-400">{error}</p>}
       {loading ? (
         <div className="text-center text-gray-500 py-8">Loading...</div>
       ) : spins.length === 0 ? (
         <EmptyState message="No spins recorded" />
       ) : (
-        <div className="space-y-1">
-          {spins.map(sp => (
-            <div key={sp.id} className="glass-card rounded-lg p-3 flex items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <button type="button" onClick={() => sp.profile?.id && onUserOpen(sp.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors truncate block max-w-full">
-                  {sp.profile?.username ? `@${sp.profile.username}` : sp.profile?.first_name ?? 'Unknown'}
-                </button>
-                <p className="text-[10px] text-gray-500">{formatDateTime(sp.spun_at)}</p>
+        <>
+          <div className="space-y-1">
+            {spins.map(sp => (
+              <div key={sp.id} className="glass-card rounded-lg p-3 flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <button type="button" onClick={() => sp.profile?.id && onUserOpen(sp.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors truncate block max-w-full">
+                    {sp.profile?.username ? `@${sp.profile.username}` : sp.profile?.first_name ?? 'Unknown'}
+                  </button>
+                  <p className="text-[10px] text-gray-500">{formatDateTime(sp.spun_at)}</p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <StatusBadge status={sp.reward_status} />
+                  <span className="text-sm font-bold text-emerald-400">+{formatBalance(sp.prize_amount)}</span>
+                </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <StatusBadge status={sp.reward_status} />
-                <span className="text-sm font-bold text-emerald-400">+{formatBalance(sp.prize_amount)}</span>
-              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-500">
+            <span>
+              Showing {rangeStart}–{rangeEnd} of {total} spins (Page {page + 1} of {totalPages})
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+                disabled={page === 0 || loading}
+                className="flex items-center gap-1 rounded-xl border border-white/10 bg-navy-50 px-3 py-1.5 text-xs text-gray-200 hover:border-aurevix-electric/50 hover:text-white disabled:opacity-40"
+              >
+                <ChevronLeft size={14} /> Previous
+              </button>
+              <button
+                type="button"
+                onClick={() => setPage((p) => p + 1)}
+                disabled={!hasMore || loading}
+                className="flex items-center gap-1 rounded-xl border border-white/10 bg-navy-50 px-3 py-1.5 text-xs text-gray-200 hover:border-aurevix-electric/50 hover:text-white disabled:opacity-40"
+              >
+                Next <ChevronRight size={14} />
+              </button>
             </div>
-          ))}
-        </div>
+          </div>
+        </>
       )}
     </div>
   );
@@ -5250,8 +5551,8 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
   const [editReplyModal, setEditReplyModal] = useState<AdminSupportMessage | null>(null);
   const [editReplyText, setEditReplyText] = useState('');
   const [sending, setSending] = useState(false);
-  const [replyResult, setReplyResult] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [supportNotice, setSupportNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [replyResult, setReplyResult] = useState<{ type: NoticeSeverity; message: string } | null>(null);
+  const [supportNotice, setSupportNotice] = useState<{ type: NoticeSeverity; message: string } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -5266,13 +5567,16 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
   const handleReply = async () => {
     if (!replyModal || !replyText.trim()) return;
     setSending(true);
-    const { error } = await replyToSupportMessage(replyModal.id, replyText.trim());
+    const result = await replyToSupportMessage(replyModal.id, replyText.trim());
     setSending(false);
 
-    if (error) {
-      setReplyResult({ type: 'error', message: error });
+    if (result.error) {
+      setReplyResult({ type: 'error', message: result.error });
     } else {
-      setReplyResult({ type: 'success', message: 'Reply sent to user via Telegram.' });
+      const feedback = resolveSupportActionFeedback(result);
+      const feedbackMessage = result.warning ?? result.message ?? 'Reply sent to user via Telegram.';
+      setReplyResult({ type: feedback.type, message: feedbackMessage });
+      setSupportNotice({ type: feedback.type, message: feedbackMessage });
       setReplyText('');
       setTimeout(() => {
         setReplyModal(null);
@@ -5293,8 +5597,9 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
     }
     setEditReplyModal(null);
     setEditReplyText('');
+    const feedback = resolveSupportActionFeedback(result);
     setSupportNotice({
-      type: result.warning ? 'success' : 'success',
+      type: feedback.type,
       message: result.warning ?? 'Support reply updated successfully.',
     });
     load();
@@ -5308,8 +5613,9 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
     if (result.error) {
       setSupportNotice({ type: 'error', message: result.error });
     } else {
+      const feedback = resolveSupportActionFeedback(result);
       setSupportNotice({
-        type: 'success',
+        type: feedback.type,
         message: result.warning ?? 'Support message deleted from the inbox.',
       });
       setMessages((current) => current.filter((message) => message.id !== messageId));
@@ -5338,7 +5644,13 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
       )}
       <SectionHeader title="Support Messages" count={messages.length} />
       {supportNotice && (
-        <div className={`mb-4 rounded-xl border px-3 py-2 text-xs ${supportNotice.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>
+        <div className={`mb-4 rounded-xl border px-3 py-2 text-xs ${
+          supportNotice.type === 'error'
+            ? 'border-red-500/20 bg-red-500/10 text-red-300'
+            : supportNotice.type === 'warning'
+              ? 'border-amber-500/25 bg-amber-500/10 text-amber-300'
+              : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
+        }`}>
           {supportNotice.message}
         </div>
       )}
@@ -5480,9 +5792,15 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
             />
 
             {replyResult && (
-              <p className={`text-xs mb-3 ${replyResult.type === 'success' ? 'text-emerald-400' : 'text-red-400'}`}>
+              <div className={`mb-3 rounded-xl border px-3 py-2 text-xs ${
+                replyResult.type === 'error'
+                  ? 'border-red-500/20 bg-red-500/10 text-red-300'
+                  : replyResult.type === 'warning'
+                    ? 'border-amber-500/25 bg-amber-500/10 text-amber-300'
+                    : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
+              }`}>
                 {replyResult.message}
-              </p>
+              </div>
             )}
 
             <div className="flex gap-2">
@@ -5525,7 +5843,7 @@ function NotificationsAdminTab() {
   const [editing, setEditing] = useState<NotificationCampaign | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editMessage, setEditMessage] = useState('');
-  const [notice, setNotice] = useState<{ type: 'success' | 'warning' | 'error'; message: string } | null>(null);
+  const [notice, setNotice] = useState<{ type: NoticeSeverity; message: string } | null>(null);
   const [confirmAction, setConfirmAction] = useState<
     | { kind: 'send'; audience: string }
     | { kind: 'edit' }
@@ -5563,7 +5881,7 @@ function NotificationsAdminTab() {
       : `${channelLabel} for ${result.recipientCount} recipient${result.recipientCount === 1 ? '' : 's'} and sent to ${result.telegramSentCount} Telegram chat${result.telegramSentCount === 1 ? '' : 's'}${result.telegramFailureCount > 0 ? `; ${result.telegramFailureCount} Telegram ${result.telegramFailureCount === 1 ? 'delivery failed' : 'deliveries failed'}.` : '.'}`;
     setNotice(result.error
       ? { type: 'error', message: result.error }
-      : { type: result.telegramFailureCount > 0 ? 'warning' : 'success', message: deliverySummary });
+      : { type: resolveNotificationActionNoticeType(result), message: deliverySummary });
     if (!result.error) { setTitle(''); setMessage(''); setSelectedUser(null); setSearch(''); await load(); }
   };
 
@@ -5582,7 +5900,7 @@ function NotificationsAdminTab() {
     setNotice(result.error
       ? { type: 'error', message: result.error }
       : {
-          type: result.telegramFailureCount > 0 ? 'error' : 'success',
+          type: resolveNotificationActionNoticeType(result),
           message: `Notification updated in-app and in ${result.telegramUpdatedCount} Telegram chat${result.telegramUpdatedCount === 1 ? '' : 's'}${result.telegramFailureCount > 0 ? `; ${result.telegramFailureCount} Telegram message${result.telegramFailureCount === 1 ? '' : 's'} could not be updated.` : '.'}`,
         });
     if (!result.error) { setEditing(null); await load(); }
@@ -5601,7 +5919,7 @@ function NotificationsAdminTab() {
     setNotice(result.error
       ? { type: 'error', message: result.error }
       : {
-          type: result.telegramFailureCount > 0 ? 'error' : 'success',
+          type: resolveNotificationActionNoticeType(result),
           message: `Notification removed from in-app inboxes and ${result.telegramDeletedCount} Telegram chat${result.telegramDeletedCount === 1 ? '' : 's'}${result.telegramFailureCount > 0 ? `; ${result.telegramFailureCount} Telegram message${result.telegramFailureCount === 1 ? '' : 's'} could not be removed.` : '.'}`,
         });
     if (!result.error) await load();
@@ -5626,7 +5944,17 @@ function NotificationsAdminTab() {
         <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Notification title" className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-aurevix-electric/60 mb-3" />
         <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={5000} rows={4} placeholder="Write the announcement message" className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-aurevix-electric/60 resize-none mb-3" />
         {(title.trim() || message.trim()) && <div className="rounded-xl border border-aurevix-electric/25 bg-aurevix-electric/5 p-3 mb-3"><p className="text-[10px] uppercase tracking-wider text-aurevix-sky mb-2">Preview</p><p className="text-sm font-semibold text-white">{title || 'Notification title'}</p><p className="text-xs text-gray-400 mt-1 whitespace-pre-wrap">{message || 'Your message will appear here.'}</p></div>}
-        {notice && <p className={`text-xs mb-3 ${notice.type === 'error' ? 'text-red-400' : notice.type === 'warning' ? 'text-amber-300' : 'text-emerald-400'}`}>{notice.message}</p>}
+        {notice && (
+          <div className={`mb-3 rounded-xl border px-3 py-2 text-xs ${
+            notice.type === 'error'
+              ? 'border-red-500/20 bg-red-500/10 text-red-300'
+              : notice.type === 'warning'
+                ? 'border-amber-500/25 bg-amber-500/10 text-amber-300'
+                : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
+          }`}>
+            {notice.message}
+          </div>
+        )}
         <button onClick={handleSend} disabled={sending || !title.trim() || !message.trim() || (targetType === 'specific' && !selectedUser)} className="w-full py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm disabled:opacity-50">{sending ? 'Sending...' : 'Send notification'}</button>
       </div>
       <div><SectionHeader title="Notification history" count={campaigns.length} />{loading ? <div className="text-center text-gray-500 py-8">Loading...</div> : campaigns.length === 0 ? <EmptyState message="No announcements sent yet" /> : <div className="space-y-2">{campaigns.map((campaign) => <div key={campaign.id} className="glass-card rounded-xl p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-semibold text-white">{campaign.title}</p><p className="text-xs text-gray-400 mt-1 whitespace-pre-wrap">{campaign.message}</p></div><StatusBadge status={campaign.status} /></div><div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 text-[10px] text-gray-500"><span>{campaign.target_type === 'all' ? 'All users' : campaign.target_profile?.username ? `@${campaign.target_profile.username}` : 'Specific user'}</span><span className={`font-semibold px-2 py-0.5 rounded border ${campaign.delivery_channel === 'chat' ? 'bg-aurevix-electric/15 text-aurevix-sky border-aurevix-electric/30' : campaign.delivery_channel === 'bot' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'}`}>{campaign.delivery_channel === 'chat' ? 'Chat only' : campaign.delivery_channel === 'bot' ? 'In-app bot only' : 'In-app bot and chat'}</span><span>{campaign.recipient_count} recipient{campaign.recipient_count === 1 ? '' : 's'}</span><span>{formatDateTime(campaign.created_at)}</span><span>Sent by {campaign.sender_label}</span></div>{campaign.status === 'active' && <div className="flex gap-2 mt-3"><button onClick={() => { setEditing(campaign); setEditTitle(campaign.title); setEditMessage(campaign.message); }} className="flex-1 py-1.5 rounded-lg bg-aurevix-electric/15 border border-aurevix-electric/35 text-aurevix-sky text-xs flex items-center justify-center gap-1"><Edit3 size={12} /> Edit</button><button onClick={() => handleRecall(campaign)} className="flex-1 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-center justify-center gap-1"><Trash2 size={12} /> Recall</button></div>}</div>)}</div>}</div>

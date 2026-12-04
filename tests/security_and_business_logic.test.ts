@@ -2,6 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import {
   buildCorsHeadersFromOrigin,
   computeSwapQuote as computeBackendSwapQuote,
+  buildProfileSearchFilters,
+  buildSpinOrFilters,
+  buildTransactionOrFilters,
+  calculateAllTimeSpinAwarded,
   constantTimeEqual,
   crc16xmodem,
   createTtlCoalescer,
@@ -38,10 +42,22 @@ import {
   validateAdminTaskUpdatePayload,
   validateMainnetTonAddress,
   validateSafeTaskActionUrl,
+  validateSpinProbabilityUpdates,
   validateSwapSettingsPayload,
   verifyTelegramInitDataHmac,
   verifyTelegramInitDataHmacDetailed,
 } from '../supabase/functions/_shared/core.ts';
+import {
+  ADMIN_TRANSACTION_TYPE_COLORS,
+  computeActiveSpinProbabilitySummary,
+  getAdminTransactionTypeColor,
+  getAdminTransactionTypeLabel,
+  isOfficialChannelVerificationType,
+  partitionSpinPrizes,
+  resolveNotificationActionNoticeType,
+  resolveSupportActionFeedback,
+  selectOfficialChannelTask,
+} from '../src/lib/adminHelpers.ts';
 import {
   dailyRateToHourly,
   getPlanCardColors,
@@ -3888,3 +3904,234 @@ describe('Real-time Mining Plan status & updates sync', () => {
     expect(adminSrc).toContain('dispatchPlansChangedEvent();');
   });
 });
+
+describe('Admin Dashboard audit fixes', () => {
+  test('1. UserDetailModal removes obsolete Mining Power and Energy fields from UI while preserving DB schema', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const adminSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+
+    const modalStart = adminSrc.indexOf('function UserDetailModal');
+    const modalEnd = adminSrc.indexOf('function SpecialSpinAccessSection', modalStart);
+    expect(modalStart).toBeGreaterThan(-1);
+    expect(modalEnd).toBeGreaterThan(modalStart);
+    const modalSrc = adminSrc.slice(modalStart, modalEnd);
+
+    expect(modalSrc).not.toContain("label: 'Mining Power'");
+    expect(modalSrc).not.toContain("label: 'Energy'");
+    expect(modalSrc).toContain("label: 'Plan'");
+    expect(modalSrc).toContain("label: 'TG ID'");
+  });
+
+  test('2. Official Channel Configuration supports channel_join and channel_join_request and auto-updates action_url', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    expect(isOfficialChannelVerificationType('channel_join')).toBe(true);
+    expect(isOfficialChannelVerificationType('channel_join_request')).toBe(true);
+    expect(isOfficialChannelVerificationType('swap_count')).toBe(false);
+
+    const joinReqTask = { id: 't-req', title: 'Join Private Channel', verification_type: 'channel_join_request' };
+    const officialJoinTask = { id: 't-off', title: 'Join Official Channel', verification_type: 'channel_join' };
+    expect(selectOfficialChannelTask([joinReqTask])?.id).toBe('t-req');
+    expect(selectOfficialChannelTask([joinReqTask, officialJoinTask])?.id).toBe('t-off');
+
+    // Clearing username on channel_join clears stale action_url when actionUrl is not explicitly supplied
+    const cleared = validateAdminTaskUpdatePayload(
+      { verificationChannelUsername: null },
+      { verification_type: 'channel_join', action_url: 'https://t.me/oldchannel' },
+    );
+    expect(cleared.ok).toBe(true);
+    if (cleared.ok) {
+      expect(cleared.updates.verification_channel_username).toBeNull();
+      expect(cleared.updates.action_url).toBeNull();
+    }
+
+    // Updating username auto-updates action_url
+    const updated = validateAdminTaskUpdatePayload(
+      { verificationChannelUsername: '@new_aurevix' },
+      { verification_type: 'channel_join', action_url: 'https://t.me/oldchannel' },
+    );
+    expect(updated.ok).toBe(true);
+    if (updated.ok) {
+      expect(updated.updates.verification_channel_username).toBe('new_aurevix');
+      expect(updated.updates.action_url).toBe('https://t.me/new_aurevix');
+    }
+
+    // Switching from channel_join_request to channel_join without username clears invite link action_url
+    const switchedToJoin = validateAdminTaskUpdatePayload(
+      { verificationType: 'channel_join', verificationChannelId: '-100999' },
+      { verification_type: 'channel_join_request', action_url: 'https://t.me/+InviteHash' },
+    );
+    expect(switchedToJoin.ok).toBe(true);
+    if (switchedToJoin.ok) {
+      expect(switchedToJoin.updates.action_url).toBeNull();
+    }
+
+    const adminTaskActionSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/admin-task-action/index.ts'),
+      'utf8',
+    );
+    expect(adminTaskActionSrc).toContain('switchedToJoinRequest');
+    expect(adminTaskActionSrc).toContain('updates.action_url = created.link');
+
+    const adminSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+    expect(adminSrc).toContain('selectOfficialChannelTask');
+    expect(adminSrc).toContain('isOfficialChannelVerificationType');
+    expect(adminSrc).toContain("channelVerificationType === 'channel_join_request'");
+    expect(adminSrc).toContain('ensureInviteLink: true');
+  });
+
+  test('3. Admin Tasks icon map includes Swap (Repeat2) and Trophy (Trophy) icons', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const adminSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+
+    expect(adminSrc).toContain('Repeat2,');
+    expect(adminSrc).toContain('Trophy,');
+    expect(adminSrc).toContain('trophy: Trophy,');
+    expect(adminSrc).toContain("'repeat-2': Repeat2,");
+  });
+
+  test('4. Support and Notifications show amber warning banners for partial Telegram failures', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    expect(resolveSupportActionFeedback({ error: null, warning: 'Saved in DB, Telegram edit failed.' })).toEqual({
+      type: 'warning',
+    });
+    expect(resolveSupportActionFeedback({ error: null, warning: null })).toEqual({
+      type: 'success',
+    });
+    expect(resolveNotificationActionNoticeType({ telegramFailureCount: 2 })).toBe('warning');
+    expect(resolveNotificationActionNoticeType({ telegramFailureCount: 0 })).toBe('success');
+
+    const adminApiSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/adminApi.ts'), 'utf8');
+    expect(adminApiSrc).toContain("warning: typeof data?.warning === 'string' && data.warning.trim() ? data.warning.trim() : undefined");
+
+    const adminSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+    expect(adminSrc).toContain('border-amber-500/25 bg-amber-500/10 text-amber-300');
+    expect(adminSrc).toContain('resolveSupportActionFeedback');
+    expect(adminSrc).toContain('resolveNotificationActionNoticeType');
+  });
+
+  test('5. Top-bar Paper-Plane button accurately describes full bot setup action', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const adminSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+
+    expect(adminSrc).toContain('Setup Telegram bot (webhook, commands, descriptions & menu button)');
+    expect(adminSrc).not.toContain('Update Telegram bot description');
+  });
+
+  test('6 & 7. Transactions & Spin History support server-side search, pagination, and accurate all-time Total Awarded', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    expect(buildProfileSearchFilters('@Alice_01')).toEqual([
+      'username.ilike.%Alice01%',
+    ]);
+    expect(buildProfileSearchFilters('123456789')).toEqual([
+      'username.ilike.%123456789%',
+      'first_name.ilike.%123456789%',
+      'tg_id.eq.123456789',
+    ]);
+
+    const txFilters = buildTransactionOrFilters('swap', ['11111111-1111-4111-8111-111111111111']);
+    expect(txFilters).toContain('profile_id.in.(11111111-1111-4111-8111-111111111111)');
+    expect(txFilters).toContain('type.ilike.%swap%');
+    expect(txFilters).toContain('description.ilike.%swap%');
+
+    const spinFilters = buildSpinOrFilters('10 AVX', ['11111111-1111-4111-8111-111111111111']);
+    expect(spinFilters).toContain('profile_id.in.(11111111-1111-4111-8111-111111111111)');
+    expect(spinFilters).toContain('prize_label.ilike.%10 AVX%');
+    expect(spinFilters).toContain('reward_status.ilike.%10 AVX%');
+
+    expect(
+      calculateAllTimeSpinAwarded([
+        { prize_amount: 1.5, reward_status: 'credited' },
+        { prize_amount: 2.25, reward_status: 'pending_send' },
+        { prize_amount: 50, reward_status: 'failed' },
+        { prize_amount: null, reward_status: 'credited' },
+      ]),
+    ).toBe(3.75);
+
+    const adminReadSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/admin-read/index.ts'), 'utf8');
+    expect(adminReadSrc).toContain("if (resource === 'transactions')");
+    expect(adminReadSrc).toContain("if (resource === 'spins')");
+    expect(adminReadSrc).toContain('sumPaginatedSpinHistoryTotals');
+    expect(adminReadSrc).toContain('totalAwarded');
+    expect(adminReadSrc).toContain('totalSpinsAllTime');
+    expect(adminReadSrc).not.toContain(".from('transactions')\n          .select('*')\n          .order('created_at', { ascending: false })\n          .limit(100)");
+    expect(adminReadSrc).not.toContain(".from('spin_history')\n          .select('*')\n          .order('created_at', { ascending: false })\n          .limit(100)");
+
+    const adminSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+    expect(adminSrc).toContain('fetchAdminTransactionsPage');
+    expect(adminSrc).toContain('fetchAdminSpinHistoryPage');
+    expect(adminSrc).toContain('Total Awarded (All-Time)');
+  });
+
+  test('8. Transactions tab assigns distinct colors for swap (indigo) and plan / Mining Plan (amber)', () => {
+    expect(ADMIN_TRANSACTION_TYPE_COLORS.swap).toBe('text-indigo-400');
+    expect(ADMIN_TRANSACTION_TYPE_COLORS.plan).toBe('text-amber-400');
+    expect(getAdminTransactionTypeColor('swap')).toBe('text-indigo-400');
+    expect(getAdminTransactionTypeColor('plan')).toBe('text-amber-400');
+    expect(getAdminTransactionTypeLabel('plan')).toBe('Mining Plan');
+    expect(getAdminTransactionTypeLabel('swap')).toBe('swap');
+  });
+
+  test('9. Spin probabilities validate 100% total across active slices only and isolate inactive slices', () => {
+    const prizes = [
+      { id: '11111111-1111-4111-8111-111111111111', label: '0.1 AVX', probability: 60, is_active: true },
+      { id: '22222222-2222-4222-8222-222222222222', label: '0.5 AVX', probability: 40, is_active: true },
+      { id: '33333333-3333-4333-8333-333333333333', label: 'Legacy 5 AVX', probability: 25, is_active: false },
+    ];
+
+    const partitioned = partitionSpinPrizes(prizes);
+    expect(partitioned.activePrizes).toHaveLength(2);
+    expect(partitioned.inactivePrizes).toHaveLength(1);
+
+    const summary = computeActiveSpinProbabilitySummary(prizes, {
+      '11111111-1111-4111-8111-111111111111': 60,
+      '22222222-2222-4222-8222-222222222222': 40,
+      '33333333-3333-4333-8333-333333333333': 25,
+    });
+    expect(summary.activeTotal).toBe(100);
+    expect(summary.isValid).toBe(true);
+    expect(summary.activeCount).toBe(2);
+    expect(summary.inactiveCount).toBe(1);
+
+    // Backend validation succeeds when active slices sum to 100% even though inactive slice has probability 25
+    const okResult = validateSpinProbabilityUpdates(prizes, [
+      { id: '11111111-1111-4111-8111-111111111111', probability: 55 },
+      { id: '22222222-2222-4222-8222-222222222222', probability: 45 },
+    ]);
+    expect(okResult.ok).toBe(true);
+    if (okResult.ok) {
+      expect(okResult.updates).toHaveLength(2);
+      expect(okResult.activeTotal).toBe(100);
+    }
+
+    // Editing an inactive slice's probability is rejected cleanly
+    const editInactive = validateSpinProbabilityUpdates(prizes, [
+      { id: '11111111-1111-4111-8111-111111111111', probability: 60 },
+      { id: '22222222-2222-4222-8222-222222222222', probability: 40 },
+      { id: '33333333-3333-4333-8333-333333333333', probability: 10 },
+    ]);
+    expect(editInactive.ok).toBe(false);
+    if (!editInactive.ok) {
+      expect(editInactive.error).toContain('Inactive slices');
+    }
+
+    // Active total != 100 is rejected with active-specific message
+    const badTotal = validateSpinProbabilityUpdates(prizes, [
+      { id: '11111111-1111-4111-8111-111111111111', probability: 50 },
+      { id: '22222222-2222-4222-8222-222222222222', probability: 40 },
+    ]);
+    expect(badTotal.ok).toBe(false);
+    if (!badTotal.ok) {
+      expect(badTotal.error).toBe('Active slice probabilities must total exactly 100%. Current active total: 90.00%');
+    }
+  });
+});
+

@@ -38,8 +38,13 @@ import {
   validateSwapSettingsPayload,
   verifyTelegramInitDataHmac,
   verifyTelegramInitDataHmacDetailed,
+  buildProfileSearchFilters,
+  buildSpinOrFilters,
+  buildTransactionOrFilters,
+  calculateAllTimeSpinAwarded,
   dailyMiningRateToHourly,
   hourlyMiningRateToDaily,
+  validateSpinProbabilityUpdates,
 } from './core.ts';
 
 export {
@@ -76,8 +81,13 @@ export {
   validateSwapSettingsPayload,
   verifyTelegramInitDataHmac,
   verifyTelegramInitDataHmacDetailed,
+  buildProfileSearchFilters,
+  buildSpinOrFilters,
+  buildTransactionOrFilters,
+  calculateAllTimeSpinAwarded,
   dailyMiningRateToHourly,
   hourlyMiningRateToDaily,
+  validateSpinProbabilityUpdates,
 };
 
 const serviceClientPool = new Map<string, SupabaseClient>();

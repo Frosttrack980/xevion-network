@@ -291,9 +291,37 @@ export async function fetchAdminWithdrawals(status?: string): Promise<AdminWithd
   return result.data?.withdrawals ?? [];
 }
 
-export async function fetchAdminTransactions(limit = 100): Promise<(Transaction & { profile?: Pick<Profile, 'id' | 'username' | 'first_name' | 'tg_id'> | null })[]> {
-  const result = await adminRead<ResourceResponse<(Transaction & { profile?: Pick<Profile, 'id' | 'username' | 'first_name' | 'tg_id'> | null })[]>>('transactions', { limit: String(limit) });
-  return result.data?.transactions ?? [];
+export type AdminTransactionRow = Transaction & {
+  profile?: Pick<Profile, 'id' | 'username' | 'first_name' | 'tg_id'> | null;
+};
+
+export async function fetchAdminTransactionsPage(params: {
+  search?: string;
+  offset?: number;
+  limit?: number;
+} = {}): Promise<{ transactions: AdminTransactionRow[]; total: number; hasMore: boolean; error: string | null }> {
+  const query: Record<string, string> = {
+    offset: String(params.offset ?? 0),
+    limit: String(params.limit ?? 50),
+  };
+  if (params.search?.trim()) query.search = params.search.trim();
+  const result = await adminRead<{ transactions: AdminTransactionRow[]; total: number; hasMore: boolean }>('transactions', query);
+  if (result.error || !result.data) {
+    return { transactions: [], total: 0, hasMore: false, error: result.error ?? 'Could not load transactions' };
+  }
+  const rows = result.data.transactions ?? [];
+  const total = result.data.total ?? rows.length;
+  return {
+    transactions: rows,
+    total,
+    hasMore: result.data.hasMore ?? ((params.offset ?? 0) + rows.length < total),
+    error: null,
+  };
+}
+
+export async function fetchAdminTransactions(limit = 100): Promise<AdminTransactionRow[]> {
+  const page = await fetchAdminTransactionsPage({ limit });
+  return page.transactions;
 }
 
 export async function fetchAdminTasksResult(): Promise<{ tasks: (Task & { completion_count?: number })[]; error: string | null }> {
@@ -438,9 +466,59 @@ export async function fetchAdminUserPlans(): Promise<(UserPlan & { profile?: Pic
   return result.data?.['user-plans'] ?? [];
 }
 
-export async function fetchAdminSpinHistory(): Promise<(SpinHistory & { profile?: Pick<Profile, 'id' | 'username' | 'first_name'> | null })[]> {
-  const result = await adminRead<ResourceResponse<(SpinHistory & { profile?: Pick<Profile, 'id' | 'username' | 'first_name'> | null })[]>>('spins');
-  return result.data?.spins ?? [];
+export type AdminSpinHistoryRow = SpinHistory & {
+  profile?: Pick<Profile, 'id' | 'username' | 'first_name' | 'tg_id'> | null;
+};
+
+export async function fetchAdminSpinHistoryPage(params: {
+  search?: string;
+  offset?: number;
+  limit?: number;
+} = {}): Promise<{
+  spins: AdminSpinHistoryRow[];
+  total: number;
+  hasMore: boolean;
+  totalAwarded: number;
+  totalSpinsAllTime: number;
+  error: string | null;
+}> {
+  const query: Record<string, string> = {
+    offset: String(params.offset ?? 0),
+    limit: String(params.limit ?? 50),
+  };
+  if (params.search?.trim()) query.search = params.search.trim();
+  const result = await adminRead<{
+    spins: AdminSpinHistoryRow[];
+    total: number;
+    hasMore: boolean;
+    totalAwarded: number;
+    totalSpinsAllTime: number;
+  }>('spins', query);
+  if (result.error || !result.data) {
+    return {
+      spins: [],
+      total: 0,
+      hasMore: false,
+      totalAwarded: 0,
+      totalSpinsAllTime: 0,
+      error: result.error ?? 'Could not load spin history',
+    };
+  }
+  const rows = result.data.spins ?? [];
+  const total = result.data.total ?? rows.length;
+  return {
+    spins: rows,
+    total,
+    hasMore: result.data.hasMore ?? ((params.offset ?? 0) + rows.length < total),
+    totalAwarded: Number(result.data.totalAwarded ?? 0),
+    totalSpinsAllTime: Number(result.data.totalSpinsAllTime ?? total),
+    error: null,
+  };
+}
+
+export async function fetchAdminSpinHistory(): Promise<AdminSpinHistoryRow[]> {
+  const page = await fetchAdminSpinHistoryPage();
+  return page.spins;
 }
 
 export async function fetchAdminSpinPrizes(): Promise<SpinPrize[]> {
@@ -835,13 +913,20 @@ export async function fetchAdminSupportMessages(status?: string): Promise<AdminS
   }
 }
 
-export async function replyToSupportMessage(messageId: string, replyText: string): Promise<{ error: string | null }> {
+export async function replyToSupportMessage(
+  messageId: string,
+  replyText: string,
+): Promise<{ error: string | null; warning?: string; message?: string }> {
   const adminSecret = getAdminSecret();
   if (!adminSecret) return { error: 'Not authenticated' };
   try {
     const { data, error } = await supabase.functions.invoke('reply-support', { body: { messageId, replyText }, headers: { 'x-admin-secret': adminSecret } });
     if (error || data?.error) return { error: await getFunctionError(error, data, 'Could not send the support reply. Please try again.') };
-    return { error: null };
+    return {
+      error: null,
+      warning: typeof data?.warning === 'string' && data.warning.trim() ? data.warning.trim() : undefined,
+      message: typeof data?.message === 'string' && data.message.trim() ? data.message.trim() : undefined,
+    };
   } catch (error) {
     console.error('support reply failed', error);
     return { error: 'Could not send the support reply. Please try again.' };
@@ -862,9 +947,14 @@ async function updateSupportMessageRequest(method: 'PATCH' | 'DELETE', body: Rec
       },
       body: JSON.stringify(body),
     });
-    const data = await response.json().catch(() => null) as { error?: string; warning?: string } | null;
-    if (!response.ok || data?.error) return { error: data?.error ?? 'Could not update the support message. Please try again.' };
-    return { error: null, warning: data?.warning };
+    const data = await response.json().catch(() => null) as { error?: unknown; warning?: unknown } | null;
+    if (!response.ok || typeof data?.error === 'string') {
+      return { error: typeof data?.error === 'string' ? data.error : 'Could not update the support message. Please try again.' };
+    }
+    return {
+      error: null,
+      warning: typeof data?.warning === 'string' && data.warning.trim() ? data.warning.trim() : undefined,
+    };
   } catch (error) {
     console.error('support message update failed', error);
     return { error: 'Could not update the support message. Please try again.' };
