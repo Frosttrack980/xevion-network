@@ -347,7 +347,7 @@ export const fr: Translations = {
   swap_loading: 'Chargement…',
   swap_min_error: 'Le montant minimum d\'échange est de {amount} {token}.',
   swap_max_error: 'Le montant maximum d\'échange est de {amount} {token}.',
-  swap_disabled_notice: 'Les échanges sont temporairement indisponibles. Ouverture prochaine !',
+  swap_disabled_notice: 'Les échanges sont temporairement indisponibles. Bientôt disponible !',
   swap_price_error: 'Le prix du marché TON est indisponible. Veuillez réessayer.',
   swap_history_refresh: 'Actualiser',
   swap_history_error: 'Impossible de charger l\'historique des échanges. Veuillez réessayer.',

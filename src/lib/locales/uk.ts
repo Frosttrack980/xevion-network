@@ -347,7 +347,7 @@ export const uk: Translations = {
   swap_loading: 'Завантаження…',
   swap_min_error: 'Мінімальна сума обміну — {amount} {token}.',
   swap_max_error: 'Максимальна сума обміну — {amount} {token}.',
-  swap_disabled_notice: 'Обмін тимчасово недоступний. Незабаром відкриється!',
+  swap_disabled_notice: 'Обмін тимчасово недоступний. Незабаром з’явиться!',
   swap_price_error: 'Ринкова ціна TON недоступна. Спробуйте ще раз.',
   swap_history_refresh: 'Оновити',
   swap_history_error: 'Не вдалося завантажити історію обмінів. Спробуйте ще раз.',

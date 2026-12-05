@@ -347,7 +347,7 @@ export const tr: Translations = {
   swap_loading: 'Yükleniyor…',
   swap_min_error: 'Minimum takas tutarı {amount} {token}.',
   swap_max_error: 'Maksimum takas tutarı {amount} {token}.',
-  swap_disabled_notice: 'Takas geçici olarak kullanılamıyor. Yakında açılacak!',
+  swap_disabled_notice: 'Takas geçici olarak kullanılamıyor. Çok yakında!',
   swap_price_error: 'Canlı TON piyasa fiyatı kullanılamıyor. Lütfen tekrar deneyin.',
   swap_history_refresh: 'Yenile',
   swap_history_error: 'Takas geçmişi yüklenemedi. Lütfen tekrar deneyin.',

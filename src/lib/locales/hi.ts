@@ -347,7 +347,7 @@ export const hi: Translations = {
   swap_loading: 'लोड हो रहा है…',
   swap_min_error: 'न्यूनतम स्वैप राशि {amount} {token} है।',
   swap_max_error: 'अधिकतम स्वैप राशि {amount} {token} है।',
-  swap_disabled_notice: 'स्वैप अस्थायी रूप से अनुपलब्ध हैं। जल्द खुल रहा है!',
+  swap_disabled_notice: 'स्वैप अस्थायी रूप से अनुपलब्ध हैं। जल्द आ रहा है!',
   swap_price_error: 'लाइव TON बाज़ार मूल्य उपलब्ध नहीं है। कृपया पुनः प्रयास करें।',
   swap_history_refresh: 'रीफ़्रेश करें',
   swap_history_error: 'स्वैप इतिहास लोड नहीं हो सका। कृपया पुनः प्रयास करें।',

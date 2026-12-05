@@ -5652,6 +5652,28 @@ describe('12-Language AUREVIX i18n System & Dynamic Localization', () => {
       expect(tasksFaq.a).toContain('TON');
     }
   });
+
+  test('SwapScreen unavailable notice uses blue styling matching Referral notice, keeps AlertCircle icon, and shows updated text in Dark & Light modes', () => {
+    const swapScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/SwapScreen.tsx'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(process.cwd(), 'src/index.css'), 'utf8');
+
+    expect(swapScreenSrc).toContain('bg-blue-500/10');
+    expect(swapScreenSrc).toContain('border-blue-500/30');
+    expect(swapScreenSrc).toContain('text-blue-400');
+    expect(swapScreenSrc).toContain('rounded-2xl');
+    expect(swapScreenSrc).toContain('p-3.5');
+    expect(swapScreenSrc).toContain('gap-2.5');
+    expect(swapScreenSrc).toContain('<AlertCircle size={15} className="mt-0.5 shrink-0 text-blue-400" />');
+
+    expect(cssSrc).toContain('html.light .bg-blue-500\\/10');
+    expect(cssSrc).toContain('html.light .border-blue-500\\/30');
+    expect(cssSrc).toContain('html.light .text-blue-400');
+
+    expect(translations.en.swap_disabled_notice).toBe('Swaps are temporarily unavailable. Coming soon!');
+    for (const code of EXPECTED_ORDER) {
+      expect(translations[code].swap_disabled_notice.trim().length).toBeGreaterThan(5);
+    }
+  });
 });
 
 

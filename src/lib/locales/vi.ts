@@ -347,7 +347,7 @@ export const vi: Translations = {
   swap_loading: 'Đang tải…',
   swap_min_error: 'Số lượng hoán đổi tối thiểu là {amount} {token}.',
   swap_max_error: 'Số lượng hoán đổi tối đa là {amount} {token}.',
-  swap_disabled_notice: 'Tính năng hoán đổi tạm thời không khả dụng. Sẽ sớm mở lại!',
+  swap_disabled_notice: 'Tính năng hoán đổi tạm thời không khả dụng. Sắp ra mắt!',
   swap_price_error: 'Không thể lấy giá thị trường TON trực tiếp. Vui lòng thử lại.',
   swap_history_refresh: 'Làm mới',
   swap_history_error: 'Không thể tải lịch sử hoán đổi. Vui lòng thử lại.',

@@ -956,8 +956,14 @@ html.light .border-orange-400\/30,
 html.light .border-orange-500\/20 {
   border-color: rgba(154, 52, 18, 0.30) !important;
 }
+html.light .bg-blue-500\/10 {
+  background-color: rgba(29, 78, 216, 0.08) !important;
+}
 html.light .bg-blue-500\/20 {
   background-color: rgba(29, 78, 216, 0.12) !important;
+}
+html.light .border-blue-500\/30 {
+  border-color: rgba(29, 78, 216, 0.30) !important;
 }
 html.light .bg-gray-500\/10,
 html.light .bg-gray-500\/20 {
