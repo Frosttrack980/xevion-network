@@ -5516,6 +5516,38 @@ describe('12-Language AUREVIX i18n System & Dynamic Localization', () => {
       expect(t.task_upgrade_required_title).toBe(t.task_completion_required_title);
     }
   });
+
+  test('FAQ labels are properly localized across all 12 languages and paid withdrawal txHash & API errors localize cleanly', () => {
+    expect(translations.en.faq).toBe('FAQ');
+    expect(translations.en.faq_title).toBe('FAQ');
+
+    for (const code of EXPECTED_ORDER) {
+      const t = translations[code];
+      expect(t.faq.trim().length).toBeGreaterThan(0);
+      expect(t.faq_title.trim().length).toBeGreaterThan(0);
+      if (code !== 'en') {
+        expect(t.faq).not.toBe('FAQ');
+        expect(t.faq_title).not.toBe('FAQ');
+      }
+
+      expect(t.wd_chat_paid_3).toContain('{txHash}');
+      expect(translateApiError('Request could not be completed', t)).toBe(t.err_load_failed);
+      expect(translateApiError('Open AUREVIX in Telegram to continue.', t)).toBe(t.err_telegram_feature);
+      expect(translateApiError('Telegram session is invalid or expired', t)).toBe(t.wd_err_identity);
+      expect(translateApiError('Telegram verification service is unavailable', t)).toBe(t.err_verification_unavailable);
+      expect(translateApiError('Telegram account could not be verified', t)).toBe(t.verification_failed);
+      expect(translateApiError('Amount must be positive', t)).toBe(t.wd_err_amount_invalid);
+      expect(translateApiError('Transaction hash required', t)).toBe(t.tx_failed);
+    }
+
+    const notificationsSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/NotificationsScreen.tsx'), 'utf8');
+    expect(notificationsSrc).toContain('\\{txHash\\}');
+
+    const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+    const adminReferralSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/AdminReferralHistory.tsx'), 'utf8');
+    expect(adminScreenSrc).not.toContain('useLanguage');
+    expect(adminReferralSrc).not.toContain('useLanguage');
+  });
 });
 
 

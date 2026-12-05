@@ -276,7 +276,7 @@ export const tr: Translations = {
   miss_day_reset: 'Bir gün kaçırırsanız seriniz sıfırlanır',
   cycle_repeats: 'Döngü her 7 günde bir tekrarlanır',
   failed_claim: 'Alınamadı',
-  faq_title: 'SSS',
+  faq_title: 'Sıkça Sorulan Sorular',
   support_title: 'Destek',
   send_message: 'Mesaj Gönder',
   official_channel: 'Resmi Kanal',

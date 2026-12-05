@@ -120,7 +120,7 @@ function withdrawalChatLines(withdrawal: WithdrawalRequest, status: WithdrawalRe
     return [
       interpolateAmount(t.wd_chat_paid_1),
       t.wd_chat_paid_2.replace(/\{wallet\}/g, toUserFriendlyAddress(withdrawal.wallet_address, false)),
-      t.wd_chat_paid_3.replace(/\{tx\}/g, withdrawal.tx_hash ?? t.not_set),
+      t.wd_chat_paid_3.replace(/\{txHash\}|\{tx\}/g, withdrawal.tx_hash ?? t.not_set),
       t.wd_chat_paid_4,
     ];
   }

@@ -16,14 +16,29 @@ export function translateApiError(error: string | null | undefined, t: Translati
   const lower = trimmed.toLowerCase();
 
   // Demo mode / Telegram session
-  if (lower.includes('open aurevix in telegram to use this feature') || lower.includes('open aurevix in telegram to submit a deposit')) {
+  if (lower.includes('open aurevix in telegram')) {
     return t.err_telegram_feature;
   }
   if (lower.includes('telegram verification timed out') || lower.includes('timed out')) {
     return lower.includes('verification') ? t.err_verification_timeout : t.err_request_timeout;
   }
-  if (lower.includes('telegram session expired') || lower.includes('verify your telegram session')) {
+  if (
+    lower.includes('telegram session expired') ||
+    lower.includes('telegram session is invalid') ||
+    lower.includes('telegram session data is missing') ||
+    lower.includes('verify your telegram session')
+  ) {
     return t.wd_err_identity;
+  }
+  if (lower.includes('telegram verification service is unavailable')) {
+    return t.err_verification_unavailable;
+  }
+  if (
+    lower.includes('telegram account could not be verified') ||
+    lower.includes('telegram verification failed') ||
+    lower.includes('could not create your profile')
+  ) {
+    return t.verification_failed;
   }
   if (lower.includes('banned') || lower.includes('suspended')) {
     return t.err_account_banned;
@@ -115,6 +130,9 @@ export function translateApiError(error: string | null | undefined, t: Translati
   }
 
   // Deposit errors
+  if (lower.includes('amount must be positive')) {
+    return t.wd_err_amount_invalid;
+  }
   if (lower.includes('minimum custom deposit') || lower.includes('minimum deposit is')) {
     const numMatch = trimmed.match(/([0-9.,]+)/);
     return interpolate(t.min_custom_deposit, { amount: numMatch ? numMatch[1] : '5' });
@@ -128,7 +146,11 @@ export function translateApiError(error: string | null | undefined, t: Translati
   if (lower.includes('deposit history')) {
     return t.deposit_history_load_error;
   }
-  if (lower.includes('deposit verification') || lower.includes('invalid deposit submission')) {
+  if (
+    lower.includes('transaction hash required') ||
+    lower.includes('deposit verification') ||
+    lower.includes('invalid deposit submission')
+  ) {
     return t.tx_failed;
   }
 
@@ -142,7 +164,7 @@ export function translateApiError(error: string | null | undefined, t: Translati
   if (lower.includes('could not load swap history')) {
     return t.swap_history_error;
   }
-  if (lower.includes('could not load') || lower.includes('could not verify referral')) {
+  if (lower.includes('could not load') || lower.includes('could not verify referral') || lower.includes('could not be completed')) {
     return t.err_load_failed;
   }
   if (lower.includes('could not update notification')) {

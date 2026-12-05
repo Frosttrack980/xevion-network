@@ -37,7 +37,7 @@ export const vi: Translations = {
   view_all: 'Xem tất cả',
   no_transactions: 'Chưa có giao dịch nào',
   start_mining: 'Bắt đầu đào để nhận thưởng!',
-  faq: 'FAQ',
+  faq: 'Câu hỏi thường gặp',
   support: 'Hỗ trợ',
   auto_mining: 'Đào Tự Động',
   mining_runs_247: 'Hệ thống đào tự động 24/7',

@@ -37,7 +37,7 @@ export const ptBR: Translations = {
   view_all: 'Ver tudo',
   no_transactions: 'Nenhuma transação ainda',
   start_mining: 'Comece a minerar para ganhar recompensas!',
-  faq: 'FAQ',
+  faq: 'Perguntas Frequentes',
   support: 'Suporte',
   auto_mining: 'Mineração Automática',
   mining_runs_247: 'A mineração funciona automaticamente 24/7',

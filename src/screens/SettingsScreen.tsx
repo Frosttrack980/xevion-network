@@ -24,7 +24,7 @@ import {
   Crown,
   ChevronRight,
   Volume2,
-  Languages,
+  HelpCircle,
   Unlink,
   ArrowLeft,
   Check,
@@ -217,7 +217,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
     {
       title: t.support,
       items: [
-        { icon: Languages, label: t.faq, action: () => { haptic('light'); play('tap'); onNavigate('faq'); } },
+        { icon: HelpCircle, label: t.faq, action: () => { haptic('light'); play('tap'); onNavigate('faq'); } },
         { icon: Shield, label: t.contact_support, action: () => { haptic('light'); play('tap'); onNavigate('support'); } },
       ],
     },
