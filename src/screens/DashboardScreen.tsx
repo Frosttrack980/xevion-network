@@ -170,7 +170,7 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
     { label: t.spin_title, icon: Trophy, screen: 'spin', color: 'text-amber-400' },
     { label: t.nav_tasks, icon: Target, screen: 'tasks', color: 'text-emerald-400' },
     { label: t.nav_friends, icon: Users, screen: 'referrals', color: 'text-indigo-400' },
-    { label: t.earnings_title, icon: TrendingUp, screen: 'earnings', color: 'text-aurevix-silver' },
+    { label: t.earnings_title, icon: TrendingUp, screen: 'earnings', color: 'text-aurevix-electric' },
   ];
 
   return (
