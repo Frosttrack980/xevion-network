@@ -313,7 +313,7 @@ function AppContent() {
       {renderVisitedScreen('dashboard', <DashboardScreen onNavigate={navigate} isActive={screen === 'dashboard'} />)}
       {renderVisitedScreen('mining', <MiningScreen isActive={screen === 'mining'} />)}
       {renderVisitedScreen('earnings', <EarningsScreen onNavigate={navigate} isActive={screen === 'earnings'} />)}
-      {renderVisitedScreen('tasks', <TasksScreen />)}
+      {renderVisitedScreen('tasks', <TasksScreen isActive={screen === 'tasks'} />)}
       {renderVisitedScreen('referrals', <ReferralsScreen isActive={screen === 'referrals'} />)}
       {renderVisitedScreen('rewards', <RewardsScreen onBack={goBack} />)}
       {renderVisitedScreen('spin', <SpinScreen onBack={goBack} isActive={screen === 'spin'} />)}

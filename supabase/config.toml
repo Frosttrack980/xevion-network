@@ -63,3 +63,6 @@ verify_jwt = false
 
 [functions.admin-plan-action]
 verify_jwt = false
+
+[functions.admin-referral-action]
+verify_jwt = false

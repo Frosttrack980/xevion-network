@@ -267,33 +267,37 @@ export function translateTransactionDescription(
   const lower = raw.toLowerCase();
   if (lower === 'daily login bonus') return t.tx_desc_daily_login;
   if (lower === 'mining reward' || lower === 'auto mining') return t.tx_desc_mining;
-  if (lower === 'lucky spin reward' || lower === 'lucky spin') return t.tx_desc_lucky_spin;
+  if (lower === 'lucky spin reward' || lower === 'lucky spin' || lower === 'spin & win reward' || lower === 'spin wheel reward') {
+    return t.tx_desc_lucky_spin;
+  }
   if (lower === 'bonus spin reward') return t.tx_desc_bonus_spin;
-  if (lower === 'withdrawal request') return t.tx_desc_withdrawal_request;
-  if (lower === 'deposit confirmed') return t.tx_desc_deposit_confirmed;
-  if (lower === 'referral bonus') return t.tx_desc_referral_bonus;
+  if (lower === 'withdrawal request' || lower === 'ton withdrawal request') return t.tx_desc_withdrawal_request;
+  if (lower === 'deposit confirmed' || lower === 'verified ton deposit') return t.tx_desc_deposit_confirmed;
+  if (lower === 'referral bonus' || lower === '15% referral bonus from deposit') return t.tx_desc_referral_bonus;
   if (lower === 'account verification') return t.tx_desc_verification;
 
-  const dayMatch = raw.match(/^Day\s+(\d+)\s+daily\s+reward$/i);
+  const dayMatch =
+    raw.match(/^Day\s+(\d+)\s+daily\s+reward$/i) ??
+    raw.match(/^Daily\s+(?:login\s+)?reward\s*-\s*Day\s+(\d+)$/i);
   if (dayMatch) {
     return interpolate(t.tx_desc_daily_day, { day: dayMatch[1] });
   }
 
-  const planMatch = raw.match(/^Plan\s+purchase:\s+(.+)$/i);
+  const planMatch = raw.match(/^(?:Mining\s+)?[Pp]lan\s+purchase:\s+(.+)$/);
   if (planMatch) {
     return interpolate(t.tx_desc_plan_purchase, { plan: getPlanName(planMatch[1].trim(), lang) });
   }
 
-  const taskMatch = raw.match(/^Task\s+completed:\s+(.+)$/i);
+  const taskMatch = raw.match(/^Task(?:\s+completed)?:\s+(.+)$/i);
   if (taskMatch) {
     const localizedTask = translateTaskText({ title: taskMatch[1].trim() }, t);
     return interpolate(t.tx_desc_task_completed, { title: localizedTask.title });
   }
 
-  if (lower === 'swap avx to ton' || lower === 'swap mnx to ton' || lower === 'swap avx -> ton') {
+  if (/^swap\s+(?:avx|mnx)\s*(?:to|->|→)\s*ton$/i.test(raw)) {
     return `${t.tx_type_swap}: ${t.swap_mnx_to_ton}`;
   }
-  if (lower === 'swap ton to avx' || lower === 'swap ton to mnx' || lower === 'swap ton -> avx') {
+  if (/^swap\s+ton\s*(?:to|->|→)\s*(?:avx|mnx)$/i.test(raw)) {
     return `${t.tx_type_swap}: ${t.swap_ton_to_mnx}`;
   }
 
@@ -307,14 +311,14 @@ export function translateNotificationTitle(title: string, t: Translations): stri
   if (lower === 'welcome to aurevix') return t.notif_welcome_title;
   if (lower === 'mining plan activated') return t.notif_plan_activated_title;
   if (lower === 'deposit confirmed') return t.notif_deposit_confirmed_title;
-  if (lower === 'referral reward') return t.notif_referral_reward_title;
+  if (lower === 'referral reward' || lower === 'referral reward credited') return t.notif_referral_reward_title;
   if (lower === 'bonus spins granted' || lower === 'bonus spins available' || lower === '🎁 bonus spins available') {
     return t.notif_bonus_spins_title;
   }
   if (lower === 'support reply' || lower === 'new support reply' || lower === '💬 new support reply') {
     return t.notif_support_reply_title;
   }
-  if (lower === 'withdrawal request received') return t.wd_notif_pending;
+  if (lower === 'withdrawal request received' || lower === '📥 withdrawal request received') return t.wd_notif_pending;
   if (lower === 'withdrawal approved') return t.wd_notif_approved;
   if (lower === 'withdrawal paid') return t.wd_notif_paid;
   if (lower === 'withdrawal request declined' || lower === 'withdrawal declined') return t.wd_notif_declined;
@@ -344,12 +348,16 @@ export function translateNotificationMessage(
     return interpolate(t.notif_plan_activated_body, { plan: getPlanName(planMatch[1].trim(), lang) });
   }
 
-  const depositMatch = clean.match(/^Your\s+([0-9.,]+)\s+TON\s+deposit\s+(?:was|has been)\s+verified(?:\s+on-chain)?\s+and\s+credited\s+to\s+your\s+balance\.?$/i);
+  const depositMatch =
+    clean.match(/^Your\s+([0-9.,]+)\s+TON\s+deposit\s+(?:was|has been)\s+verified(?:\s+on-chain)?\s+and\s+credited\s+to\s+your\s+balance\.?$/i) ??
+    clean.match(/^Your\s+deposit\s+of\s+([0-9.,]+)\s+TON\s+has\s+been\s+verified(?:\s+on\s+the\s+TON\s+blockchain)?\s+and\s+credited\s+to\s+your\s+balance\.?$/i);
   if (depositMatch) {
     return interpolate(t.notif_deposit_confirmed_body, { amount: depositMatch[1] });
   }
 
-  const refMatch = clean.match(/earned\s+(?:a\s+)?([0-9.,]+)\s+TON\s+referral\s+bonus/i);
+  const refMatch =
+    clean.match(/earned\s+(?:a\s+)?([0-9.,]+)\s+TON\s+referral\s+bonus/i) ??
+    clean.match(/15%\s+referral\s+reward\s+of\s+([0-9.,]+)\s+TON\s+has\s+been\s+credited/i);
   if (refMatch) {
     return interpolate(t.notif_referral_reward_body, { amount: refMatch[1] });
   }
@@ -383,7 +391,10 @@ export function translateNotificationMessage(
     if (amount) return interpolate(t.wd_chat_paid_1, { amount });
   }
 
-  if (lower.includes('aurevix support has replied to your message')) {
+  if (
+    lower.includes('aurevix support has replied to your message') ||
+    lower.includes('aurevix support team has replied to your message')
+  ) {
     return t.support_chat_1;
   }
 

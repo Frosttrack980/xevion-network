@@ -18,7 +18,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
   const { t, lang } = useLanguage();
   const { play } = useSound();
   const [claiming, setClaiming] = useState(false);
-  const [claimedTodayOverride, setClaimedTodayOverride] = useState(false);
+  const [claimedTodayDate, setClaimedTodayDate] = useState<string | null>(null);
   const [result, setResult] = useState<{ reward: number; streak: number; rewardDay: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dailyHistory, setDailyHistory] = useState<Transaction[]>([]);
@@ -42,7 +42,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
   if (!profile) return null;
 
   const today = getAppDateKey();
-  const alreadyClaimed = claimedTodayOverride || profile.last_daily_claim === today;
+  const alreadyClaimed = claimedTodayDate === today || profile.last_daily_claim === today;
   const currentStreak = profile.daily_streak;
   const displayStreak = ((currentStreak - 1) % 7) + 1;
 
@@ -67,7 +67,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
       const streak = typeof data.streak === 'number' ? data.streak : 0;
       const rewardDay = typeof data.reward_day === 'number' ? data.reward_day : ((streak - 1) % 7) + 1;
       setResult({ reward, streak, rewardDay });
-      setClaimedTodayOverride(true);
+      setClaimedTodayDate(today);
       await refresh();
       const refreshedTransactions = await fetchTransactions(profile.id, profile.tg_id, 'daily', 0, REWARDS_PAGE_SIZE);
       setDailyHistory(refreshedTransactions);
@@ -78,7 +78,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
       const rawClaimError = data?.error || '';
       setError(rawClaimError ? translateApiError(rawClaimError, t) : t.failed_claim);
       if (rawClaimError.toLowerCase().includes('already claimed')) {
-        setClaimedTodayOverride(true);
+        setClaimedTodayDate(today);
         await refresh();
       }
     }

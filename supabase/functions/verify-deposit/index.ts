@@ -139,8 +139,9 @@ async function lookupAndVerifyTransaction(
     }
 
     // 2. Must be on mainnet (workchain 0).
-    if (data.block?.workchain !== undefined && data.block.workchain !== 0) {
-      console.error('TonAPI transaction on wrong workchain:', data.block.workchain);
+    const blockWorkchain = typeof data.block === 'object' && data.block !== null ? data.block.workchain : undefined;
+    if (blockWorkchain !== undefined && blockWorkchain !== 0) {
+      console.error('TonAPI transaction on wrong workchain:', blockWorkchain);
       return { kind: 'verification_mismatch' };
     }
 

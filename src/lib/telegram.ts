@@ -245,15 +245,35 @@ export function isInsideTelegram(): boolean {
   return Boolean(getInitData() || tg?.initDataUnsafe?.user || hasTelegramWebViewEnvironment());
 }
 
+function resolveActiveTelegramThemeColor(): string {
+  try {
+    if (typeof document !== 'undefined' && document.documentElement?.classList) {
+      if (document.documentElement.classList.contains('light')) return '#F3F6FB';
+      if (document.documentElement.classList.contains('dark')) return '#101B30';
+    }
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem('aurevix_theme');
+      if (saved === 'light') return '#F3F6FB';
+      if (saved === 'system' && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        return window.matchMedia('(prefers-color-scheme: dark)').matches ? '#101B30' : '#F3F6FB';
+      }
+    }
+  } catch {
+    // Fallback to dark background in restricted environments.
+  }
+  return '#101B30';
+}
+
 export function initTelegram() {
   // Capture and cache launch initData early if present in the URL hash.
   getInitData();
   const tg = getTelegramWebApp();
   if (tg) {
+    const themeColor = resolveActiveTelegramThemeColor();
     try { tg.ready(); } catch { /* ignore */ }
     try { tg.expand(); } catch { /* ignore */ }
-    try { if (tg.setHeaderColor) tg.setHeaderColor('#0a0e27'); } catch { /* ignore */ }
-    try { if (tg.setBackgroundColor) tg.setBackgroundColor('#0a0e27'); } catch { /* ignore */ }
+    try { if (tg.setHeaderColor) tg.setHeaderColor(themeColor); } catch { /* ignore */ }
+    try { if (tg.setBackgroundColor) tg.setBackgroundColor(themeColor); } catch { /* ignore */ }
   }
 }
 

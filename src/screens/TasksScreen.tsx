@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useProfile } from '@/hooks/useProfile';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
@@ -78,7 +78,7 @@ const EMPTY_PROGRESS_LOADED: TaskProgressLoadedMap = {
   referral_deposit_count: false,
 };
 
-export function TasksScreen() {
+export function TasksScreen({ isActive = true }: { isActive?: boolean } = {}) {
   const { profile, refresh } = useProfile();
   const { t } = useLanguage();
   const { play } = useSound();
@@ -94,6 +94,7 @@ export function TasksScreen() {
   const [channelReadyToVerify, setChannelReadyToVerify] = useState<string | null>(null);
   const [visitedLinkTasks, setVisitedLinkTasks] = useState<Record<string, boolean>>({});
   const [referralWalletRequired, setReferralWalletRequired] = useState(false);
+  const hasLoadedTasksRef = useRef(false);
 
   const profileId = profile?.id;
   const profileTgId = profile?.tg_id;
@@ -146,10 +147,12 @@ export function TasksScreen() {
     setProgressLoaded(nextLoaded);
   }, []);
 
-  const loadTasksData = useCallback(async () => {
+  const loadTasksData = useCallback(async (silent = false) => {
     if (!profileId || !profileTgId) return;
-    setLoading(true);
-    setLoadError(null);
+    if (!silent) {
+      setLoading(true);
+      setLoadError(null);
+    }
     try {
       const [tasksRes, completionsRes] = await Promise.all([
         fetchTasksResult(),
@@ -157,30 +160,38 @@ export function TasksScreen() {
         fetchProgressState(profileId, profileTgId),
       ]);
       if (tasksRes.error) {
-        setTasks([]);
-        setLoadError(t.tasks_load_error);
+        if (!silent) {
+          setTasks([]);
+          setLoadError(t.tasks_load_error);
+        }
       } else {
         setTasks(tasksRes.data);
-        setCompletions(completionsRes.data);
-        if (completionsRes.error) {
+        hasLoadedTasksRef.current = true;
+        if (!completionsRes.error) {
+          setCompletions(completionsRes.data);
+        } else if (!silent) {
+          setCompletions(completionsRes.data);
           setError(translateApiError(completionsRes.error, t));
         }
+        setLoadError(null);
       }
     } catch {
-      setTasks([]);
-      setLoadError(t.tasks_load_error);
+      if (!silent) {
+        setTasks([]);
+        setLoadError(t.tasks_load_error);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [fetchProgressState, profileId, profileTgId, t]);
 
   useEffect(() => {
-    if (!profileId || !profileTgId) return;
-    void loadTasksData();
-  }, [profileId, profileTgId, profileWalletAddress, profileFirstWalletAt, loadTasksData]);
+    if (!profileId || !profileTgId || !isActive) return;
+    void loadTasksData(hasLoadedTasksRef.current);
+  }, [isActive, profileId, profileTgId, profileWalletAddress, profileFirstWalletAt, loadTasksData]);
 
   useEffect(() => {
-    if (!profileId || !profileTgId) return;
+    if (!profileId || !profileTgId || !isActive) return;
     let lastResumeAt = 0;
     const handleResume = () => {
       if (document.visibilityState !== 'visible') return;
@@ -195,7 +206,7 @@ export function TasksScreen() {
       window.removeEventListener('focus', handleResume);
       document.removeEventListener('visibilitychange', handleResume);
     };
-  }, [fetchProgressState, profileId, profileTgId]);
+  }, [isActive, fetchProgressState, profileId, profileTgId]);
 
   const getRequirementLabel = useCallback((req: TaskRequirementProgress): string => {
     switch (req.kind) {

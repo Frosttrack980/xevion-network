@@ -5680,9 +5680,87 @@ describe('12-Language AUREVIX i18n System & Dynamic Localization', () => {
   });
 });
 
+describe('Final production-readiness audit invariants', () => {
+  const EXPECTED_ORDER = languages.map((item) => item.code);
 
+  test('every deployed Supabase Edge Function declares verify_jwt = false in supabase/config.toml', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
 
+    const functionsDir = path.join(process.cwd(), 'supabase/functions');
+    const functionNames = fs
+      .readdirSync(functionsDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && entry.name !== '_shared')
+      .map((entry) => entry.name)
+      .sort();
 
+    const configToml = fs.readFileSync(path.join(process.cwd(), 'supabase/config.toml'), 'utf8');
+    for (const fnName of functionNames) {
+      expect(configToml).toMatch(new RegExp(`\\[functions\\.${fnName}\\]\\s*\\nverify_jwt\\s*=\\s*false`));
+    }
+  });
 
+  test('dynamic SQL transaction descriptions and notification payloads localize across all non-English languages', () => {
+    for (const code of EXPECTED_ORDER) {
+      const t = translations[code];
+      const localizedDeposit = translateTransactionDescription('Verified TON deposit', t, code);
+      const localizedPlan = translateTransactionDescription('Mining plan purchase: Gold', t, code);
+      const localizedRefTx = translateTransactionDescription('15% referral bonus from deposit', t, code);
+      const localizedTaskTx = translateTransactionDescription('Task: Follow AUREVIX on X', t, code);
+      const localizedSwap1 = translateTransactionDescription('Swap AVX->TON', t, code);
+      const localizedSwap2 = translateTransactionDescription('Swap TON->AVX', t, code);
+      const localizedDailyTx = translateTransactionDescription('Daily reward - Day 3', t, code);
+      const localizedSpinTx = translateTransactionDescription('Spin & Win reward', t, code);
 
+      const localizedRefTitle = translateNotificationTitle('Referral Reward Credited', t);
+      const localizedWdTitle = translateNotificationTitle('📥 Withdrawal Request Received', t);
+      const localizedDepositBody = translateNotificationMessage(
+        'Deposit Confirmed',
+        'Your deposit of 10.0000 TON has been verified on the TON blockchain and credited to your balance.',
+        t,
+        code,
+      );
+      const localizedRefBody = translateNotificationMessage(
+        'Referral Reward Credited',
+        '@alice made an eligible deposit and your 15% referral reward of 1.5000 TON has been credited to your balance.',
+        t,
+        code,
+      );
+      const localizedSupportBody = translateNotificationMessage(
+        '💬 New Support Reply',
+        'The AUREVIX Support Team has replied to your message.',
+        t,
+        code,
+      );
 
+      expect(localizedDepositBody).toContain('10.0000');
+      expect(localizedRefBody).toContain('1.5000');
+      expect(localizedDailyTx).toContain('3');
+
+      if (code !== 'en') {
+        expect(localizedDeposit).not.toBe('Verified TON deposit');
+        expect(localizedPlan).not.toBe('Mining plan purchase: Gold');
+        expect(localizedRefTx).not.toBe('15% referral bonus from deposit');
+        expect(localizedTaskTx).not.toBe('Task: Follow AUREVIX on X');
+        expect(localizedSwap1).not.toBe('Swap AVX->TON');
+        expect(localizedSwap2).not.toBe('Swap TON->AVX');
+        expect(localizedDailyTx).not.toBe('Daily reward - Day 3');
+        expect(localizedSpinTx).not.toBe('Spin & Win reward');
+        expect(localizedRefTitle).not.toBe('Referral Reward Credited');
+        expect(localizedWdTitle).not.toBe('Withdrawal Request Received');
+        expect(localizedDepositBody).not.toContain('has been verified on the TON blockchain');
+        expect(localizedRefBody).not.toContain('made an eligible deposit');
+        expect(localizedSupportBody).not.toBe('The AUREVIX Support Team has replied to your message.');
+      }
+    }
+  });
+
+  test('initTelegram resolves active Light or Dark theme colors instead of forcing hardcoded dark color', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const telegramSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/telegram.ts'), 'utf8');
+    expect(telegramSrc).not.toContain('#0a0e27');
+    expect(telegramSrc).toContain('#F3F6FB');
+    expect(telegramSrc).toContain('#101B30');
+  });
+});
