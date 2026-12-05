@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import {
   buildCorsHeadersFromOrigin,
+  classifyDepositMonitorOutcome,
   computeSwapQuote,
   constantTimeEqual,
   createTtlCoalescer,
@@ -10,6 +11,7 @@ import {
   fetchWithTimeout,
   getEnvValue,
   isAdminSecretMatch,
+  isAlreadyProcessingDepositError,
   isPlaceholderValue,
   isTelegramAuthDateValid,
   isTerminalDepositCreditError,
@@ -51,6 +53,7 @@ import {
 } from './core.ts';
 
 export {
+  classifyDepositMonitorOutcome,
   computeSwapQuote,
   constantTimeEqual,
   createTtlCoalescer,
@@ -58,6 +61,7 @@ export {
   escapeHtml,
   fetchLiveTonMarketPrice,
   fetchWithTimeout,
+  isAlreadyProcessingDepositError,
   isPlaceholderValue,
   isTelegramAuthDateValid,
   isTerminalDepositCreditError,

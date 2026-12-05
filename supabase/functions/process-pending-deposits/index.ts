@@ -1,5 +1,6 @@
 import { type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import {
+  classifyDepositMonitorOutcome,
   constantTimeEqual,
   corsPreflightResponse,
   createJsonResponder,
@@ -81,8 +82,13 @@ async function verifyOneDeposit(
       signal: controller.signal,
     });
     const result = await verifierResponse.json().catch(() => null) as VerificationResponse | null;
+    const { outcome, message } = classifyDepositMonitorOutcome(
+      verifierResponse.ok,
+      verifierResponse.status,
+      result,
+    );
 
-    if (result?.status === 'confirmed') {
+    if (outcome === 'confirmed') {
       await supabase
         .from('deposit_verifications')
         .update({ monitor_claimed_at: null, next_retry_at: null, last_verification_error: null })
@@ -91,13 +97,8 @@ async function verifyOneDeposit(
       return 'confirmed';
     }
 
-    const message = typeof result?.message === 'string'
-      ? result.message
-      : typeof result?.error === 'string'
-        ? result.error
-        : `Verifier returned HTTP ${verifierResponse.status}`;
     await releaseForRetry(supabase, deposit.out_id, message);
-    return result?.status === 'failed' || !verifierResponse.ok ? 'failed' : 'pending';
+    return outcome;
   } catch (error) {
     const message = error instanceof DOMException && error.name === 'AbortError'
       ? 'Verification request timed out'

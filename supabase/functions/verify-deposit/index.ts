@@ -5,6 +5,7 @@ import {
   getFallbackTonAddress,
   getServiceSupabaseClient,
   isAdminAuthorized,
+  isAlreadyProcessingDepositError,
   isPlaceholderValue,
   isTerminalDepositCreditError,
   isUuid,
@@ -25,6 +26,7 @@ const TONAPI_REQUEST_TIMEOUT_MS = 8000;
 
 function sanitizeCreditFailureReason(rawMessage: string): string {
   if (rawMessage.includes('ALREADY_CREDITED')) return 'ALREADY_CREDITED';
+  if (isAlreadyProcessingDepositError(rawMessage)) return 'This transaction is already being processed';
   if (rawMessage.includes('DEPOSIT_BELOW_MINIMUM')) return 'Deposit amount is below the required minimum.';
   if (rawMessage.includes('PLAN_AMOUNT_TOO_LOW')) return 'Deposit amount does not cover the selected mining plan.';
   if (rawMessage.includes('PLAN_DOWNGRADE_BLOCKED')) return 'You can only upgrade to a higher mining plan.';
@@ -387,6 +389,9 @@ Deno.serve(async (req: Request) => {
         if (msg.includes('ALREADY_CREDITED')) {
           return jsonResponse({ status: 'confirmed', message: 'Already credited' });
         }
+        if (isAlreadyProcessingDepositError(msg)) {
+          return jsonResponse({ status: 'pending', message: 'This transaction is already being processed' });
+        }
         if (isTerminalDepositCreditError(msg)) {
           await supabase
             .from('deposit_verifications')
@@ -514,6 +519,9 @@ Deno.serve(async (req: Request) => {
       if (msg.includes('ALREADY_CREDITED')) {
         await syncAlreadyConfirmedDepositNotification(supabase, profile.tg_id, txHash);
         return jsonResponse({ status: 'confirmed', message: 'Already credited' });
+      }
+      if (isAlreadyProcessingDepositError(msg)) {
+        return jsonResponse({ status: 'pending', message: 'This transaction is already being processed' });
       }
       if (isTerminalDepositCreditError(msg)) {
         await supabase

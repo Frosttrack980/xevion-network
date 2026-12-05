@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   buildCorsHeadersFromOrigin,
+  classifyDepositMonitorOutcome,
   computeSwapQuote as computeBackendSwapQuote,
   buildProfileSearchFilters,
   buildSpinOrFilters,
@@ -23,6 +24,7 @@ import {
   hasConnectedWalletForReferral,
   hourlyMiningRateToDaily,
   isAdminSecretMatch,
+  isAlreadyProcessingDepositError,
   isPlaceholderValue,
   isReferralCountedForRequirement,
   isReferralRewardEligible,
@@ -5763,4 +5765,116 @@ describe('Final production-readiness audit invariants', () => {
     expect(telegramSrc).toContain('#F3F6FB');
     expect(telegramSrc).toContain('#101B30');
   });
+
+  test('ALREADY_PROCESSING deposits return pending without HTTP 500 or failed monitor retries while preserving legitimate pending retries', () => {
+    expect(isAlreadyProcessingDepositError('ALREADY_PROCESSING')).toBe(true);
+    expect(isAlreadyProcessingDepositError('ALREADY_CREDITED')).toBe(false);
+    expect(isTerminalDepositCreditError('ALREADY_PROCESSING')).toBe(false);
+
+    // HTTP 200 pending ALREADY_PROCESSING must stay pending (not failed) in monitor and UI helpers
+    expect(
+      classifyDepositMonitorOutcome(true, 200, {
+        status: 'pending',
+        message: 'This transaction is already being processed',
+      }),
+    ).toEqual({
+      outcome: 'pending',
+      message: 'This transaction is already being processed',
+    });
+
+    // Even if a legacy/mixed payload carries ALREADY_PROCESSING, do not mark as failed retry
+    expect(
+      classifyDepositMonitorOutcome(false, 500, {
+        status: 'pending',
+        error: 'ALREADY_PROCESSING',
+      }),
+    ).toEqual({
+      outcome: 'pending',
+      message: 'This transaction is already being processed',
+    });
+
+    // Legitimate unconfirmed pending retry remains pending
+    expect(
+      classifyDepositMonitorOutcome(true, 200, {
+        status: 'pending',
+        message: 'Transaction not yet confirmed on-chain. Will be credited once confirmed.',
+      }),
+    ).toEqual({
+      outcome: 'pending',
+      message: 'Transaction not yet confirmed on-chain. Will be credited once confirmed.',
+    });
+
+    // Confirmed and genuine failures still classify accurately
+    expect(
+      classifyDepositMonitorOutcome(true, 200, { status: 'confirmed', amount: 10 }),
+    ).toEqual({
+      outcome: 'confirmed',
+      message: 'Confirmed',
+    });
+    expect(
+      classifyDepositMonitorOutcome(false, 500, {
+        status: 'pending',
+        error: 'Deposit processing temporarily unavailable',
+      }),
+    ).toEqual({
+      outcome: 'failed',
+      message: 'Deposit processing temporarily unavailable',
+    });
+    expect(
+      classifyDepositMonitorOutcome(false, 400, {
+        status: 'failed',
+        error: 'Deposit amount is below the required minimum.',
+      }),
+    ).toEqual({
+      outcome: 'failed',
+      message: 'Deposit amount is below the required minimum.',
+    });
+
+    const verifyDepositSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/verify-deposit/index.ts'),
+      'utf8',
+    );
+    const alreadyProcessingMatches = verifyDepositSrc.match(/isAlreadyProcessingDepositError\(msg\)/g) ?? [];
+    expect(alreadyProcessingMatches.length).toBe(2);
+    expect(verifyDepositSrc).toContain(
+      "return jsonResponse({ status: 'pending', message: 'This transaction is already being processed' });",
+    );
+
+    const monitorSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/process-pending-deposits/index.ts'),
+      'utf8',
+    );
+    expect(monitorSrc).toContain('classifyDepositMonitorOutcome(');
+
+    const adminUserActionSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/admin-user-action/index.ts'),
+      'utf8',
+    );
+    expect(adminUserActionSrc).toContain('isAlreadyProcessingDepositError(rawMessage)');
+
+    const migrationSql = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/migrations/20261223000000_referral_wallet_connection_requirement.sql'),
+      'utf8',
+    );
+    const creditStart = migrationSql.indexOf('CREATE OR REPLACE FUNCTION public.credit_verified_deposit');
+    const creditSql = migrationSql.slice(creditStart);
+    expect(creditSql.indexOf('WHERE profile_id = p_profile_id AND tx_hash = p_tx_hash')).toBeLessThan(
+      creditSql.indexOf("RETURN jsonb_build_object('error', 'ALREADY_PROCESSING'"),
+    );
+  });
+
+  test('all Edge Functions are configured in supabase/config.toml', () => {
+    const fnDirs = fs
+      .readdirSync(path.join(process.cwd(), 'supabase/functions'), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && entry.name !== '_shared')
+      .map((entry) => entry.name)
+      .sort();
+    const configToml = fs.readFileSync(path.join(process.cwd(), 'supabase/config.toml'), 'utf8');
+
+    expect(fnDirs.length).toBe(23);
+    for (const fnName of fnDirs) {
+      expect(configToml).toContain(`[functions.${fnName}]`);
+    }
+  });
 });
+

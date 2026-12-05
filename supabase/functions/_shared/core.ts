@@ -1152,12 +1152,65 @@ export function resolveDepositRetrySender(
   return null;
 }
 
+export function isAlreadyProcessingDepositError(rawMessage: string): boolean {
+  return rawMessage.includes('ALREADY_PROCESSING');
+}
+
 export function isTerminalDepositCreditError(rawMessage: string): boolean {
   return (
     rawMessage.includes('DEPOSIT_BELOW_MINIMUM')
     || rawMessage.includes('PLAN_AMOUNT_TOO_LOW')
     || rawMessage.includes('PLAN_DOWNGRADE_BLOCKED')
   );
+}
+
+export type DepositVerifierResultPayload = {
+  status?: unknown;
+  error?: unknown;
+  message?: unknown;
+} | null;
+
+export function classifyDepositMonitorOutcome(
+  responseOk: boolean,
+  statusCode: number,
+  result: DepositVerifierResultPayload,
+): { outcome: 'confirmed' | 'pending' | 'failed'; message: string } {
+  const status = typeof result?.status === 'string' ? result.status : null;
+  if (status === 'confirmed') {
+    return {
+      outcome: 'confirmed',
+      message: typeof result?.message === 'string' ? result.message : 'Confirmed',
+    };
+  }
+
+  const rawError = typeof result?.error === 'string' ? result.error : '';
+  const rawMessage = typeof result?.message === 'string' ? result.message : '';
+  if (
+    isAlreadyProcessingDepositError(rawError)
+    || isAlreadyProcessingDepositError(rawMessage)
+    || rawMessage.includes('This transaction is already being processed')
+  ) {
+    return {
+      outcome: 'pending',
+      message: 'This transaction is already being processed',
+    };
+  }
+
+  const fallbackMessage = rawMessage
+    || rawError
+    || `Verifier returned HTTP ${statusCode}`;
+
+  if (responseOk && status !== 'failed') {
+    return {
+      outcome: 'pending',
+      message: fallbackMessage,
+    };
+  }
+
+  return {
+    outcome: 'failed',
+    message: fallbackMessage,
+  };
 }
 
 export function parseRetryAfterMs(headerValue: string | null | undefined, fallbackMs = 3000): number {

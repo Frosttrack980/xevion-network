@@ -6,6 +6,7 @@ import {
   getMiniAppButtonUrl,
   getServiceSupabaseClient,
   isAdminAuthorized,
+  isAlreadyProcessingDepositError,
   isUuid,
 } from '../_shared/config.ts';
 import { dispatchVerifiedDepositTelegramNotifications } from '../_shared/depositNotifications.ts';
@@ -16,6 +17,7 @@ const TELEGRAM_PACE_MS = 1000;
 
 function sanitizeConfirmDepositError(rawMessage: string): string {
   if (rawMessage.includes('ALREADY_CREDITED')) return 'Deposit is already credited.';
+  if (isAlreadyProcessingDepositError(rawMessage)) return 'This transaction is already being processed.';
   if (rawMessage.includes('DEPOSIT_BELOW_MINIMUM')) return 'Deposit amount is below the required minimum.';
   if (rawMessage.includes('PLAN_AMOUNT_TOO_LOW')) return 'Deposit amount does not cover the selected mining plan.';
   if (rawMessage.includes('PLAN_DOWNGRADE_BLOCKED')) return 'You can only upgrade to a higher mining plan.';
