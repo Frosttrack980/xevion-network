@@ -6368,7 +6368,7 @@ describe('Final production-readiness audit invariants', () => {
     expect(rpcSrc).toContain('isUtcAliasTimeZone(');
     expect(apiSrc).toContain('syncProfileTimeZoneIfNeeded');
     expect(apiSrc).toContain('shouldSyncTimeZone');
-    expect(useProfileSrc).toContain('syncProfileTimeZoneIfNeeded(profile)');
+    expect(useProfileSrc).toContain('syncProfileTimeZoneIfNeeded(');
     expect(adminUserActionSrc).toContain('PROFILE_LOOKUP_CHUNK_SIZE');
     expect(adminUserActionSrc).not.toContain('UTC');
     expect(verifyAuthSrc).toContain('isUtcAliasTimeZone(');
@@ -7142,5 +7142,184 @@ describe('Bonus Spins Telegram timezone tracking, old-message updates, ownership
     // Unrelated Telegram notifications stay untouched
     expect(depositNotificationsSrc).not.toContain('bonus_spin_telegram_deliveries');
     expect(depositNotificationsSrc).not.toContain('syncBonusSpinTelegramMessagesForProfile');
+  });
+
+  test('executes multi-message Bonus Spins edits concurrently, coalesces duplicate/superseded timezone updates, and removes client/server launch delays', async () => {
+    // 1. Concurrent editing across multiple tracked Bonus Spin messages for the same user
+    const { client: concurrentClient, deliveries: concurrentDeliveries } = createMockDeliverySupabase({
+      deliveries: [1, 2, 3].map((idx) => ({
+        id: `del-c-${idx}`,
+        grant_id: `g-c-${idx}`,
+        profile_id: 'prof-concurrent',
+        tg_id: 4444,
+        telegram_chat_id: 4444,
+        telegram_message_id: 1000 + idx,
+        rendered_timezone: 'UTC',
+        claim_deadline: '2026-12-05T19:19:00.000Z',
+        edit_disabled: false,
+      })),
+      grants: [1, 2, 3].map((idx) => ({
+        id: `g-c-${idx}`,
+        profile_id: 'prof-concurrent',
+        amount: idx,
+        status: 'granted',
+        remaining: idx,
+        claim_deadline: '2026-12-05T19:19:00.000Z',
+      })),
+    });
+
+    let activeFetches = 0;
+    let maxObservedConcurrentFetches = 0;
+    let releaseFetches!: () => void;
+    const gatePromise = new Promise<void>((resolve) => {
+      releaseFetches = resolve;
+    });
+    const fetchCalls: number[] = [];
+
+    const concurrentSyncPromise = syncBonusSpinTelegramMessagesForProfile({
+      supabase: concurrentClient,
+      botToken: '123456:TESTTOKEN_ABCDEFGHIJKLMNOP',
+      appUrl: 'https://aurevix.app',
+      profileId: 'prof-concurrent',
+      tgId: 4444,
+      targetTimeZone: 'Asia/Dhaka',
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(String(init.body)) as { message_id: number };
+        fetchCalls.push(body.message_id);
+        activeFetches += 1;
+        maxObservedConcurrentFetches = Math.max(maxObservedConcurrentFetches, activeFetches);
+        await gatePromise;
+        activeFetches -= 1;
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    });
+
+    // Wait briefly so all 3 concurrent edit requests enter in-flight together before releasing
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(maxObservedConcurrentFetches).toBe(3);
+
+    // Duplicate same-timezone call while in-flight coalesces onto the same work (zero extra Telegram calls)
+    let duplicateFetchCalls = 0;
+    const duplicateCoalescedPromise = syncBonusSpinTelegramMessagesForProfile({
+      supabase: concurrentClient,
+      botToken: '123456:TESTTOKEN_ABCDEFGHIJKLMNOP',
+      appUrl: 'https://aurevix.app',
+      profileId: 'prof-concurrent',
+      tgId: 4444,
+      targetTimeZone: 'Asia/Dhaka',
+      fetchImpl: async () => {
+        duplicateFetchCalls += 1;
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    });
+
+    releaseFetches();
+    const [concurrentSummary, duplicateSummary] = await Promise.all([
+      concurrentSyncPromise,
+      duplicateCoalescedPromise,
+    ]);
+    expect(concurrentSummary.edited).toBe(3);
+    expect(duplicateSummary).toEqual(concurrentSummary);
+    expect(duplicateFetchCalls).toBe(0);
+    expect(fetchCalls).toHaveLength(3);
+    expect(concurrentDeliveries.every((d) => d.rendered_timezone === 'Asia/Dhaka')).toBe(true);
+
+    // 2. Rapid timezone flips mid-flight skip obsolete intermediate timezones and converge on latest
+    const { client: raceClient, deliveries: raceDeliveries } = createMockDeliverySupabase({
+      deliveries: [{
+        id: 'del-race',
+        grant_id: 'g-race',
+        profile_id: 'prof-race',
+        tg_id: 5555,
+        telegram_chat_id: 5555,
+        telegram_message_id: 8888,
+        rendered_timezone: 'UTC',
+        claim_deadline: '2026-12-05T19:19:00.000Z',
+        edit_disabled: false,
+      }],
+      grants: [{
+        id: 'g-race',
+        profile_id: 'prof-race',
+        amount: 1,
+        status: 'granted',
+        remaining: 1,
+        claim_deadline: '2026-12-05T19:19:00.000Z',
+      }],
+    });
+
+    let releaseFirstRace!: () => void;
+    const firstRaceGate = new Promise<void>((resolve) => {
+      releaseFirstRace = resolve;
+    });
+    const editedTexts: string[] = [];
+
+    const firstRace = syncBonusSpinTelegramMessagesForProfile({
+      supabase: raceClient,
+      botToken: '123456:TESTTOKEN_ABCDEFGHIJKLMNOP',
+      appUrl: 'https://aurevix.app',
+      profileId: 'prof-race',
+      tgId: 5555,
+      targetTimeZone: 'Asia/Dhaka',
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(String(init.body)) as { text: string };
+        editedTexts.push(body.text);
+        await firstRaceGate;
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+
+    const intermediateRace = syncBonusSpinTelegramMessagesForProfile({
+      supabase: raceClient,
+      botToken: '123456:TESTTOKEN_ABCDEFGHIJKLMNOP',
+      appUrl: 'https://aurevix.app',
+      profileId: 'prof-race',
+      tgId: 5555,
+      targetTimeZone: 'America/New_York',
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(String(init.body)) as { text: string };
+        editedTexts.push(body.text);
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    });
+
+    const latestRace = syncBonusSpinTelegramMessagesForProfile({
+      supabase: raceClient,
+      botToken: '123456:TESTTOKEN_ABCDEFGHIJKLMNOP',
+      appUrl: 'https://aurevix.app',
+      profileId: 'prof-race',
+      tgId: 5555,
+      targetTimeZone: 'Asia/Tokyo',
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(String(init.body)) as { text: string };
+        editedTexts.push(body.text);
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    });
+
+    releaseFirstRace();
+    const [res1, res2, res3] = await Promise.all([firstRace, intermediateRace, latestRace]);
+    expect(res1.edited).toBe(1);
+    expect(res2.edited).toBe(0); // Skipped obsolete intermediate America/New_York
+    expect(res3.edited).toBe(1); // Applied latest Asia/Tokyo immediately
+    expect(editedTexts).toHaveLength(2);
+    expect(editedTexts[0]).toContain('Dec 6, 2026, 01:19 AM');
+    expect(editedTexts[1]).toContain('Dec 6, 2026, 04:19 AM');
+    expect(raceDeliveries[0].rendered_timezone).toBe('Asia/Tokyo');
+
+    // 3. Verify client/server optimization wiring (no 30s cross-timezone block, Telegram activated listener, parallel verify-auth scheduling)
+    const apiSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/api.ts'), 'utf8');
+    const useProfileSrc = fs.readFileSync(path.join(process.cwd(), 'src/hooks/useProfile.tsx'), 'utf8');
+    const verifyAuthSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/verify-auth/index.ts'), 'utf8');
+
+    expect(apiSrc).toContain('lastFailedResumeTimeZoneSync');
+    expect(apiSrc).not.toContain('lastResumeTimeZoneAttemptAt');
+    expect(useProfileSrc).toContain("tg?.onEvent?.('activated', syncTimeZone)");
+    expect(useProfileSrc).toContain('window.setInterval(syncTimeZone, 2000)');
+
+    const syncScheduleIdx = verifyAuthSrc.indexOf('scheduleBackgroundTask(');
+    const miningRateAwaitIdx = verifyAuthSrc.indexOf('miningRate = await fetchPlanMiningRate(');
+    expect(syncScheduleIdx).toBeGreaterThan(-1);
+    expect(miningRateAwaitIdx).toBeGreaterThan(syncScheduleIdx);
   });
 });

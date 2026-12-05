@@ -197,12 +197,6 @@ Deno.serve(async (req: Request) => {
     let miningRate: number | null = null;
     if (profile && typeof profile === "object") {
       const p = profile as { id?: unknown; tg_id?: unknown; timezone?: unknown; plan_id?: unknown };
-      const planId = p.plan_id;
-      miningRate = await fetchPlanMiningRate(
-        supabaseUrl,
-        serviceRoleKey,
-        typeof planId === "string" && planId.trim() ? planId.trim() : null,
-      );
       if (typeof p.id === "string" && typeof p.tg_id === "number" && Number.isSafeInteger(p.tg_id) && p.tg_id > 0) {
         const effectiveTz = resolveEffectiveBonusSpinTimeZone(p.timezone ?? clientTimeZone ?? null);
         scheduleBackgroundTask(
@@ -216,6 +210,12 @@ Deno.serve(async (req: Request) => {
           }),
         );
       }
+      const planId = p.plan_id;
+      miningRate = await fetchPlanMiningRate(
+        supabaseUrl,
+        serviceRoleKey,
+        typeof planId === "string" && planId.trim() ? planId.trim() : null,
+      );
     }
 
     return response({

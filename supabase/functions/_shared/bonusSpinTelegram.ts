@@ -3,6 +3,7 @@ import {
   formatBonusSpinTelegramMessage,
   normalizeClientTimeZone,
   parseRetryAfterMs,
+  runWithConcurrency,
 } from './core.ts';
 
 export type BonusSpinInlineButton = {
@@ -363,7 +364,9 @@ export async function recordBonusSpinTelegramDelivery(
   }
 }
 
-const syncInFlightByProfile = new Map<string, Promise<BonusSpinSyncSummary>>();
+const BONUS_SPIN_EDIT_CONCURRENCY = 5;
+const syncStateByProfile = new Map<string, { targetTz: string; promise: Promise<BonusSpinSyncSummary> }>();
+const latestRequestedTzByProfile = new Map<string, string>();
 
 export function scheduleBackgroundTask(task: Promise<unknown>): void {
   const edgeRuntime = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
@@ -399,9 +402,21 @@ export async function syncBonusSpinTelegramMessagesForProfile(params: {
   }
 
   const targetTz = resolveEffectiveBonusSpinTimeZone(params.targetTimeZone);
-  const existingInFlight = syncInFlightByProfile.get(params.profileId);
+  const existingInFlight = syncStateByProfile.get(params.profileId);
   if (existingInFlight) {
-    await existingInFlight.catch(() => undefined);
+    const queuedTz = latestRequestedTzByProfile.get(params.profileId);
+    if (existingInFlight.targetTz === targetTz && (!queuedTz || queuedTz === targetTz)) {
+      return existingInFlight.promise;
+    }
+    latestRequestedTzByProfile.set(params.profileId, targetTz);
+    await existingInFlight.promise.catch(() => undefined);
+    if (latestRequestedTzByProfile.get(params.profileId) !== targetTz) {
+      return empty;
+    }
+    const postWaitInFlight = syncStateByProfile.get(params.profileId);
+    if (postWaitInFlight && postWaitInFlight.targetTz === targetTz) {
+      return postWaitInFlight.promise;
+    }
   }
 
   const runPromise = (async (): Promise<BonusSpinSyncSummary> => {
@@ -446,7 +461,7 @@ export async function syncBonusSpinTelegramMessagesForProfile(params: {
         ((Array.isArray(grantsData) ? grantsData : []) as BonusSpinGrantVerificationRow[]).map((grant) => [grant.id, grant]),
       );
 
-      for (const delivery of candidateDeliveries) {
+      await runWithConcurrency(candidateDeliveries, BONUS_SPIN_EDIT_CONCURRENCY, async (delivery) => {
         const grant = grantById.get(delivery.grant_id);
         if (!verifyBonusSpinDeliveryOwnership({
           delivery,
@@ -455,7 +470,7 @@ export async function syncBonusSpinTelegramMessagesForProfile(params: {
           tgId: params.tgId,
         }) || !grant) {
           summary.skippedInvalid += 1;
-          continue;
+          return;
         }
 
         const claimUrl = params.appUrl ? `${params.appUrl}#bonus-grant=${grant.id}` : null;
@@ -485,11 +500,11 @@ export async function syncBonusSpinTelegramMessagesForProfile(params: {
             })
             .eq('id', delivery.id)
             .eq('rendered_timezone', delivery.rendered_timezone);
-          continue;
+          return;
         }
 
         const editResult = await editBonusSpinTelegramMessageWithRetry({
-          botToken: params.botToken,
+          botToken: params.botToken!,
           chatId: delivery.telegram_chat_id,
           messageId: delivery.telegram_message_id,
           text: nextPayload.text,
@@ -527,7 +542,7 @@ export async function syncBonusSpinTelegramMessagesForProfile(params: {
             })
             .eq('id', delivery.id);
         }
-      }
+      });
       return summary;
     } catch (err) {
       console.error('syncBonusSpinTelegramMessages exception:', err instanceof Error ? err.message : 'unknown error');
@@ -535,12 +550,15 @@ export async function syncBonusSpinTelegramMessagesForProfile(params: {
     }
   })();
 
-  syncInFlightByProfile.set(params.profileId, runPromise);
+  syncStateByProfile.set(params.profileId, { targetTz, promise: runPromise });
   try {
     return await runPromise;
   } finally {
-    if (syncInFlightByProfile.get(params.profileId) === runPromise) {
-      syncInFlightByProfile.delete(params.profileId);
+    if (syncStateByProfile.get(params.profileId)?.promise === runPromise) {
+      syncStateByProfile.delete(params.profileId);
+    }
+    if (latestRequestedTzByProfile.get(params.profileId) === targetTz) {
+      latestRequestedTzByProfile.delete(params.profileId);
     }
   }
 }

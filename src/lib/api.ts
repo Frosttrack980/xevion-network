@@ -372,7 +372,8 @@ export async function getOrCreateProfile(): Promise<Profile | null> {
 }
 
 let resumeTimeZoneSyncInFlight: Promise<string | null> | null = null;
-let lastResumeTimeZoneAttemptAt = 0;
+let lastFailedResumeTimeZoneSync: { key: string; at: number } | null = null;
+const FAILED_TIMEZONE_RETRY_BACKOFF_MS = 5_000;
 
 export async function syncProfileTimeZoneIfNeeded(profile: Profile | null): Promise<string | null> {
   if (!profile || isDemoMode() || !isInsideTelegram()) return null;
@@ -386,8 +387,13 @@ export async function syncProfileTimeZoneIfNeeded(profile: Profile | null): Prom
   }
   if (resumeTimeZoneSyncInFlight) return resumeTimeZoneSyncInFlight;
   const now = Date.now();
-  if (now - lastResumeTimeZoneAttemptAt < 30_000) return null;
-  lastResumeTimeZoneAttemptAt = now;
+  if (
+    lastFailedResumeTimeZoneSync
+    && lastFailedResumeTimeZoneSync.key === syncKey
+    && now - lastFailedResumeTimeZoneSync.at < FAILED_TIMEZONE_RETRY_BACKOFF_MS
+  ) {
+    return null;
+  }
 
   resumeTimeZoneSyncInFlight = (async () => {
     try {
@@ -403,14 +409,16 @@ export async function syncProfileTimeZoneIfNeeded(profile: Profile | null): Prom
         'Request timed out',
       );
       if (!error && data?.valid && data?.profile) {
+        lastFailedResumeTimeZoneSync = null;
         const updatedTz = (data.profile as Profile).timezone ?? clientTimeZone;
         if (updatedTz) {
           syncedProfileTimeZoneKey = `${profile.tg_id}:${updatedTz}`;
         }
         return updatedTz;
       }
+      lastFailedResumeTimeZoneSync = { key: syncKey, at: Date.now() };
     } catch {
-      // Ignore transient resume timezone sync errors.
+      lastFailedResumeTimeZoneSync = { key: syncKey, at: Date.now() };
     } finally {
       resumeTimeZoneSyncInFlight = null;
     }

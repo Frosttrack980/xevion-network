@@ -146,13 +146,21 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     setProfile((prev) => (prev ? { ...prev, ...patch } : prev));
   }, []);
 
+  const profileRef = useRef<Profile | null>(null);
+  profileRef.current = profile;
+  const profileId = profile?.id ?? null;
+  const profileTgId = profile?.tg_id ?? null;
+  const profileTimeZone = profile?.timezone ?? null;
+
   useEffect(() => {
-    if (!profile) return;
+    if (!profileId || profileTgId === null) return;
     let active = true;
     const syncTimeZone = () => {
-      if (document.visibilityState === 'hidden') return;
-      void syncProfileTimeZoneIfNeeded(profile).then((syncedTz) => {
-        if (active && syncedTz && syncedTz !== profile.timezone) {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const currentProfile = profileRef.current;
+      if (!currentProfile) return;
+      void syncProfileTimeZoneIfNeeded(currentProfile).then((syncedTz) => {
+        if (active && syncedTz && syncedTz !== currentProfile.timezone) {
           updateProfile({ timezone: syncedTz });
         }
       });
@@ -161,13 +169,18 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener('focus', syncTimeZone);
     window.addEventListener('pageshow', syncTimeZone);
     document.addEventListener('visibilitychange', syncTimeZone);
+    const tg = typeof window !== 'undefined' ? window.Telegram?.WebApp : undefined;
+    tg?.onEvent?.('activated', syncTimeZone);
+    const intervalId = window.setInterval(syncTimeZone, 2000);
     return () => {
       active = false;
+      window.clearInterval(intervalId);
       window.removeEventListener('focus', syncTimeZone);
       window.removeEventListener('pageshow', syncTimeZone);
       document.removeEventListener('visibilitychange', syncTimeZone);
+      tg?.offEvent?.('activated', syncTimeZone);
     };
-  }, [profile, updateProfile]);
+  }, [profileId, profileTgId, profileTimeZone, updateProfile]);
 
   const syncMiningRate = useCallback((rate: number) => {
     if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0) return;
