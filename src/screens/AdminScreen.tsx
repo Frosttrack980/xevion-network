@@ -1355,66 +1355,148 @@ function AdminSettingsTab() {
         </div>
       ) : (
         <div className="space-y-4">
-          {/* Swap Status Bar */}
-          <div className="glass-card rounded-2xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="flex items-start gap-3 min-w-0">
-              <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
-                swapSettings.swaps_enabled
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-                  : 'border-orange-400/30 bg-orange-400/10 text-orange-400'
-              }`}>
-                <ArrowLeftRight size={17} />
-              </div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-semibold text-white">Swap Status</h3>
-                  <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
-                    swapSettings.swaps_enabled
-                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-                      : 'border-orange-400/30 bg-orange-400/10 text-orange-400'
-                  }`}>
-                    {swapSettings.swaps_enabled ? 'ON · Active' : 'OFF · Paused'}
-                  </span>
+          {/* Swap Status + Current Saved Values Card */}
+          <div className="glass-card rounded-2xl overflow-hidden divide-y divide-white/10">
+            {/* Swap Status Bar */}
+            <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
+                  swapSettings.swaps_enabled
+                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+                    : 'border-orange-400/30 bg-orange-400/10 text-orange-400'
+                }`}>
+                  <ArrowLeftRight size={17} />
                 </div>
-                <p className="mt-0.5 text-[11px] text-gray-400 leading-snug">
-                  Saves directly to the database. When OFF, both AVX → TON and TON → AVX swaps are blocked.
-                </p>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-white">Swap Status</h3>
+                    <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
+                      swapSettings.swaps_enabled
+                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+                        : 'border-orange-400/30 bg-orange-400/10 text-orange-400'
+                    }`}>
+                      {swapSettings.swaps_enabled ? 'ON · Active' : 'OFF · Paused'}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-gray-400 leading-snug">
+                    Saves directly to the database. When OFF, both AVX → TON and TON → AVX swaps are blocked.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 border-t border-white/5 pt-2.5 sm:border-t-0 sm:pt-0">
+                <span className="text-xs font-medium text-gray-300">
+                  {swapToggleSaving ? 'Saving...' : 'Enable swaps'}
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className={`text-xs font-bold tabular-nums ${swapSettings.swaps_enabled ? 'text-emerald-400' : 'text-gray-400'}`}>
+                    {swapSettings.swaps_enabled ? 'ON' : 'OFF'}
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={swapSettings.swaps_enabled}
+                    aria-label="Enable swaps"
+                    onClick={() => void handleToggleSwapsEnabled()}
+                    disabled={swapToggleSaving || swapSaving}
+                    className={`relative inline-flex h-7 w-12 min-w-[48px] items-center rounded-full transition-colors focus:outline-none disabled:opacity-50 ${
+                      swapSettings.swaps_enabled ? 'bg-emerald-600' : 'bg-gray-600'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                        swapSettings.swaps_enabled ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 border-t border-white/5 pt-2.5 sm:border-t-0 sm:pt-0">
-              <span className="text-xs font-medium text-gray-300">
-                {swapToggleSaving ? 'Saving...' : 'Enable swaps'}
-              </span>
-              <div className="flex items-center gap-2">
-                <span className={`text-xs font-bold tabular-nums ${swapSettings.swaps_enabled ? 'text-emerald-400' : 'text-gray-400'}`}>
-                  {swapSettings.swaps_enabled ? 'ON' : 'OFF'}
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={swapSettings.swaps_enabled}
-                  aria-label="Enable swaps"
-                  onClick={() => void handleToggleSwapsEnabled()}
-                  disabled={swapToggleSaving || swapSaving}
-                  className={`relative inline-flex h-7 w-12 min-w-[48px] items-center rounded-full transition-colors focus:outline-none disabled:opacity-50 ${
-                    swapSettings.swaps_enabled ? 'bg-emerald-600' : 'bg-gray-600'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                      swapSettings.swaps_enabled ? 'translate-x-6' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
+            {/* Current Saved Values Ledger */}
+            <div className="p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-300">Current Saved Values</h4>
+                <span className="text-[10px] font-medium text-gray-500">Confirmed DB state</span>
+              </div>
+              <div className="divide-y divide-white/5 text-xs tabular-nums">
+                <div className="flex items-center justify-between gap-3 py-2">
+                  <span className="text-gray-400">Swap Status</span>
+                  <span className={`font-semibold ${swapSettings.swaps_enabled ? 'text-emerald-400' : 'text-orange-400'}`}>
+                    {swapSettings.swaps_enabled ? 'ON · Enabled' : 'OFF · Paused'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-2">
+                  <span className="text-gray-400">Rate Source</span>
+                  <span className="font-semibold text-white">
+                    {swapSettings.rate_mode === 'market' ? 'Live Market Price' : 'Custom Fixed Rates'}
+                  </span>
+                </div>
+                {swapSettings.rate_mode === 'market' ? (
+                  <>
+                    <div className="flex items-center justify-between gap-3 py-2">
+                      <span className="text-gray-400">AVX Reference USD</span>
+                      <span className="font-semibold text-aurevix-sky">${formatUsdPrice(swapSettings.avx_reference_price_usd)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2">
+                      <span className="text-gray-400">Live Market Formula</span>
+                      <span className="text-right text-[11px] font-medium text-gray-200">
+                        ${formatUsdPrice(swapSettings.avx_reference_price_usd)} / TON_USD &amp; inverse
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2">
+                      <span className="text-gray-500">Stored Fixed Fallback</span>
+                      <span className="text-[11px] text-gray-500">
+                        Inactive ({formatBalance(swapSettings.mnx_to_ton_rate)} / {formatBalance(swapSettings.ton_to_mnx_rate)})
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between gap-3 py-2">
+                      <span className="text-gray-400">AVX → TON Fixed</span>
+                      <span className="font-semibold text-white">1 AVX = {formatBalance(swapSettings.mnx_to_ton_rate)} TON</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2">
+                      <span className="text-gray-400">TON → AVX Fixed</span>
+                      <span className="font-semibold text-white">1 TON = {formatBalance(swapSettings.ton_to_mnx_rate)} AVX</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2">
+                      <span className="text-gray-500">AVX Reference USD</span>
+                      <span className="text-[11px] text-gray-500">
+                        Inactive (${formatUsdPrice(swapSettings.avx_reference_price_usd)})
+                      </span>
+                    </div>
+                  </>
+                )}
+                <div className="flex items-center justify-between gap-3 py-2">
+                  <span className="text-gray-400">Swap Fee</span>
+                  <span className="font-semibold text-white">
+                    {swapSettings.fee_type === 'percentage'
+                      ? `${swapSettings.fee_percentage}%`
+                      : `${formatBalance(swapSettings.swap_fee_mnx)} AVX / ${formatBalance(swapSettings.swap_fee_ton)} TON`}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-2">
+                  <span className="text-gray-400">Swap Limits</span>
+                  <span className="font-semibold text-white">
+                    {formatBalance(swapSettings.min_swap_amount)} min · {swapSettings.max_swap_amount === null ? 'No limit' : `${formatBalance(swapSettings.max_swap_amount)} max`}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-2">
+                  <span className="text-gray-400">Last Updated</span>
+                  <span className="text-gray-200">{swapSettings.updated_at ? formatDateTime(swapSettings.updated_at) : 'Default'}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3 pt-2">
+                  <span className="text-gray-400">Updated By</span>
+                  <span className="font-semibold text-aurevix-sky">{swapSettings.updated_by ?? 'System'}</span>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Exchange Configuration + Saved Summary Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-            {/* Configuration Controls */}
-            <div className="lg:col-span-7 glass-card rounded-2xl overflow-hidden divide-y divide-white/10">
+          {/* Configuration Controls */}
+          <div className="glass-card rounded-2xl overflow-hidden divide-y divide-white/10">
               {/* Exchange Rate Source */}
               <div className="p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -1671,88 +1753,6 @@ function AdminSettingsTab() {
                   </button>
                 </div>
               </div>
-            </div>
-
-            {/* Current Saved Values Ledger */}
-            <div className="lg:col-span-5 glass-card rounded-2xl p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-300">Current Saved Values</h4>
-                <span className="text-[10px] font-medium text-gray-500">Confirmed DB state</span>
-              </div>
-              <div className="divide-y divide-white/5 text-xs tabular-nums">
-                <div className="flex items-center justify-between gap-3 py-2">
-                  <span className="text-gray-400">Swap Status</span>
-                  <span className={`font-semibold ${swapSettings.swaps_enabled ? 'text-emerald-400' : 'text-orange-400'}`}>
-                    {swapSettings.swaps_enabled ? 'ON · Enabled' : 'OFF · Paused'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-3 py-2">
-                  <span className="text-gray-400">Rate Source</span>
-                  <span className="font-semibold text-white">
-                    {swapSettings.rate_mode === 'market' ? 'Live Market Price' : 'Custom Fixed Rates'}
-                  </span>
-                </div>
-                {swapSettings.rate_mode === 'market' ? (
-                  <>
-                    <div className="flex items-center justify-between gap-3 py-2">
-                      <span className="text-gray-400">AVX Reference USD</span>
-                      <span className="font-semibold text-aurevix-sky">${formatUsdPrice(swapSettings.avx_reference_price_usd)}</span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3 py-2">
-                      <span className="text-gray-400">Live Market Formula</span>
-                      <span className="text-right text-[11px] font-medium text-gray-200">
-                        ${formatUsdPrice(swapSettings.avx_reference_price_usd)} / TON_USD &amp; inverse
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3 py-2">
-                      <span className="text-gray-500">Stored Fixed Fallback</span>
-                      <span className="text-[11px] text-gray-500">
-                        Inactive ({formatBalance(swapSettings.mnx_to_ton_rate)} / {formatBalance(swapSettings.ton_to_mnx_rate)})
-                      </span>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="flex items-center justify-between gap-3 py-2">
-                      <span className="text-gray-400">AVX → TON Fixed</span>
-                      <span className="font-semibold text-white">1 AVX = {formatBalance(swapSettings.mnx_to_ton_rate)} TON</span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3 py-2">
-                      <span className="text-gray-400">TON → AVX Fixed</span>
-                      <span className="font-semibold text-white">1 TON = {formatBalance(swapSettings.ton_to_mnx_rate)} AVX</span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3 py-2">
-                      <span className="text-gray-500">AVX Reference USD</span>
-                      <span className="text-[11px] text-gray-500">
-                        Inactive (${formatUsdPrice(swapSettings.avx_reference_price_usd)})
-                      </span>
-                    </div>
-                  </>
-                )}
-                <div className="flex items-center justify-between gap-3 py-2">
-                  <span className="text-gray-400">Swap Fee</span>
-                  <span className="font-semibold text-white">
-                    {swapSettings.fee_type === 'percentage'
-                      ? `${swapSettings.fee_percentage}%`
-                      : `${formatBalance(swapSettings.swap_fee_mnx)} AVX / ${formatBalance(swapSettings.swap_fee_ton)} TON`}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-3 py-2">
-                  <span className="text-gray-400">Swap Limits</span>
-                  <span className="font-semibold text-white">
-                    {formatBalance(swapSettings.min_swap_amount)} min · {swapSettings.max_swap_amount === null ? 'No limit' : `${formatBalance(swapSettings.max_swap_amount)} max`}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-3 py-2">
-                  <span className="text-gray-400">Last Updated</span>
-                  <span className="text-gray-200">{swapSettings.updated_at ? formatDateTime(swapSettings.updated_at) : 'Default'}</span>
-                </div>
-                <div className="flex items-center justify-between gap-3 pt-2">
-                  <span className="text-gray-400">Updated By</span>
-                  <span className="font-semibold text-aurevix-sky">{swapSettings.updated_by ?? 'System'}</span>
-                </div>
-              </div>
-            </div>
           </div>
         </div>
       )}
