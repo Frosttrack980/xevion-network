@@ -155,9 +155,12 @@ export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}
       {walletConnectionRequired && (
         <div className="bg-aurevix-electric/10 border border-aurevix-electric/25 rounded-2xl p-3.5 mb-6 flex items-start gap-2.5">
           <Wallet size={16} className="text-aurevix-sky flex-shrink-0 mt-0.5" />
-          <p className="text-[11px] text-aurevix-silver/80 leading-relaxed break-words">
-            {t.referral_wallet_requirement_notice}
-          </p>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-aurevix-sky break-words">{t.referral_wallet_requirement_title}</p>
+            <p className="text-[11px] text-aurevix-silver/80 mt-0.5 leading-relaxed break-words">
+              {t.referral_wallet_requirement_notice}
+            </p>
+          </div>
         </div>
       )}
 

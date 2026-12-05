@@ -210,6 +210,7 @@ export type Translations = {
   inactive: string;
   bonus: string;
   share_text: string;
+  referral_wallet_requirement_title: string;
   referral_wallet_requirement_notice: string;
   // Tasks
   tasks_title: string;
@@ -588,6 +589,7 @@ const en: Translations = {
   inactive: 'Inactive',
   bonus: '+Bonus',
   share_text: 'Join AUREVIX and start earning AVX! Use my referral link: {link}',
+  referral_wallet_requirement_title: 'Referral Wallet Requirement',
   referral_wallet_requirement_notice: 'Only referrals who connect a wallet for the first time will appear in Referral History and count toward referral tasks and rewards.',
   tasks_title: 'Tasks',
   completed: 'Completed',
@@ -954,6 +956,7 @@ const ru: Translations = {
   inactive: 'Неактивен',
   bonus: '+Бонус',
   share_text: 'Присоединяйтесь к AUREVIX и начните зарабатывать AVX! Моя реферальная ссылка: {link}',
+  referral_wallet_requirement_title: 'Требование кошелька для рефералов',
   referral_wallet_requirement_notice: 'Только рефералы, впервые подключившие кошелёк, будут отображаться в истории рефералов и учитываться для реферальных заданий и наград.',
   tasks_title: 'Задачи',
   completed: 'Выполнено',
@@ -1320,6 +1323,7 @@ const es: Translations = {
   inactive: 'Inactivo',
   bonus: '+Bono',
   share_text: '¡Únete a AUREVIX y empieza a ganar AVX! Usa mi enlace de referido: {link}',
+  referral_wallet_requirement_title: 'Requisito de billetera para referidos',
   referral_wallet_requirement_notice: 'Solo los referidos que conecten una billetera por primera vez aparecerán en el historial de referidos y contarán para las tareas y recompensas de referidos.',
   tasks_title: 'Tareas',
   completed: 'Completado',
