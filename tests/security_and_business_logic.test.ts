@@ -5655,23 +5655,25 @@ describe('12-Language AUREVIX i18n System & Dynamic Localization', () => {
     }
   });
 
-  test('SwapScreen unavailable notice uses blue styling matching Referral notice, keeps AlertCircle icon, and shows updated text in Dark & Light modes', () => {
+  test('SwapScreen unavailable notice uses AUREVIX blue/grey styling matching Referral & Deposit Bonus cards, keeps AlertCircle icon, and works in Dark & Light modes', () => {
     const swapScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/SwapScreen.tsx'), 'utf8');
+    const referralsScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/ReferralsScreen.tsx'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(process.cwd(), 'src/index.css'), 'utf8');
 
-    expect(swapScreenSrc).toContain('bg-blue-500/10');
-    expect(swapScreenSrc).toContain('border-blue-500/30');
-    expect(swapScreenSrc).toContain('text-blue-400');
-    expect(swapScreenSrc).toContain('rounded-2xl');
-    expect(swapScreenSrc).toContain('p-3.5');
+    expect(referralsScreenSrc).toContain('bg-aurevix-electric/10 border border-aurevix-electric/25 rounded-2xl p-3.5');
+    expect(swapScreenSrc).toContain('bg-aurevix-electric/10 border border-aurevix-electric/25 rounded-2xl p-3.5');
     expect(swapScreenSrc).toContain('gap-2.5');
-    expect(swapScreenSrc).toContain('<AlertCircle size={15} className="mt-0.5 shrink-0 text-blue-400" />');
-    expect(swapScreenSrc).toContain('{t.swap_disabled_title}');
+    expect(swapScreenSrc).toContain('<AlertCircle size={16} className="text-aurevix-sky flex-shrink-0 mt-0.5" />');
+    expect(swapScreenSrc).toContain('<p className="text-xs font-semibold text-aurevix-sky break-words">{t.swap_disabled_title}</p>');
+    expect(swapScreenSrc).toContain('<p className="text-[11px] text-aurevix-silver/80 mt-0.5 leading-relaxed break-words">{t.swap_disabled_notice}</p>');
     expect(swapScreenSrc.indexOf('{t.swap_disabled_title}')).toBeLessThan(swapScreenSrc.lastIndexOf('{t.swap_disabled_notice}'));
 
-    expect(cssSrc).toContain('html.light .bg-blue-500\\/10');
-    expect(cssSrc).toContain('html.light .border-blue-500\\/30');
-    expect(cssSrc).toContain('html.light .text-blue-400');
+    expect(cssSrc).toContain('html:not(.light) .text-aurevix-sky');
+    expect(cssSrc).toContain('html:not(.light) .text-aurevix-silver\\/80');
+    expect(cssSrc).toContain('html.light .bg-aurevix-electric\\/10');
+    expect(cssSrc).toContain('html.light .border-aurevix-electric\\/25');
+    expect(cssSrc).toContain('html.light .text-aurevix-sky');
+    expect(cssSrc).toContain('html.light .text-aurevix-silver\\/80');
 
     expect(translations.en.swap_disabled_title).toBe('Swap Coming Soon');
     expect(translations.en.swap_disabled_notice).toBe('Swaps are temporarily unavailable. Coming soon!');

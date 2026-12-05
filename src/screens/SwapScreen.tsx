@@ -420,11 +420,11 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
     </div>
 
     {swapsDisabled && (
-      <div className="mb-4 flex items-start gap-2.5 rounded-2xl border border-blue-500/30 bg-blue-500/10 p-3.5 text-blue-400">
-        <AlertCircle size={15} className="mt-0.5 shrink-0 text-blue-400" />
+      <div className="bg-aurevix-electric/10 border border-aurevix-electric/25 rounded-2xl p-3.5 mb-4 flex items-start gap-2.5">
+        <AlertCircle size={16} className="text-aurevix-sky flex-shrink-0 mt-0.5" />
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-blue-400 break-words">{t.swap_disabled_title}</p>
-          <p className="mt-0.5 text-[11px] font-medium leading-relaxed text-blue-400 break-words">{t.swap_disabled_notice}</p>
+          <p className="text-xs font-semibold text-aurevix-sky break-words">{t.swap_disabled_title}</p>
+          <p className="text-[11px] text-aurevix-silver/80 mt-0.5 leading-relaxed break-words">{t.swap_disabled_notice}</p>
         </div>
       </div>
     )}
