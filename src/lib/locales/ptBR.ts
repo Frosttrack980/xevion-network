@@ -347,6 +347,7 @@ export const ptBR: Translations = {
   swap_loading: 'Carregando…',
   swap_min_error: 'O valor mínimo de troca é {amount} {token}.',
   swap_max_error: 'O valor máximo de troca é {amount} {token}.',
+  swap_disabled_title: 'Trocas em Breve',
   swap_disabled_notice: 'As trocas estão temporariamente indisponíveis. Em breve!',
   swap_price_error: 'O preço de mercado do TON está indisponível. Tente novamente.',
   swap_history_refresh: 'Atualizar',

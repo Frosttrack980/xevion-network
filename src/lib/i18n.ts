@@ -385,6 +385,7 @@ export type Translations = {
   swap_loading: string;
   swap_min_error: string;
   swap_max_error: string;
+  swap_disabled_title: string;
   swap_disabled_notice: string;
   swap_price_error: string;
   swap_history_refresh: string;
@@ -882,6 +883,7 @@ const en: Translations = {
   swap_loading: 'Loading…',
   swap_min_error: 'Minimum swap amount is {amount} {token}.',
   swap_max_error: 'Maximum swap amount is {amount} {token}.',
+  swap_disabled_title: 'Swap Coming Soon',
   swap_disabled_notice: 'Swaps are temporarily unavailable. Coming soon!',
   swap_price_error: 'Live TON market price is unavailable. Please try again.',
   swap_history_refresh: 'Refresh',
@@ -1359,6 +1361,7 @@ const ru: Translations = {
   swap_loading: 'Загрузка…',
   swap_min_error: 'Минимальная сумма обмена — {amount} {token}.',
   swap_max_error: 'Максимальная сумма обмена — {amount} {token}.',
+  swap_disabled_title: 'Обмен скоро появится',
   swap_disabled_notice: 'Обмен временно недоступен. Скоро появится!',
   swap_price_error: 'Рыночная цена TON недоступна. Попробуйте снова.',
   swap_history_refresh: 'Обновить',
@@ -1836,6 +1839,7 @@ const es: Translations = {
   swap_loading: 'Cargando…',
   swap_min_error: 'El monto mínimo de intercambio es {amount} {token}.',
   swap_max_error: 'El monto máximo de intercambio es {amount} {token}.',
+  swap_disabled_title: 'Intercambio próximamente',
   swap_disabled_notice: 'Los intercambios no están disponibles temporalmente. ¡Próximamente!',
   swap_price_error: 'El precio de mercado de TON no está disponible. Inténtalo de nuevo.',
   swap_history_refresh: 'Actualizar',

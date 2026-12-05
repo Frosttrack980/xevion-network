@@ -5664,13 +5664,17 @@ describe('12-Language AUREVIX i18n System & Dynamic Localization', () => {
     expect(swapScreenSrc).toContain('p-3.5');
     expect(swapScreenSrc).toContain('gap-2.5');
     expect(swapScreenSrc).toContain('<AlertCircle size={15} className="mt-0.5 shrink-0 text-blue-400" />');
+    expect(swapScreenSrc).toContain('{t.swap_disabled_title}');
+    expect(swapScreenSrc.indexOf('{t.swap_disabled_title}')).toBeLessThan(swapScreenSrc.lastIndexOf('{t.swap_disabled_notice}'));
 
     expect(cssSrc).toContain('html.light .bg-blue-500\\/10');
     expect(cssSrc).toContain('html.light .border-blue-500\\/30');
     expect(cssSrc).toContain('html.light .text-blue-400');
 
+    expect(translations.en.swap_disabled_title).toBe('Swap Coming Soon');
     expect(translations.en.swap_disabled_notice).toBe('Swaps are temporarily unavailable. Coming soon!');
     for (const code of EXPECTED_ORDER) {
+      expect(translations[code].swap_disabled_title.trim().length).toBeGreaterThan(2);
       expect(translations[code].swap_disabled_notice.trim().length).toBeGreaterThan(5);
     }
   });

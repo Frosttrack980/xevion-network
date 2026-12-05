@@ -347,6 +347,7 @@ export const id: Translations = {
   swap_loading: 'Memuat…',
   swap_min_error: 'Jumlah swap minimum adalah {amount} {token}.',
   swap_max_error: 'Jumlah swap maksimum adalah {amount} {token}.',
+  swap_disabled_title: 'Swap Segera Hadir',
   swap_disabled_notice: 'Swap tidak tersedia sementara. Segera hadir!',
   swap_price_error: 'Harga pasar TON langsung tidak tersedia. Silakan coba lagi.',
   swap_history_refresh: 'Segarkan',

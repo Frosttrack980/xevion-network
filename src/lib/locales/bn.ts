@@ -347,6 +347,7 @@ export const bn: Translations = {
   swap_loading: 'লোড হচ্ছে…',
   swap_min_error: 'সর্বনিম্ন সোয়াপ পরিমাণ {amount} {token}।',
   swap_max_error: 'সর্বোচ্চ সোয়াপ পরিমাণ {amount} {token}।',
+  swap_disabled_title: 'সোয়াপ শীঘ্রই আসছে',
   swap_disabled_notice: 'সোয়াপ সাময়িকভাবে অনুপলব্ধ। শীঘ্রই আসছে!',
   swap_price_error: 'লাইভ TON বাজার মূল্য পাওয়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
   swap_history_refresh: 'রিফ্রেশ',

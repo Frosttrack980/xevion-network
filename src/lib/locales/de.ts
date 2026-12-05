@@ -347,6 +347,7 @@ export const de: Translations = {
   swap_loading: 'Wird geladen…',
   swap_min_error: 'Der Mindestbetrag für den Tausch ist {amount} {token}.',
   swap_max_error: 'Der Höchstbetrag für den Tausch ist {amount} {token}.',
+  swap_disabled_title: 'Tausch demnächst verfügbar',
   swap_disabled_notice: 'Tauschvorgänge sind vorübergehend nicht verfügbar. Demnächst verfügbar!',
   swap_price_error: 'Live-Marktpreis für TON nicht verfügbar. Bitte erneut versuchen.',
   swap_history_refresh: 'Aktualisieren',
