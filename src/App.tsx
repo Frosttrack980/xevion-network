@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { ProfileProvider, useProfile } from '@/hooks/useProfile';
 import { WalletProvider, useWallet } from '@/hooks/useWallet';
 import { LanguageProvider, useLanguage } from '@/hooks/useLanguage';
@@ -9,20 +9,21 @@ import { BottomNav } from '@/components/BottomNav';
 import type { Screen } from '@/components/BottomNav';
 import { DesktopSidebar } from '@/components/DesktopSidebar';
 import { DashboardScreen } from '@/screens/DashboardScreen';
-import { MiningScreen } from '@/screens/MiningScreen';
-import { EarningsScreen } from '@/screens/EarningsScreen';
-import { TasksScreen } from '@/screens/TasksScreen';
-import { ReferralsScreen } from '@/screens/ReferralsScreen';
-import { RewardsScreen } from '@/screens/RewardsScreen';
-import { SpinScreen } from '@/screens/SpinScreen';
-import { DepositScreen } from '@/screens/DepositScreen';
-import { WithdrawScreen } from '@/screens/WithdrawScreen';
-import { SwapScreen } from '@/screens/SwapScreen';
-import { SettingsScreen } from '@/screens/SettingsScreen';
-import { NotificationsScreen } from '@/screens/NotificationsScreen';
-import { FaqScreen } from '@/screens/FaqScreen';
-import { SupportScreen } from '@/screens/SupportScreen';
-import { AdminScreen } from '@/screens/AdminScreen';
+
+const MiningScreen = lazy(() => import('@/screens/MiningScreen').then((m) => ({ default: m.MiningScreen })));
+const EarningsScreen = lazy(() => import('@/screens/EarningsScreen').then((m) => ({ default: m.EarningsScreen })));
+const TasksScreen = lazy(() => import('@/screens/TasksScreen').then((m) => ({ default: m.TasksScreen })));
+const ReferralsScreen = lazy(() => import('@/screens/ReferralsScreen').then((m) => ({ default: m.ReferralsScreen })));
+const RewardsScreen = lazy(() => import('@/screens/RewardsScreen').then((m) => ({ default: m.RewardsScreen })));
+const SpinScreen = lazy(() => import('@/screens/SpinScreen').then((m) => ({ default: m.SpinScreen })));
+const DepositScreen = lazy(() => import('@/screens/DepositScreen').then((m) => ({ default: m.DepositScreen })));
+const WithdrawScreen = lazy(() => import('@/screens/WithdrawScreen').then((m) => ({ default: m.WithdrawScreen })));
+const SwapScreen = lazy(() => import('@/screens/SwapScreen').then((m) => ({ default: m.SwapScreen })));
+const SettingsScreen = lazy(() => import('@/screens/SettingsScreen').then((m) => ({ default: m.SettingsScreen })));
+const NotificationsScreen = lazy(() => import('@/screens/NotificationsScreen').then((m) => ({ default: m.NotificationsScreen })));
+const FaqScreen = lazy(() => import('@/screens/FaqScreen').then((m) => ({ default: m.FaqScreen })));
+const SupportScreen = lazy(() => import('@/screens/SupportScreen').then((m) => ({ default: m.SupportScreen })));
+const AdminScreen = lazy(() => import('@/screens/AdminScreen').then((m) => ({ default: m.AdminScreen })));
 import { AurevixBrandLockup, AurevixLogo } from '@/components/Logo';
 import { APP_CONFIG, getBotHandle } from '@/lib/config';
 import { getInitData, isInsideTelegram, openTelegramLink } from '@/lib/telegram';
@@ -222,9 +223,17 @@ function AppContent() {
     });
   };
 
+  const screenFallback = (
+    <div className="min-h-[40vh] flex items-center justify-center">
+      <div className="h-6 w-6 rounded-full border-2 border-aurevix-sky/30 border-t-aurevix-sky animate-spin" />
+    </div>
+  );
+
   const renderVisitedScreen = (target: Screen, content: React.ReactNode) => (
     <div className={screen === target ? 'block' : 'hidden'}>
-      {visitedScreens.includes(target) ? content : null}
+      {visitedScreens.includes(target) ? (
+        target === 'dashboard' ? content : <Suspense fallback={screenFallback}>{content}</Suspense>
+      ) : null}
     </div>
   );
 
@@ -240,7 +249,15 @@ function AppContent() {
         void refresh();
       }
     };
-    return <AdminScreen onExit={exitAdmin} />;
+    return (
+      <Suspense fallback={
+        <div className="min-h-screen bg-gradient-animated flex items-center justify-center">
+          <div className="h-8 w-8 rounded-full border-2 border-aurevix-sky/30 border-t-aurevix-sky animate-spin" />
+        </div>
+      }>
+        <AdminScreen onExit={exitAdmin} />
+      </Suspense>
+    );
   }
 
   if (loading) {

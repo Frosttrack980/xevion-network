@@ -619,7 +619,7 @@ Deno.serve(async (req: Request) => {
           tg_id: referred?.tg_id ?? null,
           wallet_connected: walletConnected,
           has_confirmed_deposit: hasConfirmedDeposit,
-          active: walletConnected && hasConfirmedDeposit,
+          active: walletRequirement.required ? (walletConnected && hasConfirmedDeposit) : hasConfirmedDeposit,
           joined_at: row.created_at as string,
         };
       });

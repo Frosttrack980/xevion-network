@@ -3,7 +3,14 @@ import type { Profile, Notification, Transaction, Task, TaskCompletion, Referral
 import { APP_CONFIG, getOfficialChannelUrl } from './config';
 import { getTGUser, getStartParam, getInitData, initTelegram, clearCachedInitData, isInsideTelegram, isDemoMode } from './telegram';
 import { getClientTimeZone, isValidTonAddress } from './format';
-import { filterDepositsForRetry, resolveVerifyDepositInvokeResult } from './depositHelpers';
+import {
+  filterDepositsForRetry,
+  getPendingDepositSubmissions,
+  removePendingDepositSubmission,
+  resolveVerifyDepositInvokeResult,
+  savePendingDepositSubmission,
+  shouldClearPendingDepositRecovery,
+} from './depositHelpers';
 import { createAsyncCoalescer, createTrailingCooldown, promiseWithTimeout } from './requestCache';
 import { computeSwapQuote, DEFAULT_SWAP_SETTINGS, normalizeSwapSettings } from './swapHelpers';
 import { miningClaimProfilePatch, miningClaimRate, walletMutationProfilePatch, type MiningClaimResult, type WalletMutationResult } from './miningHelpers';
@@ -23,7 +30,14 @@ const withdrawalMinCache = createAsyncCoalescer<number | null>(30_000, 4);
 const userReadCache = createAsyncCoalescer<unknown>(2_000, 120);
 const miningClaimCoalescer = createAsyncCoalescer<MiningClaimResult>(0, 20);
 const pendingDepositCooldowns = new Map<string, ReturnType<typeof createTrailingCooldown>>();
+const verifiedProfileMiningRateMap = new Map<string, number>();
 let syncedProfileTimeZoneKey: string | null = null;
+
+export function getVerifiedProfileMiningRate(profileId: string | null | undefined): number | null {
+  if (!profileId) return null;
+  const rate = verifiedProfileMiningRateMap.get(profileId);
+  return typeof rate === 'number' && Number.isFinite(rate) ? rate : null;
+}
 
 function invalidateUserReadCaches(profileId?: string) {
   if (profileId) {
@@ -296,8 +310,12 @@ export async function getOrCreateProfile(): Promise<Profile | null> {
     verifiedTgId = verifyResult.user.id;
     // verify-auth now returns the caller's profile row via the service role, so
     // we never need a direct anon SELECT on profiles (which is now denied).
-    if (verifyResult.profile) existing = verifyResult.profile as Profile;
-    else if (typeof verifyResult.error === 'string' && verifyResult.error.trim()) {
+    if (verifyResult.profile) {
+      existing = verifyResult.profile as Profile;
+      if (typeof verifyResult.miningRate === 'number' && Number.isFinite(verifyResult.miningRate)) {
+        verifiedProfileMiningRateMap.set(existing.id, verifyResult.miningRate);
+      }
+    } else if (typeof verifyResult.error === 'string' && verifyResult.error.trim()) {
       throw new Error(verifyResult.error);
     }
   } catch (error) {
@@ -307,7 +325,9 @@ export async function getOrCreateProfile(): Promise<Profile | null> {
   const refCode = getReferralCode();
 
   if (existing) {
-    if (refCode && !existing.referred_by && verifiedTgId !== null) {
+    if (refCode && (existing.referred_by || refCode === String(verifiedTgId) || refCode === existing.referral_code)) {
+      try { localStorage.removeItem(REFERRAL_KEY); } catch { /* ignore */ }
+    } else if (refCode && !existing.referred_by && verifiedTgId !== null) {
       const applyParams = {
         p_new_profile_id: existing.id,
         p_referral_code: refCode,
@@ -315,15 +335,25 @@ export async function getOrCreateProfile(): Promise<Profile | null> {
       };
       let result = await verifiedRpc('apply_referral', applyParams);
       if (result.error) result = await verifiedRpc('apply_referral', applyParams);
-      if (result.error && result.error !== 'Referral already applied') {
+      const isTerminalReferralError = result.error === 'Referral already applied'
+        || result.error === 'Cannot refer yourself'
+        || result.error === 'Invalid referral code';
+      if (result.error && !isTerminalReferralError) {
         console.warn('apply_referral failed:', result.error);
       } else {
         try { localStorage.removeItem(REFERRAL_KEY); } catch { /* ignore */ }
-        // Re-fetch the profile so referred_by reflects the applied referral
-        const { data: refreshed } = await supabase.functions.invoke('verify-auth', {
-          body: { initData, timezone: getClientTimeZone() || undefined },
-        });
-        if (refreshed?.profile) existing = refreshed.profile as Profile;
+        if (!result.error) {
+          // Re-fetch the profile so referred_by reflects the applied referral
+          const { data: refreshed } = await supabase.functions.invoke('verify-auth', {
+            body: { initData, timezone: getClientTimeZone() || undefined },
+          });
+          if (refreshed?.profile) {
+            existing = refreshed.profile as Profile;
+            if (typeof refreshed.miningRate === 'number' && Number.isFinite(refreshed.miningRate)) {
+              verifiedProfileMiningRateMap.set(existing.id, refreshed.miningRate);
+            }
+          }
+        }
       }
     }
     const resolvedTz = getClientTimeZone();
@@ -1007,6 +1037,16 @@ export async function submitDeposit(
   const initData = getInitData();
   if (!initData) return { error: 'Open AUREVIX in Telegram to submit a deposit.' };
 
+  savePendingDepositSubmission({
+    profileId,
+    txHash,
+    token,
+    amount,
+    receivingAddress,
+    senderAddress: senderAddress ?? null,
+    planId: planId ?? null,
+  });
+
   try {
     const { data, error: fnError } = await promiseWithTimeout(
       supabase.functions.invoke('verify-deposit', {
@@ -1016,8 +1056,12 @@ export async function submitDeposit(
       'FunctionsFetchError',
     );
 
+    const resolved = await resolveVerifyDepositInvokeResult(data, fnError);
+    if (shouldClearPendingDepositRecovery(resolved, fnError)) {
+      removePendingDepositSubmission(profileId, txHash);
+    }
     invalidateUserReadCaches(profileId);
-    return await resolveVerifyDepositInvokeResult(data, fnError);
+    return resolved;
   } catch (err) {
     invalidateUserReadCaches(profileId);
     return await resolveVerifyDepositInvokeResult(null, err);
@@ -1026,6 +1070,7 @@ export async function submitDeposit(
 
 export function invalidateInvestmentPlansCache(): void {
   catalogCache.invalidatePrefix('investment_plans');
+  verifiedProfileMiningRateMap.clear();
 }
 
 export async function fetchInvestmentPlansResult(
@@ -1221,42 +1266,110 @@ export async function fetchDepositVerifications(profileId: string, tgId: number)
   return result.data;
 }
 
-export async function retryPendingDeposits(profileId: string, tgId: number): Promise<boolean> {
+export async function retryPendingDepositsWithOutcome(
+  profileId: string,
+  tgId: number,
+  prefetchedDeposits?: DepositVerification[],
+): Promise<{ confirmed: boolean; updated: boolean }> {
   const initData = getInitData();
-  if (!initData || isDemoMode()) return false;
+  if (!initData || isDemoMode()) return { confirmed: false, updated: false };
 
   return getPendingDepositCooldown(profileId).run(async () => {
-    const deposits = await fetchDepositVerifications(profileId, tgId);
+    const deposits = prefetchedDeposits ?? await fetchDepositVerifications(profileId, tgId);
+    const knownTxHashes = new Set(deposits.map((deposit) => deposit.tx_hash).filter(Boolean));
+    const storedPending = getPendingDepositSubmissions(profileId);
+    const unacked = storedPending.filter((item) => {
+      if (knownTxHashes.has(item.txHash)) {
+        removePendingDepositSubmission(profileId, item.txHash);
+        return false;
+      }
+      return true;
+    });
     const pending = filterDepositsForRetry(deposits);
-    if (pending.length === 0) return false;
+    if (unacked.length === 0 && pending.length === 0) {
+      return { confirmed: false, updated: false };
+    }
+
+    type RetryTask = {
+      isUnacked: boolean;
+      txHash: string;
+      token: 'TON' | 'USDT';
+      amount: number;
+      receivingAddress: string;
+      senderAddress?: string | null;
+      planId?: string | null;
+    };
+
+    const tasks: RetryTask[] = [
+      ...unacked.slice(0, 3).map((item) => ({
+        isUnacked: true,
+        txHash: item.txHash,
+        token: item.token,
+        amount: item.amount,
+        receivingAddress: item.receivingAddress,
+        senderAddress: item.senderAddress ?? null,
+        planId: item.planId ?? null,
+      })),
+      ...pending.slice(0, 3).map((deposit) => ({
+        isUnacked: false,
+        txHash: deposit.tx_hash,
+        token: deposit.token,
+        amount: Number(deposit.amount),
+        receivingAddress: deposit.receiving_address,
+        senderAddress: deposit.sender_address,
+        planId: deposit.plan_id,
+      })),
+    ];
 
     let confirmed = false;
-    for (const deposit of pending.slice(0, 3)) {
-      try {
-        const { data, error } = await promiseWithTimeout(
-          supabase.functions.invoke('verify-deposit', {
-            body: {
-              profileId,
-              txHash: deposit.tx_hash,
-              token: deposit.token,
-              amount: Number(deposit.amount),
-              receivingAddress: deposit.receiving_address,
-              senderAddress: deposit.sender_address,
-              planId: deposit.plan_id,
-              initData,
-            },
-          }),
-          DEPOSIT_RETRY_TIMEOUT_MS,
-          'Deposit retry timed out',
-        );
-        if (!error && data?.status === 'confirmed') confirmed = true;
-      } catch {
-        // Ignore transient timeouts on background retries; durable monitor also retries pending deposits.
-      }
-    }
-    if (confirmed) invalidateUserReadCaches(profileId);
-    return confirmed;
-  }, false);
+    let updated = false;
+    await Promise.all(
+      tasks.map(async (task) => {
+        try {
+          const { data, error } = await promiseWithTimeout(
+            supabase.functions.invoke('verify-deposit', {
+              body: {
+                profileId,
+                txHash: task.txHash,
+                token: task.token,
+                amount: task.amount,
+                receivingAddress: task.receivingAddress,
+                senderAddress: task.senderAddress ?? null,
+                planId: task.planId ?? null,
+                initData,
+              },
+            }),
+            DEPOSIT_RETRY_TIMEOUT_MS,
+            'Deposit retry timed out',
+          );
+          const resolved = await resolveVerifyDepositInvokeResult(data, error);
+          if (task.isUnacked && shouldClearPendingDepositRecovery(resolved, error)) {
+            removePendingDepositSubmission(profileId, task.txHash);
+            updated = true;
+          }
+          if (resolved.status === 'confirmed') {
+            confirmed = true;
+            updated = true;
+          } else if (resolved.status === 'failed' || resolved.status === 'duplicate') {
+            updated = true;
+          }
+        } catch {
+          // Ignore transient timeouts on background retries; durable monitor also retries pending deposits.
+        }
+      }),
+    );
+    if (updated) invalidateUserReadCaches(profileId);
+    return { confirmed, updated };
+  }, { confirmed: false, updated: false });
+}
+
+export async function retryPendingDeposits(
+  profileId: string,
+  tgId: number,
+  prefetchedDeposits?: DepositVerification[],
+): Promise<boolean> {
+  const outcome = await retryPendingDepositsWithOutcome(profileId, tgId, prefetchedDeposits);
+  return outcome.confirmed;
 }
 
 export async function fetchWithdrawalRequests(profileId: string, tgId: number): Promise<WithdrawalRequest[] | null> {

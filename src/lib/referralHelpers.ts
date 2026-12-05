@@ -79,22 +79,6 @@ export function computeClientReferralStats(
   walletConnectionRequired: boolean,
 ): { total_referrals: number; active_referrals: number } {
   const counts = countReferralTaskProgress(referrals, walletConnectionRequired);
-  if (!walletConnectionRequired) {
-    const activeOff = new Set(
-      referrals
-        .filter((item) =>
-          item.referred_has_confirmed_deposit
-          && typeof item.referred_wallet_address === 'string'
-          && item.referred_wallet_address.trim() !== '',
-        )
-        .map((item) => item.referred_id)
-        .filter(Boolean),
-    );
-    return {
-      total_referrals: counts.totalReferrals,
-      active_referrals: activeOff.size,
-    };
-  }
   return {
     total_referrals: counts.totalReferrals,
     active_referrals: counts.depositedReferrals,

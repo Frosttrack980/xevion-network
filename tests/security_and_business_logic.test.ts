@@ -115,7 +115,11 @@ import {
 } from '../src/lib/requestCache.ts';
 import {
   filterDepositsForRetry,
+  getPendingDepositSubmissions,
+  removePendingDepositSubmission,
   resolveVerifyDepositInvokeResult,
+  savePendingDepositSubmission,
+  shouldClearPendingDepositRecovery,
 } from '../src/lib/depositHelpers.ts';
 import {
   countEligibleTaskProgressClient,
@@ -5254,7 +5258,7 @@ describe('Referral Wallet Connection Requirement (OFF vs ON, first-time wallet t
     });
     expect(computeClientReferralStats(allReferrals, false)).toEqual({
       total_referrals: 4,
-      active_referrals: 1,
+      active_referrals: 2,
     });
 
     // ON: Only referrals who have connected a wallet for the first time count & appear
@@ -6368,6 +6372,163 @@ describe('Final production-readiness audit invariants', () => {
     ).toBe('Your 10 TON deposit has been verified and credited to your balance.');
   });
 });
+
+describe('AUREVIX audit fixes: deposit retry, non-blocking history, plan overpayment, referral parity, startup speed, and unused asset cleanup', () => {
+  test('1. Deposit verification enforces bounded wall-clock budgets, capped 429 backoff, and local recovery for unacknowledged BOC submissions', () => {
+    const verifyDepositSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/verify-deposit/index.ts'),
+      'utf8',
+    );
+    expect(verifyDepositSrc).toContain('USER_INITIAL_POLL_BUDGET_MS = 40_000');
+    expect(verifyDepositSrc).toContain('USER_RETRY_POLL_BUDGET_MS = 16_000');
+    expect(verifyDepositSrc).toContain('MAX_RATE_LIMIT_SLEEP_MS = 10_000');
+    expect(verifyDepositSrc).toContain('const remainingBeforeSleep = deadline - Date.now();');
+    expect(verifyDepositSrc).toContain('await syncAlreadyConfirmedDepositNotification(supabase, profile.tg_id, txHash);');
+
+    // Local recovery persistence for unacknowledged deposit submissions
+    const storageMap = new Map<string, string>();
+    const prevStorage = (globalThis as { localStorage?: Storage }).localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => storageMap.get(k) ?? null,
+        setItem: (k: string, v: string) => { storageMap.set(k, v); },
+        removeItem: (k: string) => { storageMap.delete(k); },
+      },
+    });
+
+    try {
+      const now = 1_700_000_000_000;
+      savePendingDepositSubmission({
+        profileId: 'prof-1',
+        txHash: 'boc-tx-1',
+        token: 'TON',
+        amount: 10,
+        receivingAddress: 'EQReceiver',
+        senderAddress: 'EQSender',
+        planId: 'plan-1',
+        createdAt: now,
+      });
+      // Expired entry (>24h) should be pruned
+      savePendingDepositSubmission({
+        profileId: 'prof-1',
+        txHash: 'boc-expired',
+        token: 'TON',
+        amount: 5,
+        receivingAddress: 'EQReceiver',
+        createdAt: now - 25 * 60 * 60 * 1000,
+      });
+
+      const pending = getPendingDepositSubmissions('prof-1', now);
+      expect(pending.map((item) => item.txHash)).toEqual(['boc-tx-1']);
+
+      expect(shouldClearPendingDepositRecovery({ error: null, status: 'pending' }, new Error('network drop'))).toBe(false);
+      expect(shouldClearPendingDepositRecovery({ error: null, status: 'pending' }, null)).toBe(true);
+      expect(shouldClearPendingDepositRecovery({ error: null, status: 'confirmed' }, null)).toBe(true);
+      expect(shouldClearPendingDepositRecovery({ error: 'Rejected', status: 'failed' }, new Error('http 400'))).toBe(true);
+
+      removePendingDepositSubmission('prof-1', 'boc-tx-1');
+      expect(getPendingDepositSubmissions('prof-1', now)).toEqual([]);
+    } finally {
+      if (prevStorage === undefined) {
+        delete (globalThis as { localStorage?: Storage }).localStorage;
+      } else {
+        Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: prevStorage });
+      }
+    }
+
+    const apiSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/api.ts'), 'utf8');
+    expect(apiSrc).toContain('savePendingDepositSubmission(');
+    expect(apiSrc).toContain('retryPendingDepositsWithOutcome');
+    expect(apiSrc).toContain('await Promise.all(');
+  });
+
+  test('2. DepositScreen renders deposit history immediately before launching background pending-deposit retries', () => {
+    const depositScreenSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/screens/DepositScreen.tsx'),
+      'utf8',
+    );
+    const loadHistoryIdx = depositScreenSrc.indexOf('const loadHistory = useCallback');
+    const fetchIdx = depositScreenSrc.indexOf('const result = await fetchDepositVerificationsResult(profileId, profileTgId);', loadHistoryIdx);
+    const setHistoryIdx = depositScreenSrc.indexOf('setHistory(uniqueDeposits(result.data));', fetchIdx);
+    const retryIdx = depositScreenSrc.indexOf('void retryPendingDepositsWithOutcome(profileId, profileTgId, loadedDeposits)', setHistoryIdx);
+
+    expect(loadHistoryIdx).toBeGreaterThan(-1);
+    expect(fetchIdx).toBeGreaterThan(loadHistoryIdx);
+    expect(setHistoryIdx).toBeGreaterThan(fetchIdx);
+    expect(retryIdx).toBeGreaterThan(setHistoryIdx);
+  });
+
+  test('3. SQL migration 20261226000000 credits plan overpayment to ton_balance safely and aligns get_referral_stats OFF parity', () => {
+    const migrationSql = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/migrations/20261226000000_fix_plan_overpayment_and_referral_stats.sql'),
+      'utf8',
+    );
+    expect(migrationSql).toContain('v_excess := GREATEST(p_amount - v_plan.price, 0);');
+    expect(migrationSql).toContain('ton_balance = ton_balance + v_excess');
+    expect(migrationSql).toContain("VALUES (p_profile_id, 'deposit', v_excess, 'completed', 'Verified TON deposit', p_tx_hash, p_token);");
+    expect(migrationSql).toContain("'deposit:' || p_tx_hash || ':excess'");
+    expect(migrationSql).toContain("'excess_amount', v_excess");
+
+    // Referral stats OFF branch no longer drops depositors who disconnected their wallet
+    const statsSection = migrationSql.slice(migrationSql.indexOf('CREATE OR REPLACE FUNCTION public.get_referral_stats'));
+    const offBranch = statsSection.slice(statsSection.indexOf('ELSE'));
+    expect(offBranch).toContain('SELECT count(DISTINCT r.referred_id) INTO v_active_referrals');
+    expect(offBranch).not.toContain('referred_profile.wallet_address');
+
+    expect(migrationSql).toContain('REVOKE ALL ON FUNCTION public.credit_verified_deposit(uuid, text, text, numeric, text, bigint, uuid, text) FROM PUBLIC, anon, authenticated;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.credit_verified_deposit(uuid, text, text, numeric, text, bigint, uuid, text) TO service_role;');
+    expect(migrationSql).toContain('REVOKE ALL ON FUNCTION public.get_referral_stats(uuid, bigint) FROM PUBLIC, anon, authenticated;');
+    expect(migrationSql).toContain('GRANT EXECUTE ON FUNCTION public.get_referral_stats(uuid, bigint) TO service_role;');
+  });
+
+  test('4. Admin referral read and ReferralsScreen match deposit-based active status when wallet requirement is OFF', () => {
+    const adminReadSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/admin-read/index.ts'),
+      'utf8',
+    );
+    expect(adminReadSrc).toContain('active: walletRequirement.required ? (walletConnected && hasConfirmedDeposit) : hasConfirmedDeposit');
+
+    const referralsScreenSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/screens/ReferralsScreen.tsx'),
+      'utf8',
+    );
+    expect(referralsScreenSrc).toContain('fetchReferralsResult');
+    expect(referralsScreenSrc).toContain('const isActive = walletConnectionRequired');
+    expect(referralsScreenSrc).toContain('hasReferredConnectedWallet(ref) && ref.referred_has_confirmed_deposit');
+  });
+
+  test('5. Mini App startup uses React.lazy code splitting, vendor manualChunks, verify-auth miningRate, and non-blocking profile load', () => {
+    const verifyAuthSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/verify-auth/index.ts'),
+      'utf8',
+    );
+    expect(verifyAuthSrc).toContain('fetchPlanMiningRate');
+    expect(verifyAuthSrc).toContain('miningRate,');
+
+    const useProfileSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/hooks/useProfile.tsx'),
+      'utf8',
+    );
+    expect(useProfileSrc).toContain('getVerifiedProfileMiningRate(p.id)');
+    expect(useProfileSrc).toContain('const isInitialLoad = !hasProfileRef.current;');
+
+    const appSrc = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+    expect(appSrc).toContain("const AdminScreen = lazy(() => import('@/screens/AdminScreen')");
+    expect(appSrc).toContain("const DepositScreen = lazy(() => import('@/screens/DepositScreen')");
+    expect(appSrc).toContain('<Suspense fallback=');
+
+    const viteConfigSrc = fs.readFileSync(path.join(process.cwd(), 'vite.config.ts'), 'utf8');
+    expect(viteConfigSrc).toContain('manualChunks');
+    expect(viteConfigSrc).toContain('vendor-tonconnect');
+    expect(viteConfigSrc).toContain('vendor-supabase');
+  });
+
+  test('6. Unreferenced 49 MB public/assets/aistudio screenshot directory has been removed', () => {
+    expect(fs.existsSync(path.join(process.cwd(), 'public/assets/aistudio'))).toBe(false);
+  });
+});
+
 
 
 

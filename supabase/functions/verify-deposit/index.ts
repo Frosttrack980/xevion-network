@@ -184,6 +184,10 @@ async function lookupAndVerifyTransaction(
   }
 }
 
+const USER_INITIAL_POLL_BUDGET_MS = 40_000;
+const USER_RETRY_POLL_BUDGET_MS = 16_000;
+const MAX_RATE_LIMIT_SLEEP_MS = 10_000;
+
 async function waitForVerifiedTransaction(
   msgHash: string,
   expectedReceivingAddress: string,
@@ -191,17 +195,34 @@ async function waitForVerifiedTransaction(
   expectedSenderAddress: string,
   tonApiKey: string | undefined,
   isAdminRetry: boolean,
+  isExistingPendingRetry = false,
 ): Promise<VerifiedTransaction | null> {
   // Admin retries (monitor) only do a single quick lookup — the cron runs
   // every minute, so there is no need to poll for 60 seconds inside one call.
-  // User submissions poll longer since the user is actively waiting.
+  // Initial user submissions poll up to 40s (inside the 55s frontend timeout);
+  // subsequent client retries poll up to 16s (inside the 25s retry timeout).
   const delaysMs = isAdminRetry
     ? [0]
-    : [0, 3000, 4000, 4000, 4000, 4000, 4000, 4000, 4000, 4000, 4000, 4000];
+    : isExistingPendingRetry
+      ? [0, 3000, 4000, 4000]
+      : [0, 2000, 3000, 4000, 4000, 4000, 5000, 5000, 5000];
+  const budgetMs = isAdminRetry
+    ? 10_000
+    : isExistingPendingRetry
+      ? USER_RETRY_POLL_BUDGET_MS
+      : USER_INITIAL_POLL_BUDGET_MS;
+  const deadline = Date.now() + budgetMs;
   let rateLimitSleeps = 0;
 
   for (const delayMs of delaysMs) {
-    if (delayMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+    const remainingBeforeSleep = deadline - Date.now();
+    if (remainingBeforeSleep <= 0) break;
+    if (delayMs > 0) {
+      if (remainingBeforeSleep <= delayMs) break;
+      await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+    }
+    if (Date.now() >= deadline) break;
+
     const result = await lookupAndVerifyTransaction(
       msgHash,
       expectedReceivingAddress,
@@ -213,7 +234,10 @@ async function waitForVerifiedTransaction(
     if (result.kind === 'verification_mismatch') return null;
     if (result.kind === 'rate_limited' && !isAdminRetry && rateLimitSleeps < 2) {
       rateLimitSleeps += 1;
-      await new Promise<void>((resolve) => setTimeout(resolve, result.retryAfterMs));
+      const boundedSleep = Math.min(Math.max(result.retryAfterMs, 1000), MAX_RATE_LIMIT_SLEEP_MS);
+      const remaining = deadline - Date.now();
+      if (remaining <= boundedSleep) break;
+      await new Promise<void>((resolve) => setTimeout(resolve, boundedSleep));
     }
   }
 
@@ -330,6 +354,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (isAdminRetry && existingRow?.status === 'confirmed') {
+      await syncAlreadyConfirmedDepositNotification(supabase, profile.tg_id, txHash);
       return jsonResponse({ status: 'confirmed', message: 'Already credited' });
     }
 
@@ -387,6 +412,7 @@ Deno.serve(async (req: Request) => {
       if (creditError || (creditResult && creditResult.error)) {
         const msg = String(creditError?.message || creditResult?.error || 'Credit failed');
         if (msg.includes('ALREADY_CREDITED')) {
+          await syncAlreadyConfirmedDepositNotification(supabase, profile.tg_id, txHash);
           return jsonResponse({ status: 'confirmed', message: 'Already credited' });
         }
         if (isAlreadyProcessingDepositError(msg)) {
@@ -493,7 +519,16 @@ Deno.serve(async (req: Request) => {
     }
 
     const tonApiKey = Deno.env.get('TONAPI_KEY');
-    const verifiedTx = await waitForVerifiedTransaction(extMsgHash, receivingAddress, amount, expectedSender, tonApiKey, isAdminRetry);
+    const isExistingPendingRetry = Boolean(preExistingVerification);
+    const verifiedTx = await waitForVerifiedTransaction(
+      extMsgHash,
+      effectiveReceivingAddress,
+      amount,
+      expectedSender,
+      tonApiKey,
+      isAdminRetry,
+      isExistingPendingRetry,
+    );
 
     if (!verifiedTx) {
       return jsonResponse({ status: 'pending', message: 'Transaction not yet confirmed on-chain. Will be credited once confirmed.' });

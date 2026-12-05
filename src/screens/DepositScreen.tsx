@@ -12,7 +12,7 @@ import {
   fetchDepositSettingsResult,
   fetchDepositVerificationsResult,
   submitDeposit,
-  retryPendingDeposits,
+  retryPendingDepositsWithOutcome,
 } from '@/lib/api';
 import { haptic } from '@/lib/telegram';
 import { formatBalance, formatDateTime, formatMiningRate } from '@/lib/format';
@@ -68,6 +68,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [walletCopied, setWalletCopied] = useState(false);
   const hasLoadedPlansRef = useRef(false);
+  const hasLoadedHistoryRef = useRef(false);
 
   const profileId = profile?.id;
   const profileTgId = profile?.tg_id;
@@ -134,21 +135,39 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
 
   const loadHistory = useCallback(async (retryPending = false, showSpinner = false) => {
     if (!profileId || profileTgId === undefined) return;
-    if (showSpinner) setHistoryLoading(true);
+    if (showSpinner && !hasLoadedHistoryRef.current) setHistoryLoading(true);
     setHistoryError(null);
+    let loadedDeposits: DepositVerification[] | null = null;
     try {
-      const confirmed = retryPending ? await retryPendingDeposits(profileId, profileTgId) : false;
       const result = await fetchDepositVerificationsResult(profileId, profileTgId);
       if (result.error) {
-        setHistoryError(t.deposit_history_load_error);
+        if (!hasLoadedHistoryRef.current || showSpinner) {
+          setHistoryError(t.deposit_history_load_error);
+        }
       } else {
+        hasLoadedHistoryRef.current = true;
+        loadedDeposits = result.data;
         setHistory(uniqueDeposits(result.data));
       }
-      if (confirmed) await refresh();
     } catch {
-      setHistoryError(t.deposit_history_load_error);
+      if (!hasLoadedHistoryRef.current || showSpinner) {
+        setHistoryError(t.deposit_history_load_error);
+      }
     } finally {
       setHistoryLoading(false);
+    }
+
+    if (retryPending && loadedDeposits) {
+      void retryPendingDepositsWithOutcome(profileId, profileTgId, loadedDeposits).then(async ({ confirmed, updated }) => {
+        if (!updated) return;
+        const latestResult = await fetchDepositVerificationsResult(profileId, profileTgId);
+        if (!latestResult.error) {
+          setHistory(uniqueDeposits(latestResult.data));
+        }
+        if (confirmed) {
+          await refresh();
+        }
+      });
     }
   }, [profileId, profileTgId, refresh, t.deposit_history_load_error]);
 
@@ -164,7 +183,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
   useEffect(() => {
     if (!profileId || profileTgId === undefined || !isActive) return;
     let lastResumeAt = 0;
-    void loadHistory(true, history.length === 0);
+    void loadHistory(true, !hasLoadedHistoryRef.current);
     const retryInterval = window.setInterval(() => {
       if (document.visibilityState === 'visible') void loadHistory(true);
     }, 15000);

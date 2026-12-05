@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, createContext, useContext } from 'react';
 import type { Profile } from '@/lib/supabase';
-import { getOrCreateProfile, claimMining, miningClaimProfilePatch, miningClaimRate, fetchInvestmentPlanById, syncProfileTimeZoneIfNeeded } from '@/lib/api';
+import { getOrCreateProfile, getVerifiedProfileMiningRate, claimMining, miningClaimProfilePatch, miningClaimRate, fetchInvestmentPlanById, syncProfileTimeZoneIfNeeded } from '@/lib/api';
 import { initTelegram, getTGUser } from '@/lib/telegram';
 
 type ProfileContextValue = {
@@ -67,14 +67,39 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
           setProfile(null);
           setError('This account has been banned. Contact support if you believe this is a mistake.');
         } else if (p) {
-          const [claimOutcome, fetchedRate] = await Promise.all([
-            creditBackgroundMining(p),
-            fetchMiningRate(p.plan_id),
-          ]);
-          hasProfileRef.current = true;
-          setMiningRate(claimOutcome.rate ?? fetchedRate);
-          setProfile(claimOutcome.profile);
-          setError(null);
+          const isInitialLoad = !hasProfileRef.current;
+          const verifiedRate = getVerifiedProfileMiningRate(p.id);
+          if (isInitialLoad) {
+            hasProfileRef.current = true;
+            setMiningRate(verifiedRate ?? FREE_MINING_RATE);
+            setProfile(p);
+            setError(null);
+            setLoading(false);
+            void Promise.all([
+              creditBackgroundMining(p),
+              verifiedRate !== null ? Promise.resolve(verifiedRate) : fetchMiningRate(p.plan_id),
+            ]).then(([claimOutcome, fetchedRate]) => {
+              const latestRate = claimOutcome.rate ?? fetchedRate;
+              setMiningRate(latestRate);
+              if (claimOutcome.profile !== p) {
+                setProfile((prev) => (prev && prev.id === p.id ? {
+                  ...prev,
+                  balance: claimOutcome.profile.balance,
+                  total_mined: claimOutcome.profile.total_mined,
+                  last_mine_at: claimOutcome.profile.last_mine_at,
+                } : prev));
+              }
+            });
+          } else {
+            const [claimOutcome, fetchedRate] = await Promise.all([
+              creditBackgroundMining(p),
+              verifiedRate !== null ? Promise.resolve(verifiedRate) : fetchMiningRate(p.plan_id),
+            ]);
+            hasProfileRef.current = true;
+            setMiningRate(claimOutcome.rate ?? fetchedRate);
+            setProfile(claimOutcome.profile);
+            setError(null);
+          }
         } else {
           hasProfileRef.current = false;
           setError('Could not load profile');

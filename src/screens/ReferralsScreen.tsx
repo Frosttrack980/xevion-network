@@ -6,8 +6,8 @@ import { formatDate, formatBalance } from '@/lib/format';
 import { translateApiError } from '@/lib/localizeDynamic';
 import { copyText } from '@/lib/clipboard';
 import { haptic, shareOnTelegram } from '@/lib/telegram';
-import { fetchReferrals, fetchReferralStats, fetchReferralDisplaySettings } from '@/lib/api';
-import { computeClientReferralStats, filterVisibleReferrals } from '@/lib/referralHelpers';
+import { fetchReferralsResult, fetchReferralStats, fetchReferralDisplaySettings } from '@/lib/api';
+import { computeClientReferralStats, filterVisibleReferrals, hasReferredConnectedWallet } from '@/lib/referralHelpers';
 import { getBotReferralLink } from '@/lib/config';
 import type { Referral } from '@/lib/supabase';
 import { Users, Copy, Check, Share2, Gift, UserPlus, TrendingUp, Wallet } from 'lucide-react';
@@ -39,33 +39,37 @@ export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}
 
     setLoading(true);
     setLoadError(null);
-    const [referralData, statsResult, referralSettings] = await Promise.all([
-      fetchReferrals(profileId, telegramId),
+    const [referralResult, statsResult, referralSettings] = await Promise.all([
+      fetchReferralsResult(profileId, telegramId),
       fetchReferralStats(profileId, telegramId),
       fetchReferralDisplaySettings(true),
     ]);
 
-    if (statsResult.error) {
-      setLoadError(statsResult.error);
+    if (statsResult.error || referralResult.error) {
+      setLoadError(statsResult.error ?? referralResult.error);
       setLoading(false);
       return;
     }
 
     const walletRequired = Boolean(referralSettings?.wallet_connection_required);
-    const visibleReferrals = filterVisibleReferrals(referralData, walletRequired);
+    const visibleReferrals = filterVisibleReferrals(referralResult.data, walletRequired);
     setWalletConnectionRequired(walletRequired);
     setReferrals(visibleReferrals);
     if (statsResult.data) {
       const serverStats = statsResult.data as ReferralStatsState;
+      const clientCounts = computeClientReferralStats(visibleReferrals, walletRequired);
       if (walletRequired) {
-        const filteredCounts = computeClientReferralStats(visibleReferrals, true);
         setStats({
-          total_referrals: Math.min(serverStats.total_referrals, filteredCounts.total_referrals),
-          active_referrals: Math.min(serverStats.active_referrals, filteredCounts.active_referrals),
+          total_referrals: Math.min(serverStats.total_referrals, clientCounts.total_referrals),
+          active_referrals: Math.min(serverStats.active_referrals, clientCounts.active_referrals),
           total_earnings: serverStats.total_earnings,
         });
       } else {
-        setStats(serverStats);
+        setStats({
+          total_referrals: Math.max(serverStats.total_referrals, clientCounts.total_referrals),
+          active_referrals: Math.max(serverStats.active_referrals, clientCounts.active_referrals),
+          total_earnings: serverStats.total_earnings,
+        });
       }
     }
     setLoading(false);
@@ -223,7 +227,9 @@ export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}
           const name = ref.referred_username
             ? `@${ref.referred_username}`
             : ref.referred_first_name || t.anonymous;
-          const isActive = ref.referred_has_confirmed_deposit;
+          const isActive = walletConnectionRequired
+            ? (hasReferredConnectedWallet(ref) && ref.referred_has_confirmed_deposit)
+            : ref.referred_has_confirmed_deposit;
           return (
             <div key={ref.id} className="glass-card rounded-xl p-3 flex items-center justify-between gap-3 min-w-0">
               <div className="flex items-center gap-3 min-w-0 flex-1">

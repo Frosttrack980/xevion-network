@@ -190,17 +190,60 @@ Deno.serve(async (req: Request) => {
       }, 200);
     }
 
+    let miningRate: number | null = null;
+    if (profile && typeof profile === "object") {
+      const planId = (profile as { plan_id?: unknown }).plan_id;
+      miningRate = await fetchPlanMiningRate(
+        supabaseUrl,
+        serviceRoleKey,
+        typeof planId === "string" && planId.trim() ? planId.trim() : null,
+      );
+    }
+
     return response({
       valid: true,
       user,
       auth_date_valid: true,
       profile,
+      miningRate,
     }, 200);
   } catch (err) {
     console.error("verify-auth error:", err instanceof Error ? err.message : "unknown error");
     return response({ valid: false, reason: "internal_error", error: "Verification failed" }, 500);
   }
 });
+
+async function fetchPlanMiningRate(
+  supabaseUrl: string,
+  serviceRoleKey: string,
+  planId: string | null,
+): Promise<number | null> {
+  try {
+    const supabase = getServiceSupabaseClient(supabaseUrl, serviceRoleKey);
+    if (planId) {
+      const { data, error } = await supabase
+        .from("investment_plans")
+        .select("mining_rate")
+        .eq("id", planId)
+        .maybeSingle();
+      if (!error && typeof data?.mining_rate === "number" && Number.isFinite(data.mining_rate)) {
+        return data.mining_rate;
+      }
+    }
+    const { data: freePlan, error: freeError } = await supabase
+      .from("investment_plans")
+      .select("mining_rate")
+      .eq("sort_order", 0)
+      .limit(1)
+      .maybeSingle();
+    if (!freeError && typeof freePlan?.mining_rate === "number" && Number.isFinite(freePlan.mining_rate)) {
+      return freePlan.mining_rate;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 // Look up the profile for a verified tg_id using the service role. Profiles
 // SELECT is no longer granted to anon/authenticated, so the frontend cannot
