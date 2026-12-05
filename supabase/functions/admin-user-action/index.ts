@@ -40,23 +40,29 @@ async function sendBonusGrantTelegrams(
   const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
   if (!botToken) return;
 
-  const grantProfileIds = grants.map((grant) => grant.profile_id);
-  let profilesData: GrantRecipientProfile[] | null = null;
-  const profilesWithTz = await supabase
-    .from('profiles')
-    .select('id, tg_id, notifications_enabled, timezone')
-    .in('id', grantProfileIds);
-  if (profilesWithTz.error?.code === '42703') {
-    const fallbackProfiles = await supabase
+  const grantProfileIds = [...new Set(grants.map((grant) => grant.profile_id))];
+  const profilesData: GrantRecipientProfile[] = [];
+  const PROFILE_LOOKUP_CHUNK_SIZE = 50;
+  for (let i = 0; i < grantProfileIds.length; i += PROFILE_LOOKUP_CHUNK_SIZE) {
+    const chunkIds = grantProfileIds.slice(i, i + PROFILE_LOOKUP_CHUNK_SIZE);
+    const profilesWithTz = await supabase
       .from('profiles')
-      .select('id, tg_id, notifications_enabled')
-      .in('id', grantProfileIds);
-    profilesData = (fallbackProfiles.data ?? null) as GrantRecipientProfile[] | null;
-  } else {
-    profilesData = (profilesWithTz.data ?? null) as GrantRecipientProfile[] | null;
+      .select('id, tg_id, notifications_enabled, timezone')
+      .in('id', chunkIds);
+    if (profilesWithTz.error?.code === '42703') {
+      const fallbackProfiles = await supabase
+        .from('profiles')
+        .select('id, tg_id, notifications_enabled')
+        .in('id', chunkIds);
+      if (Array.isArray(fallbackProfiles.data)) {
+        profilesData.push(...(fallbackProfiles.data as GrantRecipientProfile[]));
+      }
+    } else if (Array.isArray(profilesWithTz.data)) {
+      profilesData.push(...(profilesWithTz.data as GrantRecipientProfile[]));
+    }
   }
 
-  const profileById = new Map((profilesData ?? []).map((profile) => [profile.id, profile]));
+  const profileById = new Map(profilesData.map((profile) => [profile.id, profile]));
   const recipients = grants.filter((grant) => {
     const profile = profileById.get(grant.profile_id);
     return Boolean(profile?.tg_id) && profile?.notifications_enabled !== false;

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, createContext, useContext } from 'react';
 import type { Profile } from '@/lib/supabase';
-import { getOrCreateProfile, claimMining, miningClaimProfilePatch, miningClaimRate, fetchInvestmentPlanById } from '@/lib/api';
+import { getOrCreateProfile, claimMining, miningClaimProfilePatch, miningClaimRate, fetchInvestmentPlanById, syncProfileTimeZoneIfNeeded } from '@/lib/api';
 import { initTelegram, getTGUser } from '@/lib/telegram';
 
 type ProfileContextValue = {
@@ -120,6 +120,29 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const updateProfile = useCallback((patch: Partial<Profile>) => {
     setProfile((prev) => (prev ? { ...prev, ...patch } : prev));
   }, []);
+
+  useEffect(() => {
+    if (!profile) return;
+    let active = true;
+    const syncTimeZone = () => {
+      if (document.visibilityState === 'hidden') return;
+      void syncProfileTimeZoneIfNeeded(profile).then((syncedTz) => {
+        if (active && syncedTz && syncedTz !== profile.timezone) {
+          updateProfile({ timezone: syncedTz });
+        }
+      });
+    };
+    syncTimeZone();
+    window.addEventListener('focus', syncTimeZone);
+    window.addEventListener('pageshow', syncTimeZone);
+    document.addEventListener('visibilitychange', syncTimeZone);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', syncTimeZone);
+      window.removeEventListener('pageshow', syncTimeZone);
+      document.removeEventListener('visibilitychange', syncTimeZone);
+    };
+  }, [profile, updateProfile]);
 
   const syncMiningRate = useCallback((rate: number) => {
     if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0) return;

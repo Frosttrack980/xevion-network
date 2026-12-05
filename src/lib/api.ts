@@ -23,6 +23,7 @@ const withdrawalMinCache = createAsyncCoalescer<number | null>(30_000, 4);
 const userReadCache = createAsyncCoalescer<unknown>(2_000, 120);
 const miningClaimCoalescer = createAsyncCoalescer<MiningClaimResult>(0, 20);
 const pendingDepositCooldowns = new Map<string, ReturnType<typeof createTrailingCooldown>>();
+let syncedProfileTimeZoneKey: string | null = null;
 
 function invalidateUserReadCaches(profileId?: string) {
   if (profileId) {
@@ -61,15 +62,29 @@ function getReferralCode(): string | null {
 async function verifiedRpc<T = any>(rpc: string, params: Record<string, unknown>): Promise<{ data: T | null; error: string | null }> {
   const initData = getInitData();
   if (!initData) return { data: null, error: DEMO_ACTION_ERROR };
+  const tgId = typeof params.p_tg_id === 'number' && Number.isSafeInteger(params.p_tg_id) ? params.p_tg_id : null;
+  const clientTimeZone = getClientTimeZone();
+  const syncKey = tgId !== null && clientTimeZone ? `${tgId}:${clientTimeZone}` : null;
+  const shouldSyncTimeZone = Boolean(syncKey && syncedProfileTimeZoneKey !== syncKey);
   try {
     const { data, error } = await promiseWithTimeout(
-      supabase.functions.invoke('rpc', { body: { initData, rpc, params } }),
+      supabase.functions.invoke('rpc', {
+        body: {
+          initData,
+          rpc,
+          params,
+          ...(shouldSyncTimeZone && clientTimeZone ? { timezone: clientTimeZone } : {}),
+        },
+      }),
       FAST_REQUEST_TIMEOUT_MS,
       'Request timed out',
     );
     if (error) {
       const message = await readInvokeErrorMessage(error, 'Request could not be completed');
       return { data: null, error: message };
+    }
+    if (shouldSyncTimeZone && syncKey) {
+      syncedProfileTimeZoneKey = syncKey;
     }
     if (data?.error) {
       return {
@@ -311,6 +326,12 @@ export async function getOrCreateProfile(): Promise<Profile | null> {
         if (refreshed?.profile) existing = refreshed.profile as Profile;
       }
     }
+    const resolvedTz = getClientTimeZone();
+    if (resolvedTz && existing.timezone === resolvedTz && verifiedTgId !== null) {
+      syncedProfileTimeZoneKey = `${verifiedTgId}:${resolvedTz}`;
+    } else {
+      syncedProfileTimeZoneKey = null;
+    }
     return existing as Profile;
   }
 
@@ -318,6 +339,55 @@ export async function getOrCreateProfile(): Promise<Profile | null> {
   // (profiles INSERT is no longer granted to anon/authenticated). If verify-auth
   // could not create it, we cannot proceed.
   throw new Error('Could not create your profile. Please reopen AUREVIX from Telegram and try again.');
+}
+
+let resumeTimeZoneSyncInFlight: Promise<string | null> | null = null;
+let lastResumeTimeZoneAttemptAt = 0;
+
+export async function syncProfileTimeZoneIfNeeded(profile: Profile | null): Promise<string | null> {
+  if (!profile || isDemoMode() || !isInsideTelegram()) return null;
+  const initData = getInitData();
+  const clientTimeZone = getClientTimeZone();
+  if (!initData || !clientTimeZone) return null;
+  const syncKey = `${profile.tg_id}:${clientTimeZone}`;
+  if (profile.timezone === clientTimeZone || syncedProfileTimeZoneKey === syncKey) {
+    syncedProfileTimeZoneKey = syncKey;
+    return null;
+  }
+  if (resumeTimeZoneSyncInFlight) return resumeTimeZoneSyncInFlight;
+  const now = Date.now();
+  if (now - lastResumeTimeZoneAttemptAt < 30_000) return null;
+  lastResumeTimeZoneAttemptAt = now;
+
+  resumeTimeZoneSyncInFlight = (async () => {
+    try {
+      const { data, error } = await promiseWithTimeout(
+        supabase.functions.invoke('verify-auth', {
+          body: {
+            initData,
+            expectedBotUsername: APP_CONFIG.telegramBotUsername || undefined,
+            timezone: clientTimeZone,
+          },
+        }),
+        FAST_REQUEST_TIMEOUT_MS,
+        'Request timed out',
+      );
+      if (!error && data?.valid && data?.profile) {
+        const updatedTz = (data.profile as Profile).timezone ?? clientTimeZone;
+        if (updatedTz) {
+          syncedProfileTimeZoneKey = `${profile.tg_id}:${updatedTz}`;
+        }
+        return updatedTz;
+      }
+    } catch {
+      // Ignore transient resume timezone sync errors.
+    } finally {
+      resumeTimeZoneSyncInFlight = null;
+    }
+    return null;
+  })();
+
+  return resumeTimeZoneSyncInFlight;
 }
 
 export async function fetchNotifications(profileId: string): Promise<{ data: Notification[]; error: string | null }> {

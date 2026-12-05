@@ -32,6 +32,7 @@ import {
   isReferralRewardEligible,
   isTelegramAuthDateValid,
   isTerminalDepositCreditError,
+  isUtcAliasTimeZone,
   isUuid,
   isValidIanaTimeZone as isValidBackendIanaTimeZone,
   isValidTelegramBotTokenFormat,
@@ -48,6 +49,7 @@ import {
   PUBLIC_CATALOG_SELECT_FIELDS,
   resolveCorsOrigin,
   resolveDepositRetrySender,
+  resolveIanaTimeZoneFromOffsetMinutes,
   roundSwapAmount as roundBackendSwapAmount,
   runWithConcurrency,
   sameTonAddress,
@@ -132,9 +134,15 @@ import {
 } from '../src/lib/i18n.ts';
 import {
   formatBonusSpinLocalDeadline,
+  formatDate,
+  formatDateTime,
+  formatTime,
+  getAppDateKey,
+  getClientTimeZone,
   getLocaleTag,
   isValidIanaTimeZone,
   parseBonusSpinDeadline,
+  timeUntilTomorrow,
 } from '../src/lib/format.ts';
 import { formatFaqMiningPlansAnswer } from '../src/lib/faqHelpers.ts';
 import {
@@ -6206,6 +6214,158 @@ describe('Final production-readiness audit invariants', () => {
     expect(adminScreenSrc).toContain('This announcement will be sent only to Telegram chat and will not appear in the in-app notification center.');
     expect(migrationSrc).toContain('ADD COLUMN IF NOT EXISTS send_id text');
     expect(migrationSrc).toContain('idx_notification_campaigns_send_id');
+  });
+
+  test('Bonus Spins deadline sent at 9:46 PM Bangladesh time with 1-hour expiry displays 10:46 PM in Telegram and In-App notifications, handles WebView timezone quirks, and leaves other features unchanged', () => {
+    // 9:46 PM Bangladesh time (Asia/Dhaka, UTC+6) = 15:46 UTC; +1 hour expiry = 16:46 UTC = 10:46 PM BDT
+    const expiryIso = '2026-12-05T16:46:00.000Z';
+    const expiryPostgresIso = '2026-12-05T16:46:12.345678+00:00';
+    const expiryShortPostgresOffset = '2026-12-05 16:46:00+00';
+    const expirySqlUtc = '2026-12-05 16:46 UTC';
+
+    expect(parseBonusSpinDeadline(expiryIso)?.toISOString()).toBe(expiryIso);
+    expect(parseBonusSpinDeadline(expirySqlUtc)?.toISOString()).toBe(expiryIso);
+    expect(parseBonusSpinDeadline(expiryShortPostgresOffset)?.toISOString()).toBe(expiryIso);
+    expect(parseBackendBonusSpinDeadline(expiryIso)?.toISOString()).toBe(expiryIso);
+    expect(parseBackendBonusSpinDeadline(expirySqlUtc)?.toISOString()).toBe(expiryIso);
+    expect(parseBackendBonusSpinDeadline(expiryShortPostgresOffset)?.toISOString()).toBe(expiryIso);
+
+    for (const tz of ['Asia/Dhaka', 'Asia/Dacca', 'Etc/GMT-6', '+06:00', 'UTC+6', 'GMT+06:00']) {
+      expect(formatBonusSpinLocalDeadline(expiryIso, tz)).toBe('Dec 5, 2026, 10:46 PM');
+      expect(formatBonusSpinLocalDeadline(expirySqlUtc, tz)).toBe('Dec 5, 2026, 10:46 PM');
+      expect(formatBackendBonusSpinLocalDeadline(expiryPostgresIso, tz)).toBe('Dec 5, 2026, 10:46 PM');
+    }
+
+    const telegramMsg = formatBonusSpinTelegramMessage({
+      amount: 1,
+      claimDeadline: expiryPostgresIso,
+      recipientTimeZone: 'Asia/Dhaka',
+    });
+    expect(telegramMsg).toBe([
+      '<b>🎁 Bonus Spins Available</b>',
+      '',
+      'You received <b>1</b> bonus spin from AUREVIX.',
+      '⏳ Claim by <b>Dec 5, 2026, 10:46 PM</b>.',
+      '',
+      'Tap below to claim your bonus and use it in Spin & Win.',
+    ].join('\n'));
+    expect(telegramMsg).not.toContain('04:46 PM');
+    expect(telegramMsg).not.toContain('UTC');
+
+    const inAppMsg = translateNotificationMessage(
+      'Bonus Spins Available',
+      `You received 1 bonus spin. Claim them before ${expirySqlUtc}.`,
+      translations.en,
+      'en',
+      'Asia/Dhaka',
+    );
+    expect(inAppMsg).toBe('You received 1 bonus spin. Claim them before Dec 5, 2026, 10:46 PM.');
+    expect(inAppMsg).not.toContain('04:46 PM');
+    expect(inAppMsg).not.toContain('UTC');
+
+    // WebView edge-case: Intl reports UTC/empty/undefined while device offset is -360 (Bangladesh UTC+6)
+    const OriginalDateTimeFormat = Intl.DateTimeFormat;
+    const originalGetTimezoneOffset = Date.prototype.getTimezoneOffset;
+    try {
+      Date.prototype.getTimezoneOffset = () => -360;
+      for (const spoofedZone of ['UTC', '', undefined]) {
+        const FakeDateTimeFormat = function (
+          locales?: Intl.LocalesArgument,
+          options?: Intl.DateTimeFormatOptions,
+        ) {
+          const instance = new OriginalDateTimeFormat(locales, options);
+          if (!options || !options.timeZone) {
+            const origResolved = instance.resolvedOptions.bind(instance);
+            instance.resolvedOptions = () => ({
+              ...origResolved(),
+              timeZone: spoofedZone as string,
+            });
+          }
+          return instance;
+        } as unknown as typeof Intl.DateTimeFormat;
+        FakeDateTimeFormat.supportedLocalesOf = OriginalDateTimeFormat.supportedLocalesOf;
+        Intl.DateTimeFormat = FakeDateTimeFormat;
+
+        const detectedTz = getClientTimeZone();
+        expect(detectedTz).toBe('Etc/GMT-6');
+        expect(formatBonusSpinLocalDeadline(expirySqlUtc)).toBe('Dec 5, 2026, 10:46 PM');
+        expect(
+          translateNotificationMessage(
+            'Bonus Spins Available',
+            `You received 1 bonus spin. Claim them before ${expirySqlUtc}.`,
+            translations.en,
+            'en',
+            detectedTz,
+          ),
+        ).toBe('You received 1 bonus spin. Claim them before Dec 5, 2026, 10:46 PM.');
+        expect(
+          formatBonusSpinTelegramMessage({
+            amount: 1,
+            claimDeadline: expiryIso,
+            recipientTimeZone: normalizeClientTimeZone(detectedTz),
+          }),
+        ).toContain('⏳ Claim by <b>Dec 5, 2026, 10:46 PM</b>.');
+      }
+
+      // Fractional offset WebView fallback (India +05:30 -> offset -330 -> Asia/Kolkata -> 10:16 PM)
+      Date.prototype.getTimezoneOffset = () => -330;
+      expect(getClientTimeZone()).toBe('Asia/Kolkata');
+      expect(formatBonusSpinLocalDeadline(expirySqlUtc)).toBe('Dec 5, 2026, 10:16 PM');
+
+      // Genuine UTC+0 stays UTC
+      Date.prototype.getTimezoneOffset = () => 0;
+      expect(getClientTimeZone()).toBe('UTC');
+      expect(formatBonusSpinLocalDeadline(expirySqlUtc)).toBe('Dec 5, 2026, 04:46 PM');
+    } finally {
+      Intl.DateTimeFormat = OriginalDateTimeFormat;
+      Date.prototype.getTimezoneOffset = originalGetTimezoneOffset;
+    }
+
+    expect(resolveIanaTimeZoneFromOffsetMinutes(360)).toBe('Etc/GMT-6');
+    expect(resolveIanaTimeZoneFromOffsetMinutes(-300)).toBe('Etc/GMT+5');
+    expect(isUtcAliasTimeZone('UTC')).toBe(true);
+    expect(isUtcAliasTimeZone('Asia/Dhaka')).toBe(false);
+
+    // Verify backend/client timezone sync wiring and chunked lookup without changing claim/expiry or other notifications
+    const rpcSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/rpc/index.ts'), 'utf8');
+    const apiSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/api.ts'), 'utf8');
+    const useProfileSrc = fs.readFileSync(path.join(process.cwd(), 'src/hooks/useProfile.tsx'), 'utf8');
+    const adminUserActionSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/admin-user-action/index.ts'), 'utf8');
+    const verifyAuthSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/verify-auth/index.ts'), 'utf8');
+    const manageNotificationsSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/manage-notifications/index.ts'), 'utf8');
+    const bonusGrantMigrationSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/migrations/20261105134219_bonus_grant_batch_idempotency.sql'),
+      'utf8',
+    );
+
+    expect(rpcSrc).toContain('normalizeClientTimeZone(body.timezone)');
+    expect(rpcSrc).toContain('isUtcAliasTimeZone(');
+    expect(apiSrc).toContain('syncProfileTimeZoneIfNeeded');
+    expect(apiSrc).toContain('shouldSyncTimeZone');
+    expect(useProfileSrc).toContain('syncProfileTimeZoneIfNeeded(profile)');
+    expect(adminUserActionSrc).toContain('PROFILE_LOOKUP_CHUNK_SIZE');
+    expect(adminUserActionSrc).not.toContain('UTC');
+    expect(verifyAuthSrc).toContain('isUtcAliasTimeZone(');
+    expect(manageNotificationsSrc).toContain('isUtcAliasTimeZone(');
+    // DB claim_deadline & expiry storage remain unchanged
+    expect(bonusGrantMigrationSrc).toContain("v_claim_deadline := CASE");
+    expect(bonusGrantMigrationSrc).toContain("AT TIME ZONE 'UTC'");
+
+    // Shared date/time utilities and unrelated notifications remain unchanged
+    expect(getAppDateKey(new Date('2026-12-05T23:59:59.000Z'))).toBe('2026-12-05');
+    expect(typeof formatDate('2026-12-05T16:46:00.000Z', 'en')).toBe('string');
+    expect(typeof formatTime('2026-12-05T16:46:00.000Z', 'en')).toBe('string');
+    expect(typeof formatDateTime('2026-12-05T16:46:00.000Z', 'en')).toBe('string');
+    expect(timeUntilTomorrow()).toMatch(/^\d+h \d+m$/);
+    expect(
+      translateNotificationMessage(
+        'Deposit Confirmed',
+        'Your 10 TON deposit was verified on-chain and credited to your balance.',
+        translations.en,
+        'en',
+        'Asia/Dhaka',
+      ),
+    ).toBe('Your 10 TON deposit has been verified and credited to your balance.');
   });
 });
 

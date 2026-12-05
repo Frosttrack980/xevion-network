@@ -3,7 +3,9 @@ import {
   createJsonResponder,
   fetchLiveTonMarketPrice,
   getServiceSupabaseClient,
+  isUtcAliasTimeZone,
   isUuid,
+  normalizeClientTimeZone,
   verifyTelegramInitDataHmac,
 } from '../_shared/config.ts';
 
@@ -51,6 +53,7 @@ Deno.serve(async (req: Request) => {
       initData?: unknown;
       rpc?: unknown;
       params?: unknown;
+      timezone?: unknown;
     } | null;
 
     if (!body || typeof body.initData !== 'string' || typeof body.rpc !== 'string' || typeof body.params !== 'object' || body.params === null || Array.isArray(body.params)) {
@@ -82,6 +85,30 @@ Deno.serve(async (req: Request) => {
     }
 
     const supabase = getServiceSupabaseClient(supabaseUrl, serviceKey);
+    const clientTimeZone = normalizeClientTimeZone(body.timezone);
+    if (clientTimeZone) {
+      const { data: tzProfile, error: tzReadError } = await supabase
+        .from('profiles')
+        .select('id, timezone')
+        .eq('tg_id', telegramUser.id)
+        .maybeSingle();
+      if (!tzReadError && tzProfile && tzProfile.timezone !== clientTimeZone) {
+        const preserveExistingNonUtc =
+          isUtcAliasTimeZone(clientTimeZone) &&
+          typeof tzProfile.timezone === 'string' &&
+          tzProfile.timezone.trim() !== '' &&
+          !isUtcAliasTimeZone(tzProfile.timezone);
+        if (!preserveExistingNonUtc) {
+          const { error: tzUpdateError } = await supabase
+            .from('profiles')
+            .update({ timezone: clientTimeZone })
+            .eq('id', tzProfile.id);
+          if (tzUpdateError && tzUpdateError.code !== '42703') {
+            console.error('rpc timezone sync failed:', tzUpdateError.code ?? tzUpdateError.message);
+          }
+        }
+      }
+    }
     let rpcParams: Record<string, unknown> = params;
 
     if (body.rpc === 'swap_mnx_ton') {

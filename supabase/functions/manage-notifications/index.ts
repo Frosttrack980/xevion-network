@@ -9,6 +9,7 @@ import {
   getAppUrl,
   getServiceSupabaseClient,
   isAdminAuthorized,
+  isUtcAliasTimeZone,
   isUuid,
   normalizeClientTimeZone,
   NOTIFICATION_BATCH_SIZE,
@@ -142,7 +143,12 @@ Deno.serve(async (req: Request) => {
       if (!profile) return response({ error: 'Unauthorized' }, 401);
 
       const clientTimeZone = normalizeClientTimeZone(body?.timezone);
-      if (hasTimezoneColumn && clientTimeZone && profile.timezone !== clientTimeZone) {
+      const shouldPreserveExistingNonUtc =
+        Boolean(clientTimeZone && isUtcAliasTimeZone(clientTimeZone)) &&
+        typeof profile.timezone === 'string' &&
+        profile.timezone.trim() !== '' &&
+        !isUtcAliasTimeZone(profile.timezone);
+      if (hasTimezoneColumn && clientTimeZone && !shouldPreserveExistingNonUtc && profile.timezone !== clientTimeZone) {
         const { error: tzUpdateError } = await supabase
           .from('profiles')
           .update({ timezone: clientTimeZone })

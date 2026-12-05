@@ -53,6 +53,73 @@ export function formatDateTime(date: string, lang?: LangCode): string {
   return `${formatDate(date, lang)} ${formatTime(date, lang)}`;
 }
 
+const BONUS_SPIN_UTC_ALIASES = new Set([
+  'utc',
+  'etc/utc',
+  'gmt',
+  'etc/gmt',
+  'etc/gmt+0',
+  'etc/gmt-0',
+  'gmt+0',
+  'gmt-0',
+  'uct',
+  'etc/uct',
+  'greenwich',
+  'universal',
+  'zulu',
+]);
+
+const BONUS_SPIN_FRACTIONAL_OFFSET_ZONES: Record<number, string> = {
+  [-570]: 'Pacific/Marquesas',
+  [-210]: 'America/St_Johns',
+  [-150]: 'America/St_Johns',
+  [210]: 'Asia/Tehran',
+  [270]: 'Asia/Kabul',
+  [330]: 'Asia/Kolkata',
+  [345]: 'Asia/Kathmandu',
+  [390]: 'Asia/Yangon',
+  [525]: 'Australia/Eucla',
+  [570]: 'Australia/Darwin',
+  [630]: 'Australia/Lord_Howe',
+  [765]: 'Pacific/Chatham',
+  [825]: 'Pacific/Chatham',
+};
+
+function isBonusSpinUtcAlias(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  return BONUS_SPIN_UTC_ALIASES.has(value.trim().toLowerCase());
+}
+
+function resolveBonusSpinZoneFromOffsetMinutes(offsetMinutes: number): string | null {
+  if (!Number.isFinite(offsetMinutes)) return null;
+  const rounded = Math.round(offsetMinutes);
+  if (rounded < -720 || rounded > 840) return null;
+  if (rounded === 0) return 'UTC';
+  if (rounded % 60 === 0) {
+    const hours = rounded / 60;
+    const candidate = hours > 0 ? `Etc/GMT-${hours}` : `Etc/GMT+${Math.abs(hours)}`;
+    return isValidIanaTimeZone(candidate) ? candidate : null;
+  }
+  const mapped = BONUS_SPIN_FRACTIONAL_OFFSET_ZONES[rounded];
+  return mapped && isValidIanaTimeZone(mapped) ? mapped : null;
+}
+
+function normalizeBonusSpinTimeZone(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 100) return null;
+  const offsetMatch = trimmed.match(/^(?:UTC|GMT)?\s*([+-])\s*(\d{1,2})(?::?(\d{2}))?$/i);
+  if (offsetMatch) {
+    const sign = offsetMatch[1] === '-' ? -1 : 1;
+    const hours = Number(offsetMatch[2]);
+    const minutes = Number(offsetMatch[3] ?? '0');
+    if (hours <= 14 && minutes < 60) {
+      return resolveBonusSpinZoneFromOffsetMinutes(sign * (hours * 60 + minutes));
+    }
+  }
+  return isValidIanaTimeZone(trimmed) ? trimmed : null;
+}
+
 export function isValidIanaTimeZone(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   const trimmed = value.trim();
@@ -66,12 +133,30 @@ export function isValidIanaTimeZone(value: unknown): value is string {
 }
 
 export function getClientTimeZone(): string | null {
+  let offsetMinutes: number | null = null;
   try {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    return isValidIanaTimeZone(tz) ? tz.trim() : null;
+    const rawOffset = new Date().getTimezoneOffset();
+    if (Number.isFinite(rawOffset)) {
+      offsetMinutes = -rawOffset;
+    }
   } catch {
-    return null;
+    offsetMinutes = null;
   }
+
+  try {
+    const rawTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const normalized = normalizeBonusSpinTimeZone(rawTz);
+    if (normalized) {
+      if (isBonusSpinUtcAlias(normalized) && offsetMinutes !== null && offsetMinutes !== 0) {
+        return resolveBonusSpinZoneFromOffsetMinutes(offsetMinutes) ?? normalized;
+      }
+      return normalized;
+    }
+  } catch {
+    // Fall back to numeric timezone offset below.
+  }
+
+  return offsetMinutes !== null ? resolveBonusSpinZoneFromOffsetMinutes(offsetMinutes) : null;
 }
 
 export function parseBonusSpinDeadline(value: string | Date | null | undefined): Date | null {
@@ -111,9 +196,12 @@ export function parseBonusSpinDeadline(value: string | Date | null | undefined):
     return Number.isNaN(candidate.getTime()) ? null : candidate;
   }
 
-  const normalizedIso = /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(trimmed)
+  let normalizedIso = /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(trimmed)
     ? trimmed.replace(/\s+/, 'T')
     : trimmed;
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?[+-]\d{2}$/.test(normalizedIso)) {
+    normalizedIso = `${normalizedIso}:00`;
+  }
   const parsed = new Date(normalizedIso);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
@@ -124,7 +212,7 @@ export function formatBonusSpinLocalDeadline(
 ): string {
   const date = parseBonusSpinDeadline(value);
   if (!date) return '';
-  const resolvedZone = isValidIanaTimeZone(timeZone) ? timeZone.trim() : (getClientTimeZone() ?? 'UTC');
+  const resolvedZone = normalizeBonusSpinTimeZone(timeZone) ?? (getClientTimeZone() ?? 'UTC');
   const parts = new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',

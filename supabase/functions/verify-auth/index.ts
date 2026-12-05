@@ -9,6 +9,7 @@ import {
   createJsonResponder,
   getEnv,
   getServiceSupabaseClient,
+  isUtcAliasTimeZone,
   isValidTelegramBotTokenFormat,
   normalizeClientTimeZone,
   verifyTelegramInitDataHmacDetailed,
@@ -229,7 +230,12 @@ async function syncProfileTimeZone(
   profile: Record<string, unknown>,
   clientTimeZone: string,
 ): Promise<Record<string, unknown>> {
-  if (!("timezone" in profile) || profile.timezone === clientTimeZone || typeof profile.id !== "string") {
+  if (
+    !("timezone" in profile) ||
+    profile.timezone === clientTimeZone ||
+    typeof profile.id !== "string" ||
+    (isUtcAliasTimeZone(clientTimeZone) && typeof profile.timezone === "string" && profile.timezone.trim() !== "" && !isUtcAliasTimeZone(profile.timezone))
+  ) {
     return profile;
   }
   try {
