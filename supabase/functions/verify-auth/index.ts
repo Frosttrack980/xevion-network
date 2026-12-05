@@ -10,6 +10,7 @@ import {
   getEnv,
   getServiceSupabaseClient,
   isValidTelegramBotTokenFormat,
+  normalizeClientTimeZone,
   verifyTelegramInitDataHmacDetailed,
 } from "../_shared/config.ts";
 
@@ -63,6 +64,7 @@ Deno.serve(async (req: Request) => {
       initData?: unknown;
       referralCode?: unknown;
       expectedBotUsername?: unknown;
+      timezone?: unknown;
     } | null;
     const initData = body?.initData;
 
@@ -155,15 +157,21 @@ Deno.serve(async (req: Request) => {
     const referralCode = typeof body?.referralCode === "string" && body.referralCode.trim()
       ? body.referralCode.trim()
       : null;
+    const clientTimeZone = normalizeClientTimeZone(body?.timezone);
 
     let profile: unknown | null = null;
     if (Number.isSafeInteger(user.id)) {
       profile = await fetchProfile(supabaseUrl, serviceRoleKey, user.id);
       if (!profile) {
-        profile = await createProfile(supabaseUrl, serviceRoleKey, user, referralCode);
-      } else if (referralCode && !(profile as { referred_by?: string | null }).referred_by) {
-        await applyReferral(supabaseUrl, serviceRoleKey, (profile as { id: string }).id, referralCode, user.id);
-        profile = await fetchProfile(supabaseUrl, serviceRoleKey, user.id);
+        profile = await createProfile(supabaseUrl, serviceRoleKey, user, referralCode, clientTimeZone);
+      } else {
+        if (referralCode && !(profile as { referred_by?: string | null }).referred_by) {
+          await applyReferral(supabaseUrl, serviceRoleKey, (profile as { id: string }).id, referralCode, user.id);
+          profile = await fetchProfile(supabaseUrl, serviceRoleKey, user.id);
+        }
+        if (profile && clientTimeZone) {
+          profile = await syncProfileTimeZone(supabaseUrl, serviceRoleKey, profile as Record<string, unknown>, clientTimeZone);
+        }
       }
     }
 
@@ -215,6 +223,34 @@ async function fetchProfile(supabaseUrl: string, serviceRoleKey: string, tgId: n
   }
 }
 
+async function syncProfileTimeZone(
+  supabaseUrl: string,
+  serviceRoleKey: string,
+  profile: Record<string, unknown>,
+  clientTimeZone: string,
+): Promise<Record<string, unknown>> {
+  if (!("timezone" in profile) || profile.timezone === clientTimeZone || typeof profile.id !== "string") {
+    return profile;
+  }
+  try {
+    const supabase = getServiceSupabaseClient(supabaseUrl, serviceRoleKey);
+    const { error } = await supabase
+      .from("profiles")
+      .update({ timezone: clientTimeZone })
+      .eq("id", profile.id);
+    if (error) {
+      if (error.code !== "42703") {
+        console.error("verify-auth syncProfileTimeZone error:", error.code ?? error.message);
+      }
+      return profile;
+    }
+    return { ...profile, timezone: clientTimeZone };
+  } catch (err) {
+    console.error("verify-auth syncProfileTimeZone exception:", err instanceof Error ? err.message : "unknown error");
+    return profile;
+  }
+}
+
 // Create the profile server-side using the service role. Profiles INSERT is
 // no longer granted to anon/authenticated, so the frontend cannot do this
 // itself; verify-auth creates the row after identity verification and returns it.
@@ -223,30 +259,49 @@ async function createProfile(
   serviceRoleKey: string,
   user: { id: number; username?: string | null; first_name?: string | null; last_name?: string | null; photo_url?: string | null },
   referralCode: string | null,
+  clientTimeZone: string | null,
 ): Promise<unknown | null> {
   try {
     const supabase = getServiceSupabaseClient(supabaseUrl, serviceRoleKey);
-    const { data, error } = await supabase
+    const baseInsert = {
+      tg_id: user.id,
+      username: user.username ?? null,
+      first_name: user.first_name ?? null,
+      last_name: user.last_name ?? null,
+      photo_url: user.photo_url ?? null,
+      referral_code: String(user.id),
+    };
+    let insertResult = await supabase
       .from("profiles")
-      .insert({
-        tg_id: user.id,
-        username: user.username ?? null,
-        first_name: user.first_name ?? null,
-        last_name: user.last_name ?? null,
-        photo_url: user.photo_url ?? null,
-        referral_code: String(user.id),
-      })
+      .insert(clientTimeZone ? { ...baseInsert, timezone: clientTimeZone } : baseInsert)
       .select("*")
       .maybeSingle();
+    if (insertResult.error?.code === "42703" && clientTimeZone) {
+      insertResult = await supabase
+        .from("profiles")
+        .insert(baseInsert)
+        .select("*")
+        .maybeSingle();
+    }
+    const { data, error } = insertResult;
     if (error) {
       if (error.code === "23505") {
         const existing = await fetchProfile(supabaseUrl, serviceRoleKey, user.id);
         if (existing) {
+          let resolvedExisting = existing;
           if (referralCode && !(existing as { referred_by?: string | null }).referred_by) {
             await applyReferral(supabaseUrl, serviceRoleKey, (existing as { id: string }).id, referralCode, user.id);
-            return (await fetchProfile(supabaseUrl, serviceRoleKey, user.id)) ?? existing;
+            resolvedExisting = (await fetchProfile(supabaseUrl, serviceRoleKey, user.id)) ?? existing;
           }
-          return existing;
+          if (clientTimeZone) {
+            resolvedExisting = await syncProfileTimeZone(
+              supabaseUrl,
+              serviceRoleKey,
+              resolvedExisting as Record<string, unknown>,
+              clientTimeZone,
+            );
+          }
+          return resolvedExisting;
         }
       }
       console.error("verify-auth createProfile error:", error.code ?? error.message);
@@ -255,7 +310,11 @@ async function createProfile(
     if (referralCode && data) {
       await applyReferral(supabaseUrl, serviceRoleKey, (data as { id: string }).id, referralCode, user.id);
       const { data: updated } = await supabase.from("profiles").select("*").eq("id", (data as { id: string }).id).maybeSingle();
-      if (updated) return updated;
+      if (updated) {
+        return clientTimeZone
+          ? await syncProfileTimeZone(supabaseUrl, serviceRoleKey, updated as Record<string, unknown>, clientTimeZone)
+          : updated;
+      }
     }
     return data;
   } catch (err) {

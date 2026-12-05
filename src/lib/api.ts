@@ -2,7 +2,7 @@ import { supabase } from './supabase';
 import type { Profile, Notification, Transaction, Task, TaskCompletion, Referral, InvestmentPlan, UserPlan, DepositVerification, WithdrawalRequest, SpinPrize, SpinHistory, SwapTransaction, SwapSettings } from './supabase';
 import { APP_CONFIG, getOfficialChannelUrl } from './config';
 import { getTGUser, getStartParam, getInitData, initTelegram, clearCachedInitData, isInsideTelegram, isDemoMode } from './telegram';
-import { isValidTonAddress } from './format';
+import { getClientTimeZone, isValidTonAddress } from './format';
 import { filterDepositsForRetry, resolveVerifyDepositInvokeResult } from './depositHelpers';
 import { createAsyncCoalescer, createTrailingCooldown, promiseWithTimeout } from './requestCache';
 import { computeSwapQuote, DEFAULT_SWAP_SETTINGS, normalizeSwapSettings } from './swapHelpers';
@@ -260,6 +260,7 @@ export async function getOrCreateProfile(): Promise<Profile | null> {
           initData,
           referralCode: getReferralCode(),
           expectedBotUsername: APP_CONFIG.telegramBotUsername || undefined,
+          timezone: getClientTimeZone() || undefined,
         },
       }),
       AUTH_REQUEST_TIMEOUT_MS,
@@ -305,7 +306,7 @@ export async function getOrCreateProfile(): Promise<Profile | null> {
         try { localStorage.removeItem(REFERRAL_KEY); } catch { /* ignore */ }
         // Re-fetch the profile so referred_by reflects the applied referral
         const { data: refreshed } = await supabase.functions.invoke('verify-auth', {
-          body: { initData },
+          body: { initData, timezone: getClientTimeZone() || undefined },
         });
         if (refreshed?.profile) existing = refreshed.profile as Profile;
       }
@@ -348,7 +349,11 @@ export async function fetchNotifications(profileId: string): Promise<{ data: Not
       try {
         const { data, error } = await promiseWithTimeout(
           supabase.functions.invoke('manage-notifications', {
-            body: { initData: getInitData(), action: 'list' },
+            body: {
+              initData: getInitData(),
+              action: 'list',
+              timezone: getClientTimeZone() || undefined,
+            },
           }),
           FAST_REQUEST_TIMEOUT_MS,
           'Could not load notifications',

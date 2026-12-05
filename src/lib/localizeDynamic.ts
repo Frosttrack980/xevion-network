@@ -1,4 +1,5 @@
 import type { LangCode, Translations } from './i18n';
+import { formatBonusSpinLocalDeadline, parseBonusSpinDeadline } from './format';
 import { getPlanName } from './planNames';
 
 function interpolate(template: string, vars: Record<string, string | number>): string {
@@ -331,6 +332,7 @@ export function translateNotificationMessage(
   message: string,
   t: Translations,
   lang: LangCode,
+  timeZone?: string | null,
 ): string {
   const clean = message.trim();
   const lower = clean.toLowerCase();
@@ -362,9 +364,46 @@ export function translateNotificationMessage(
     return interpolate(t.notif_referral_reward_body, { amount: refMatch[1] });
   }
 
-  const bonusMatch = clean.match(/received\s+(\d+)\s+bonus\s+spins/i);
+  const bonusDeadlineMatch = clean.match(
+    /received\s+(\d+)\s+bonus\s+spins?\.\s*Claim them before\s+(.+?)\.?$/i,
+  );
+  if (bonusDeadlineMatch) {
+    const amount = bonusDeadlineMatch[1];
+    const parsedDeadline = parseBonusSpinDeadline(bonusDeadlineMatch[2]);
+    if (parsedDeadline) {
+      const localDeadline = formatBonusSpinLocalDeadline(parsedDeadline, timeZone);
+      const formatted = interpolate(t.notif_bonus_spins_deadline_body, {
+        amount,
+        deadline: localDeadline,
+      });
+      return lang === 'en' && Number(amount) === 1
+        ? formatted.replace(/\bbonus spins\b/, 'bonus spin')
+        : formatted;
+    }
+    const fallbackFormatted = interpolate(t.notif_bonus_spins_body, { amount });
+    return lang === 'en' && Number(amount) === 1
+      ? fallbackFormatted.replace(/\bbonus spins\b/, 'bonus spin')
+      : fallbackFormatted;
+  }
+
+  const bonusAnytimeMatch = clean.match(
+    /received\s+(\d+)\s+bonus\s+spins?\.\s*Claim them anytime\b/i,
+  );
+  if (bonusAnytimeMatch) {
+    const amount = bonusAnytimeMatch[1];
+    const formatted = interpolate(t.notif_bonus_spins_anytime_body, { amount });
+    return lang === 'en' && Number(amount) === 1
+      ? formatted.replace(/\bbonus spins\b/, 'bonus spin')
+      : formatted;
+  }
+
+  const bonusMatch = clean.match(/received\s+(\d+)\s+bonus\s+spins?\b/i);
   if (bonusMatch) {
-    return interpolate(t.notif_bonus_spins_body, { amount: bonusMatch[1] });
+    const amount = bonusMatch[1];
+    const formatted = interpolate(t.notif_bonus_spins_body, { amount });
+    return lang === 'en' && Number(amount) === 1
+      ? formatted.replace(/\bbonus spins\b/, 'bonus spin')
+      : formatted;
   }
 
   const wdPendingMatch = clean.match(/^Your withdrawal request of\s+([0-9.,]+)\s+TON has been submitted/i);

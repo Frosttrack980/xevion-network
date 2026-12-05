@@ -456,6 +456,8 @@ export const fr: Translations = {
   notif_referral_reward_body: 'Vous avez gagné un bonus de parrainage de {amount} TON suite au dépôt de votre filleul.',
   notif_bonus_spins_title: 'Tours Bonus Accordés',
   notif_bonus_spins_body: 'Vous avez reçu {amount} tours bonus. Réclamez-les avant leur expiration !',
+  notif_bonus_spins_deadline_body: 'Vous avez reçu {amount} tours bonus. Réclamez-les avant {deadline}.',
+  notif_bonus_spins_anytime_body: 'Vous avez reçu {amount} tours bonus. Réclamez-les à tout moment dans Spin & Win.',
   notif_support_reply_title: 'Réponse du Support',
   task_join_announcements_title: 'Rejoindre les Annonces AUREVIX',
   task_join_announcements_desc: 'Restez informé des actualités officielles d\'AUREVIX',

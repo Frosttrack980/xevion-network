@@ -456,6 +456,8 @@ export const de: Translations = {
   notif_referral_reward_body: 'Du hast einen Empfehlungsbonus von {amount} TON aus der Einzahlung eines Freundes erhalten.',
   notif_bonus_spins_title: 'Bonus-Drehs gewährt',
   notif_bonus_spins_body: 'Du hast {amount} Bonus-Drehs erhalten. Hole sie ab, bevor sie ablaufen!',
+  notif_bonus_spins_deadline_body: 'Du hast {amount} Bonus-Drehs erhalten. Hole sie vor {deadline} ab.',
+  notif_bonus_spins_anytime_body: 'Du hast {amount} Bonus-Drehs erhalten. Hole sie jederzeit bei Spin & Win ab.',
   notif_support_reply_title: 'Support-Antwort',
   task_join_announcements_title: 'AUREVIX-Ankündigungen beitreten',
   task_join_announcements_desc: 'Bleibe über offizielle AUREVIX-Neuigkeiten informiert',

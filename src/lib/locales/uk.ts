@@ -456,6 +456,8 @@ export const uk: Translations = {
   notif_referral_reward_body: 'Ви отримали реферальний бонус {amount} TON з депозиту запрошеного друга.',
   notif_bonus_spins_title: 'Нараховано бонусні обертання',
   notif_bonus_spins_body: 'Ви отримали {amount} бонусних обертань. Заберіть їх, доки термін не минув!',
+  notif_bonus_spins_deadline_body: 'Ви отримали {amount} бонусних обертань. Заберіть їх до {deadline}.',
+  notif_bonus_spins_anytime_body: 'Ви отримали {amount} бонусних обертань. Заберіть їх у будь-який час у Spin & Win.',
   notif_support_reply_title: 'Відповідь підтримки',
   task_join_announcements_title: 'Приєднатися до оголошень AUREVIX',
   task_join_announcements_desc: 'Стежте за офіційними новинами AUREVIX',

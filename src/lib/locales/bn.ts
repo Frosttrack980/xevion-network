@@ -456,6 +456,8 @@ export const bn: Translations = {
   notif_referral_reward_body: 'আপনার আমন্ত্রিত বন্ধুর জমা থেকে আপনি {amount} TON রেফারেল বোনাস পেয়েছেন।',
   notif_bonus_spins_title: 'বোনাস স্পিন প্রদান করা হয়েছে',
   notif_bonus_spins_body: 'আপনি {amount}টি বোনাস স্পিন পেয়েছেন। মেয়াদ শেষ হওয়ার আগে সংগ্রহ করুন!',
+  notif_bonus_spins_deadline_body: 'আপনি {amount}টি বোনাস স্পিন পেয়েছেন। {deadline}-এর আগে এগুলো সংগ্রহ করুন।',
+  notif_bonus_spins_anytime_body: 'আপনি {amount}টি বোনাস স্পিন পেয়েছেন। Spin & Win থেকে যেকোনো সময় সংগ্রহ করুন।',
   notif_support_reply_title: 'সহায়তার উত্তর',
   task_join_announcements_title: 'AUREVIX ঘোষণায় যোগ দিন',
   task_join_announcements_desc: 'অফিশিয়াল AUREVIX সংবাদের সাথে আপডেট থাকুন',

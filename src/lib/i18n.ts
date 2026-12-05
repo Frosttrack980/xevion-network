@@ -498,6 +498,8 @@ export type Translations = {
   notif_referral_reward_body: string;
   notif_bonus_spins_title: string;
   notif_bonus_spins_body: string;
+  notif_bonus_spins_deadline_body: string;
+  notif_bonus_spins_anytime_body: string;
   notif_support_reply_title: string;
   task_join_announcements_title: string;
   task_join_announcements_desc: string;
@@ -992,6 +994,8 @@ const en: Translations = {
   notif_referral_reward_body: 'You earned a {amount} TON referral bonus from your invited friend\'s deposit.',
   notif_bonus_spins_title: 'Bonus Spins Granted',
   notif_bonus_spins_body: 'You received {amount} bonus spins. Claim them before they expire!',
+  notif_bonus_spins_deadline_body: 'You received {amount} bonus spins. Claim them before {deadline}.',
+  notif_bonus_spins_anytime_body: 'You received {amount} bonus spins. Claim them anytime from Spin & Win.',
   notif_support_reply_title: 'Support Reply',
   task_join_announcements_title: 'Join AUREVIX Announcements',
   task_join_announcements_desc: 'Stay updated with official AUREVIX news',
@@ -1470,6 +1474,8 @@ const ru: Translations = {
   notif_referral_reward_body: 'Вы получили реферальный бонус {amount} TON с пополнения приглашённого друга.',
   notif_bonus_spins_title: 'Начислены бонусные вращения',
   notif_bonus_spins_body: 'Вы получили {amount} бонусных вращений. Заберите их до истечения срока!',
+  notif_bonus_spins_deadline_body: 'Вы получили {amount} бонусных вращений. Заберите их до {deadline}.',
+  notif_bonus_spins_anytime_body: 'Вы получили {amount} бонусных вращений. Заберите их в любое время в Колесе удачи.',
   notif_support_reply_title: 'Ответ поддержки',
   task_join_announcements_title: 'Подписаться на анонсы AUREVIX',
   task_join_announcements_desc: 'Будьте в курсе официальных новостей AUREVIX',
@@ -1948,6 +1954,8 @@ const es: Translations = {
   notif_referral_reward_body: 'Ganaste un bono de referido de {amount} TON por el depósito de tu amigo invitado.',
   notif_bonus_spins_title: 'Giros bonus otorgados',
   notif_bonus_spins_body: 'Recibiste {amount} giros bonus. ¡Reclámalos antes de que expiren!',
+  notif_bonus_spins_deadline_body: 'Recibiste {amount} giros bonus. Reclámalos antes de {deadline}.',
+  notif_bonus_spins_anytime_body: 'Recibiste {amount} giros bonus. Reclámalos cuando quieras en Giro y Gana.',
   notif_support_reply_title: 'Respuesta de soporte',
   task_join_announcements_title: 'Únete a los anuncios de AUREVIX',
   task_join_announcements_desc: 'Mantente al día con las noticias oficiales de AUREVIX',

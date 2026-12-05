@@ -456,6 +456,8 @@ export const ptBR: Translations = {
   notif_referral_reward_body: 'Você ganhou um bônus de indicação de {amount} TON pelo depósito do amigo convidado.',
   notif_bonus_spins_title: 'Giros Bônus Concedidos',
   notif_bonus_spins_body: 'Você recebeu {amount} giros bônus. Resgate antes que expirem!',
+  notif_bonus_spins_deadline_body: 'Você recebeu {amount} giros bônus. Resgate antes de {deadline}.',
+  notif_bonus_spins_anytime_body: 'Você recebeu {amount} giros bônus. Resgate quando quiser no Spin & Win.',
   notif_support_reply_title: 'Resposta do Suporte',
   task_join_announcements_title: 'Entrar nos Anúncios da AUREVIX',
   task_join_announcements_desc: 'Fique por dentro das novidades oficiais da AUREVIX',

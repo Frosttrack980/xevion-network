@@ -13,7 +13,7 @@ import {
 } from '@/lib/api';
 import { promiseWithTimeout } from '@/lib/requestCache';
 import { supabase, type Notification, type WithdrawalRequest } from '@/lib/supabase';
-import { formatBalance, formatDateTime, toUserFriendlyAddress } from '@/lib/format';
+import { formatBalance, formatDateTime, getClientTimeZone, toUserFriendlyAddress } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
 import { haptic } from '@/lib/telegram';
 import type { Translations } from '@/lib/i18n';
@@ -406,6 +406,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
                   cleanNotificationMessage(notification.title, notification.message),
                   t,
                   lang,
+                  getClientTimeZone() ?? profile?.timezone ?? null,
                 );
             return (
               <button
@@ -497,6 +498,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
                             (detailNotification?.message ?? '').replace(/\bMintrix\b/gi, 'AUREVIX').replace(/\bMNX\b/g, 'AVX'),
                             t,
                             lang,
+                            getClientTimeZone() ?? profile?.timezone ?? null,
                           ),
                         ]
                       : [
@@ -505,6 +507,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
                             cleanNotificationMessage(detailNotification.title, detailNotification.message),
                             t,
                             lang,
+                            getClientTimeZone() ?? profile?.timezone ?? null,
                           ),
                         ]
                 ).map((line, i) => {

@@ -3,6 +3,7 @@ import {
   corsPreflightResponse,
   createJsonResponder,
   fetchWithTimeout,
+  formatBonusSpinTelegramMessage,
   getMiniAppButtonUrl,
   getServiceSupabaseClient,
   isAdminAuthorized,
@@ -24,19 +25,13 @@ function sanitizeConfirmDepositError(rawMessage: string): string {
   return 'Could not confirm deposit';
 }
 
-function formatTelegramDeadline(value: string): string {
-  return `${new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: 'UTC',
-  }).format(new Date(value))} UTC`;
-}
-
 type GrantRow = { id: string; profile_id: string; amount: number; claim_deadline: string | null };
+type GrantRecipientProfile = {
+  id: string;
+  tg_id: number | null;
+  notifications_enabled: boolean | null;
+  timezone?: string | null;
+};
 
 async function sendBonusGrantTelegrams(
   supabase: SupabaseClient,
@@ -45,10 +40,22 @@ async function sendBonusGrantTelegrams(
   const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
   if (!botToken) return;
 
-  const { data: profilesData } = await supabase
+  const grantProfileIds = grants.map((grant) => grant.profile_id);
+  let profilesData: GrantRecipientProfile[] | null = null;
+  const profilesWithTz = await supabase
     .from('profiles')
-    .select('id, tg_id, notifications_enabled')
-    .in('id', grants.map((grant) => grant.profile_id));
+    .select('id, tg_id, notifications_enabled, timezone')
+    .in('id', grantProfileIds);
+  if (profilesWithTz.error?.code === '42703') {
+    const fallbackProfiles = await supabase
+      .from('profiles')
+      .select('id, tg_id, notifications_enabled')
+      .in('id', grantProfileIds);
+    profilesData = (fallbackProfiles.data ?? null) as GrantRecipientProfile[] | null;
+  } else {
+    profilesData = (profilesWithTz.data ?? null) as GrantRecipientProfile[] | null;
+  }
+
   const profileById = new Map((profilesData ?? []).map((profile) => [profile.id, profile]));
   const recipients = grants.filter((grant) => {
     const profile = profileById.get(grant.profile_id);
@@ -60,17 +67,11 @@ async function sendBonusGrantTelegrams(
   const sendOne = async (grant: GrantRow) => {
     const profile = profileById.get(grant.profile_id);
     const claimUrl = getMiniAppButtonUrl(`#bonus-grant=${grant.id}`);
-    const claimLine = grant.claim_deadline
-      ? `⏳ Claim by <b>${formatTelegramDeadline(grant.claim_deadline)}</b>.`
-      : '♾️ Claim anytime from Spin & Win.';
-    const text = [
-      `<b>🎁 Bonus Spins Available</b>`,
-      ``,
-      `You received <b>${grant.amount}</b> bonus spin${grant.amount === 1 ? '' : 's'} from AUREVIX.`,
-      claimLine,
-      ``,
-      `Tap below to claim your bonus and use it in Spin & Win.`,
-    ].join('\n');
+    const text = formatBonusSpinTelegramMessage({
+      amount: grant.amount,
+      claimDeadline: grant.claim_deadline,
+      recipientTimeZone: profile?.timezone ?? null,
+    });
     const post = () => fetchWithTimeout(telegramApiUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

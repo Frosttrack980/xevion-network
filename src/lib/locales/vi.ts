@@ -456,6 +456,8 @@ export const vi: Translations = {
   notif_referral_reward_body: 'Bạn nhận được thưởng giới thiệu {amount} TON từ khoản nạp của bạn bè.',
   notif_bonus_spins_title: 'Đã cấp Lượt Quay Thưởng',
   notif_bonus_spins_body: 'Bạn vừa nhận được {amount} lượt quay thưởng. Hãy nhận trước khi hết hạn!',
+  notif_bonus_spins_deadline_body: 'Bạn vừa nhận được {amount} lượt quay thưởng. Hãy nhận trước {deadline}.',
+  notif_bonus_spins_anytime_body: 'Bạn vừa nhận được {amount} lượt quay thưởng. Nhận bất cứ lúc nào tại Spin & Win.',
   notif_support_reply_title: 'Phản hồi Hỗ trợ',
   task_join_announcements_title: 'Tham gia Kênh Thông báo AUREVIX',
   task_join_announcements_desc: 'Cập nhật tin tức chính thức từ AUREVIX',

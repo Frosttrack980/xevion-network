@@ -53,6 +53,109 @@ export function formatDateTime(date: string, lang?: LangCode): string {
   return `${formatDate(date, lang)} ${formatTime(date, lang)}`;
 }
 
+export function isValidIanaTimeZone(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 100) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: trimmed });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function getClientTimeZone(): string | null {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return isValidIanaTimeZone(tz) ? tz.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseBonusSpinDeadline(value: string | Date | null | undefined): Date | null {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  const sqlUtcMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})[\sT](\d{2}):(\d{2})(?::(\d{2}))?\s*UTC$/i);
+  if (sqlUtcMatch) {
+    const year = Number(sqlUtcMatch[1]);
+    const month = Number(sqlUtcMatch[2]);
+    const day = Number(sqlUtcMatch[3]);
+    const hour = Number(sqlUtcMatch[4]);
+    const minute = Number(sqlUtcMatch[5]);
+    const second = Number(sqlUtcMatch[6] ?? '0');
+    const ms = Date.UTC(year, month - 1, day, hour, minute, second);
+    const parsed = new Date(ms);
+    if (
+      parsed.getUTCFullYear() === year
+      && parsed.getUTCMonth() === month - 1
+      && parsed.getUTCDate() === day
+      && parsed.getUTCHours() === hour
+      && parsed.getUTCMinutes() === minute
+      && parsed.getUTCSeconds() === second
+    ) {
+      return parsed;
+    }
+    return null;
+  }
+
+  const dmyUtcMatch = trimmed.match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4}),\s*(\d{2}):(\d{2})\s*UTC$/i);
+  if (dmyUtcMatch) {
+    const candidate = new Date(`${dmyUtcMatch[2]} ${dmyUtcMatch[1]}, ${dmyUtcMatch[3]} ${dmyUtcMatch[4]}:${dmyUtcMatch[5]}:00 UTC`);
+    return Number.isNaN(candidate.getTime()) ? null : candidate;
+  }
+
+  const normalizedIso = /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(trimmed)
+    ? trimmed.replace(/\s+/, 'T')
+    : trimmed;
+  const parsed = new Date(normalizedIso);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+export function formatBonusSpinLocalDeadline(
+  value: string | Date | null | undefined,
+  timeZone?: string | null,
+): string {
+  const date = parseBonusSpinDeadline(value);
+  if (!date) return '';
+  const resolvedZone = isValidIanaTimeZone(timeZone) ? timeZone.trim() : (getClientTimeZone() ?? 'UTC');
+  const parts = new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+    hourCycle: 'h12',
+    timeZone: resolvedZone,
+  }).formatToParts(date);
+  const partMap = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const month = partMap.month ?? '';
+  const day = partMap.day ?? '';
+  const year = partMap.year ?? '';
+  const hour = (partMap.hour ?? '12').padStart(2, '0');
+  const minute = (partMap.minute ?? '00').padStart(2, '0');
+  const dayPeriod = (partMap.dayPeriod ?? '').toUpperCase();
+  if (!month || !day || !year || !dayPeriod) {
+    return new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+      timeZone: resolvedZone,
+    }).format(date).replace(/\u202f/g, ' ');
+  }
+  return `${month} ${day}, ${year}, ${hour}:${minute} ${dayPeriod}`;
+}
+
 export function timeUntilTomorrow(): string {
   const now = new Date();
   const nextUtcMidnight = Date.UTC(

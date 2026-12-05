@@ -134,6 +134,7 @@ export type Profile = {
   eligible_mnx: number;
   eligible_ton: number;
   free_withdrawal_override?: boolean | null;
+  timezone?: string | null;
 };
 
 export type Notification = {

@@ -7,6 +7,7 @@ import {
   getServiceSupabaseClient,
   isAdminAuthorized,
   isUuid,
+  normalizeClientTimeZone,
   runWithConcurrency,
   sanitizePostgrestSearch,
   verifyTelegramInitDataHmac,
@@ -95,8 +96,36 @@ Deno.serve(async (req: Request) => {
       const initData = typeof body?.initData === 'string' ? body.initData : '';
       const telegramUser = await verifyTelegramInitData(initData);
       if (!telegramUser) return response({ error: 'Unauthorized' }, 401);
-      const { data: profile } = await supabase.from('profiles').select('id').eq('tg_id', telegramUser.id).maybeSingle();
+      let hasTimezoneColumn = true;
+      let profile: { id: string; timezone?: string | null } | null = null;
+      const profileWithTz = await supabase
+        .from('profiles')
+        .select('id, timezone')
+        .eq('tg_id', telegramUser.id)
+        .maybeSingle();
+      if (profileWithTz.error?.code === '42703') {
+        hasTimezoneColumn = false;
+        const fallbackProfile = await supabase
+          .from('profiles')
+          .select('id')
+          .eq('tg_id', telegramUser.id)
+          .maybeSingle();
+        profile = fallbackProfile.data;
+      } else {
+        profile = profileWithTz.data;
+      }
       if (!profile) return response({ error: 'Unauthorized' }, 401);
+
+      const clientTimeZone = normalizeClientTimeZone(body?.timezone);
+      if (hasTimezoneColumn && clientTimeZone && profile.timezone !== clientTimeZone) {
+        const { error: tzUpdateError } = await supabase
+          .from('profiles')
+          .update({ timezone: clientTimeZone })
+          .eq('id', profile.id);
+        if (tzUpdateError && tzUpdateError.code !== '42703') {
+          console.error('manage-notifications timezone sync failed:', tzUpdateError.code ?? tzUpdateError.message);
+        }
+      }
 
       if (req.method === 'POST') {
         if (body?.action === 'read') {

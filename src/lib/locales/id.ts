@@ -456,6 +456,8 @@ export const id: Translations = {
   notif_referral_reward_body: 'Anda memperoleh bonus referral {amount} TON dari deposit teman yang Anda undang.',
   notif_bonus_spins_title: 'Putaran Bonus Diberikan',
   notif_bonus_spins_body: 'Anda menerima {amount} putaran bonus. Klaim sebelum kedaluwarsa!',
+  notif_bonus_spins_deadline_body: 'Anda menerima {amount} putaran bonus. Klaim sebelum {deadline}.',
+  notif_bonus_spins_anytime_body: 'Anda menerima {amount} putaran bonus. Klaim kapan saja dari Spin & Win.',
   notif_support_reply_title: 'Balasan Dukungan',
   task_join_announcements_title: 'Gabung Pengumuman AUREVIX',
   task_join_announcements_desc: 'Tetap terhubung dengan berita resmi AUREVIX',

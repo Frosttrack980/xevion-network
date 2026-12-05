@@ -20,6 +20,8 @@ import {
   evaluateWithdrawalTaskCompletionRequirement,
   evaluateWithdrawalTaskUpgradeRequirement,
   fetchWithTimeout,
+  formatBonusSpinLocalDeadline as formatBackendBonusSpinLocalDeadline,
+  formatBonusSpinTelegramMessage,
   getEnvValue,
   hasConnectedWalletForReferral,
   hourlyMiningRateToDaily,
@@ -31,11 +33,14 @@ import {
   isTelegramAuthDateValid,
   isTerminalDepositCreditError,
   isUuid,
+  isValidIanaTimeZone as isValidBackendIanaTimeZone,
   isValidTelegramBotTokenFormat,
   isValidTelegramWebhookSecret,
   LEGACY_PLACEHOLDER_TON_ADDRESS,
+  normalizeClientTimeZone,
   normalizeTonAddress,
   parseAllowedOrigins,
+  parseBonusSpinDeadline as parseBackendBonusSpinDeadline,
   parsePublicCatalogRequest,
   parseRetryAfterMs,
   PLAN_ICON_ALLOWLIST,
@@ -116,7 +121,12 @@ import {
   translations,
   type LangCode,
 } from '../src/lib/i18n.ts';
-import { getLocaleTag } from '../src/lib/format.ts';
+import {
+  formatBonusSpinLocalDeadline,
+  getLocaleTag,
+  isValidIanaTimeZone,
+  parseBonusSpinDeadline,
+} from '../src/lib/format.ts';
 import { formatFaqMiningPlansAnswer } from '../src/lib/faqHelpers.ts';
 import {
   formatCountdownLocalized,
@@ -5882,5 +5892,160 @@ describe('Final production-readiness audit invariants', () => {
       expect(configToml).toContain(`[functions.${fnName}]`);
     }
   });
+
+  test('Bonus Spins Granted Telegram and In-App notifications convert deadlines to recipient local time in 12-hour AM/PM format without UTC across timezones and languages', () => {
+    const isoDeadline = '2026-12-02T15:18:00.000Z';
+    const sqlDeadline = '2026-12-02 15:18 UTC';
+    const inAppRawSingular = `You received 1 bonus spin. Claim them before ${sqlDeadline}.`;
+    const inAppRawPlural = `You received 3 bonus spins. Claim them before ${sqlDeadline}.`;
+    const inAppRawAnytime = 'You received 2 bonus spins. Claim them anytime from Spin & Win.';
+
+    expect(parseBonusSpinDeadline(sqlDeadline)?.toISOString()).toBe(isoDeadline);
+    expect(parseBackendBonusSpinDeadline(sqlDeadline)?.toISOString()).toBe(isoDeadline);
+    expect(isValidIanaTimeZone('Asia/Karachi')).toBe(true);
+    expect(isValidBackendIanaTimeZone('America/New_York')).toBe(true);
+    expect(isValidIanaTimeZone('Not/A_Zone')).toBe(false);
+    expect(normalizeClientTimeZone('  Europe/London  ')).toBe('Europe/London');
+    expect(normalizeClientTimeZone('Invalid/Zone')).toBeNull();
+
+    const timeZoneExpectations: Array<{ tz: string; expectedDeadline: string; inputIso?: string; inputSql?: string }> = [
+      { tz: 'Asia/Karachi', expectedDeadline: 'Dec 2, 2026, 08:18 PM' },
+      { tz: 'Asia/Kolkata', expectedDeadline: 'Dec 2, 2026, 08:48 PM' },
+      { tz: 'America/New_York', expectedDeadline: 'Dec 2, 2026, 10:18 AM' },
+      { tz: 'America/Los_Angeles', expectedDeadline: 'Dec 2, 2026, 07:18 AM' },
+      { tz: 'Europe/London', expectedDeadline: 'Dec 2, 2026, 03:18 PM' },
+      { tz: 'Asia/Tokyo', expectedDeadline: 'Dec 3, 2026, 12:18 AM' },
+      { tz: 'Pacific/Auckland', expectedDeadline: 'Dec 3, 2026, 04:18 AM' },
+      { tz: 'UTC', expectedDeadline: 'Dec 2, 2026, 03:18 PM' },
+      {
+        tz: 'Asia/Karachi',
+        inputIso: '2026-12-02T20:15:00Z',
+        inputSql: '2026-12-02 20:15 UTC',
+        expectedDeadline: 'Dec 3, 2026, 01:15 AM',
+      },
+      {
+        tz: 'UTC',
+        inputIso: '2026-12-02T00:05:00Z',
+        inputSql: '2026-12-02 00:05 UTC',
+        expectedDeadline: 'Dec 2, 2026, 12:05 AM',
+      },
+    ];
+
+    for (const item of timeZoneExpectations) {
+      const targetIso = item.inputIso ?? isoDeadline;
+      const targetSql = item.inputSql ?? sqlDeadline;
+      const backendFormatted = formatBackendBonusSpinLocalDeadline(targetIso, item.tz);
+      const frontendFormatted = formatBonusSpinLocalDeadline(targetSql, item.tz);
+
+      expect(backendFormatted).toBe(item.expectedDeadline);
+      expect(frontendFormatted).toBe(item.expectedDeadline);
+      expect(backendFormatted).not.toContain('UTC');
+      expect(backendFormatted).toMatch(/\b(AM|PM)$/);
+
+      const telegramSingular = formatBonusSpinTelegramMessage({
+        amount: 1,
+        claimDeadline: targetIso,
+        recipientTimeZone: item.tz,
+      });
+      const inAppSingular = translateNotificationMessage(
+        'Bonus Spins Available',
+        `You received 1 bonus spin. Claim them before ${targetSql}.`,
+        translations.en,
+        'en',
+        item.tz,
+      );
+
+      expect(telegramSingular).toBe([
+        '<b>🎁 Bonus Spins Available</b>',
+        '',
+        'You received <b>1</b> bonus spin from AUREVIX.',
+        `⏳ Claim by <b>${item.expectedDeadline}</b>.`,
+        '',
+        'Tap below to claim your bonus and use it in Spin & Win.',
+      ].join('\n'));
+      expect(inAppSingular).toBe(`You received 1 bonus spin. Claim them before ${item.expectedDeadline}.`);
+      expect(telegramSingular).not.toContain('UTC');
+      expect(inAppSingular).not.toContain('UTC');
+      expect(telegramSingular).toContain(item.expectedDeadline);
+      expect(inAppSingular).toContain(item.expectedDeadline);
+    }
+
+    const telegramPlural = formatBonusSpinTelegramMessage({
+      amount: 3,
+      claimDeadline: isoDeadline,
+      recipientTimeZone: 'Asia/Karachi',
+    });
+    expect(telegramPlural).toContain('You received <b>3</b> bonus spins from AUREVIX.');
+    expect(telegramPlural).toContain('⏳ Claim by <b>Dec 2, 2026, 08:18 PM</b>.');
+
+    const telegramAnytime = formatBonusSpinTelegramMessage({
+      amount: 2,
+      claimDeadline: null,
+      recipientTimeZone: 'Asia/Karachi',
+    });
+    expect(telegramAnytime).toContain('♾️ Claim anytime from Spin & Win.');
+    expect(telegramAnytime).not.toContain('UTC');
+
+    for (const lang of EXPECTED_ORDER) {
+      const t = translations[lang];
+      const localizedDeadline = translateNotificationMessage(
+        'Bonus Spins Available',
+        inAppRawPlural,
+        t,
+        lang,
+        'America/New_York',
+      );
+      const localizedAnytime = translateNotificationMessage(
+        'Bonus Spins Available',
+        inAppRawAnytime,
+        t,
+        lang,
+        'America/New_York',
+      );
+      expect(localizedDeadline).toContain('Dec 2, 2026, 10:18 AM');
+      expect(localizedDeadline).toContain('3');
+      expect(localizedDeadline).not.toContain('UTC');
+      expect(localizedAnytime).toContain('2');
+      expect(localizedAnytime).not.toContain('UTC');
+    }
+
+    expect(
+      translateNotificationMessage('Bonus Spins Available', inAppRawSingular, translations.en, 'en', 'Asia/Karachi'),
+    ).toBe('You received 1 bonus spin. Claim them before Dec 2, 2026, 08:18 PM.');
+    expect(
+      translateNotificationMessage('Bonus Spins Available', inAppRawPlural, translations.en, 'en', 'Asia/Karachi'),
+    ).toBe('You received 3 bonus spins. Claim them before Dec 2, 2026, 08:18 PM.');
+
+    // Verify Dark Mode, Light Mode, backend timezone sync, and unchanged DB expiry/claim logic
+    const notificationsScreenSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/screens/NotificationsScreen.tsx'),
+      'utf8',
+    );
+    const cssSrc = fs.readFileSync(path.join(process.cwd(), 'src/index.css'), 'utf8');
+    const adminUserActionSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/admin-user-action/index.ts'),
+      'utf8',
+    );
+    const verifyAuthSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/verify-auth/index.ts'),
+      'utf8',
+    );
+    const manageNotificationsSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/manage-notifications/index.ts'),
+      'utf8',
+    );
+
+    expect(notificationsScreenSrc).toContain('notification-item-read');
+    expect(notificationsScreenSrc).toContain('glass-card-cyan border-aurevix-electric/35');
+    expect(notificationsScreenSrc).toContain('getClientTimeZone() ?? profile?.timezone ?? null');
+    expect(cssSrc).toContain('html.light .notification-item');
+    expect(cssSrc).toContain('html.light .notification-item-read .notification-message');
+    expect(cssSrc).toContain('html.light .notification-item:not(.notification-item-read) .notification-message');
+    expect(adminUserActionSrc).toContain('formatBonusSpinTelegramMessage(');
+    expect(adminUserActionSrc).not.toContain('UTC');
+    expect(verifyAuthSrc).toContain('normalizeClientTimeZone(');
+    expect(manageNotificationsSrc).toContain('normalizeClientTimeZone(');
+  });
 });
+
 

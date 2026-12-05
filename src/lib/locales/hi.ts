@@ -456,6 +456,8 @@ export const hi: Translations = {
   notif_referral_reward_body: 'आपको अपने आमंत्रित मित्र के जमा से {amount} TON का रेफ़रल बोनस मिला है।',
   notif_bonus_spins_title: 'बोनस स्पिन प्राप्त हुए',
   notif_bonus_spins_body: 'आपको {amount} बोनस स्पिन मिले हैं। समाप्त होने से पहले इन्हें क्लेम करें!',
+  notif_bonus_spins_deadline_body: 'आपको {amount} बोनस स्पिन मिले हैं। इन्हें {deadline} से पहले क्लेम करें।',
+  notif_bonus_spins_anytime_body: 'आपको {amount} बोनस स्पिन मिले हैं। इन्हें Spin & Win से कभी भी क्लेम करें।',
   notif_support_reply_title: 'सहायता का उत्तर',
   task_join_announcements_title: 'AUREVIX घोषणाओं से जुड़ें',
   task_join_announcements_desc: 'आधिकारिक AUREVIX समाचारों से अपडेट रहें',

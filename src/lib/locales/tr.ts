@@ -456,6 +456,8 @@ export const tr: Translations = {
   notif_referral_reward_body: 'Davet ettiğiniz arkadaşınızın yatırmasından {amount} TON referans bonusu kazandınız.',
   notif_bonus_spins_title: 'Bonus Çevirmeler Verildi',
   notif_bonus_spins_body: '{amount} bonus çevirme kazandınız. Süresi dolmadan alın!',
+  notif_bonus_spins_deadline_body: '{amount} bonus çevirme kazandınız. {deadline} tarihinden önce alın.',
+  notif_bonus_spins_anytime_body: '{amount} bonus çevirme kazandınız. Spin & Win üzerinden istediğiniz zaman alın.',
   notif_support_reply_title: 'Destek Yanıtı',
   task_join_announcements_title: 'AUREVIX Duyurularına Katıl',
   task_join_announcements_desc: 'Resmi AUREVIX haberlerinden haberdar olun',
