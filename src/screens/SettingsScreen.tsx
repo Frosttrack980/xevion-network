@@ -292,7 +292,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
               const rowContent = (
                 <>
                   <div className="flex items-center gap-3 min-w-0 flex-1 text-left">
-                    <Icon size={18} className={`${item.color || 'text-gray-400'} shrink-0`} />
+                    <Icon size={18} className={`${item.color || 'text-aurevix-sky'} shrink-0`} />
                     <span className="text-sm font-medium text-gray-200 break-words">{item.label}</span>
                   </div>
                   <div className="flex items-center justify-end gap-2 min-w-0 max-w-[55%] shrink-0">
