@@ -21,6 +21,8 @@ import {
   runWithConcurrency,
   sanitizePostgrestSearch,
   sliceKeysetBatchPage,
+  scheduleBackgroundTask,
+  syncBonusSpinTelegramMessagesForProfile,
   verifyTelegramInitDataHmac,
 } from '../_shared/config.ts';
 
@@ -155,6 +157,17 @@ Deno.serve(async (req: Request) => {
           .eq('id', profile.id);
         if (tzUpdateError && tzUpdateError.code !== '42703') {
           console.error('manage-notifications timezone sync failed:', tzUpdateError.code ?? tzUpdateError.message);
+        } else if (!tzUpdateError) {
+          scheduleBackgroundTask(
+            syncBonusSpinTelegramMessagesForProfile({
+              supabase,
+              botToken: Deno.env.get('TELEGRAM_BOT_TOKEN'),
+              appUrl: getAppUrl(),
+              profileId: profile.id,
+              tgId: telegramUser.id,
+              targetTimeZone: clientTimeZone,
+            }),
+          );
         }
       }
 

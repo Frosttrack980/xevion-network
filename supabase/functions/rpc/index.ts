@@ -2,10 +2,13 @@ import {
   corsPreflightResponse,
   createJsonResponder,
   fetchLiveTonMarketPrice,
+  getAppUrl,
   getServiceSupabaseClient,
   isUtcAliasTimeZone,
   isUuid,
   normalizeClientTimeZone,
+  scheduleBackgroundTask,
+  syncBonusSpinTelegramMessagesForProfile,
   verifyTelegramInitDataHmac,
 } from '../_shared/config.ts';
 
@@ -105,6 +108,17 @@ Deno.serve(async (req: Request) => {
             .eq('id', tzProfile.id);
           if (tzUpdateError && tzUpdateError.code !== '42703') {
             console.error('rpc timezone sync failed:', tzUpdateError.code ?? tzUpdateError.message);
+          } else if (!tzUpdateError) {
+            scheduleBackgroundTask(
+              syncBonusSpinTelegramMessagesForProfile({
+                supabase,
+                botToken,
+                appUrl: getAppUrl(),
+                profileId: tzProfile.id,
+                tgId: telegramUser.id,
+                targetTimeZone: clientTimeZone,
+              }),
+            );
           }
         }
       }

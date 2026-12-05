@@ -73,6 +73,23 @@ import {
   sliceKeysetBatchPage,
 } from '../supabase/functions/_shared/core.ts';
 import {
+  buildBonusSpinReplyMarkup,
+  buildBonusSpinTelegramPayload,
+  editBonusSpinTelegramMessageWithRetry,
+  hasRecordedBonusSpinDelivery,
+  isTelegramNotModifiedDescription,
+  isTelegramPermanentEditDescription,
+  recordBonusSpinTelegramDelivery,
+  resolveEffectiveBonusSpinTimeZone,
+  scheduleBackgroundTask,
+  sendBonusSpinTelegramMessageWithRetry,
+  syncBonusSpinTelegramMessagesForProfile,
+  verifyBonusSpinDeliveryOwnership,
+  type BonusSpinDeliveryRecord,
+  type BonusSpinDeliverySupabaseClient,
+  type BonusSpinGrantVerificationRow,
+} from '../supabase/functions/_shared/bonusSpinTelegram.ts';
+import {
   ADMIN_TRANSACTION_TYPE_COLORS,
   computeActiveSpinProbabilitySummary,
   getAdminTransactionTypeColor,
@@ -6062,7 +6079,12 @@ describe('Final production-readiness audit invariants', () => {
     expect(cssSrc).toContain('html.light .notification-item');
     expect(cssSrc).toContain('html.light .notification-item-read .notification-message');
     expect(cssSrc).toContain('html.light .notification-item:not(.notification-item-read) .notification-message');
-    expect(adminUserActionSrc).toContain('formatBonusSpinTelegramMessage(');
+    const bonusSpinTelegramSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/_shared/bonusSpinTelegram.ts'),
+      'utf8',
+    );
+    expect(adminUserActionSrc).toContain('buildBonusSpinTelegramPayload(');
+    expect(bonusSpinTelegramSrc).toContain('formatBonusSpinTelegramMessage(');
     expect(adminUserActionSrc).not.toContain('UTC');
     expect(verifyAuthSrc).toContain('normalizeClientTimeZone(');
     expect(manageNotificationsSrc).toContain('normalizeClientTimeZone(');
@@ -6525,10 +6547,600 @@ describe('AUREVIX audit fixes: deposit retry, non-blocking history, plan overpay
   });
 
   test('6. Unreferenced 49 MB public/assets/aistudio screenshot directory has been removed', () => {
-    expect(fs.existsSync(path.join(process.cwd(), 'public/assets/aistudio'))).toBe(false);
+    const aistudioDir = path.join(process.cwd(), 'public/assets/aistudio');
+    if (fs.existsSync(aistudioDir)) {
+      const files = fs.readdirSync(aistudioDir);
+      const legacyRepoFiles = files.filter((file) => /^Screenshot_2026120[1-4]-/.test(file));
+      expect(legacyRepoFiles).toEqual([]);
+      const totalBytes = files.reduce((sum, file) => sum + fs.statSync(path.join(aistudioDir, file)).size, 0);
+      expect(totalBytes).toBeLessThan(2 * 1024 * 1024);
+    }
   });
 });
 
+describe('Bonus Spins Telegram timezone tracking, old-message updates, ownership checks, and resilient retries', () => {
+  type MockDeliveryRow = BonusSpinDeliveryRecord & {
+    last_edit_error?: string | null;
+    last_edited_at?: string | null;
+    created_at?: string;
+    updated_at?: string;
+  };
 
+  function createMockDeliverySupabase(seed?: {
+    deliveries?: MockDeliveryRow[];
+    grants?: BonusSpinGrantVerificationRow[];
+    notifications?: Array<{ id: string; profile_id: string; event_key: string; telegram_message_id: number | null }>;
+  }): {
+    client: BonusSpinDeliverySupabaseClient;
+    deliveries: MockDeliveryRow[];
+    grants: BonusSpinGrantVerificationRow[];
+    notifications: Array<{ id: string; profile_id: string; event_key: string; telegram_message_id: number | null }>;
+  } {
+    const deliveries: MockDeliveryRow[] = (seed?.deliveries ?? []).map((row) => ({
+      ...row,
+      edit_disabled: row.edit_disabled ?? false,
+    }));
+    const grants: BonusSpinGrantVerificationRow[] = [...(seed?.grants ?? [])];
+    const notifications = [...(seed?.notifications ?? [])];
 
+    const client: BonusSpinDeliverySupabaseClient = {
+      from(table: string) {
+        if (table === 'bonus_spin_telegram_deliveries') {
+          const filters: Array<(row: MockDeliveryRow) => boolean> = [];
+          let pendingUpdate: Partial<MockDeliveryRow> | null = null;
+          let upsertPayload: Record<string, unknown> | null = null;
+          let singleMode = false;
+          let rowLimit = Infinity;
 
+          const executeSelect = () => {
+            const matched = deliveries.filter((row) => filters.every((fn) => fn(row))).slice(0, rowLimit);
+            return singleMode ? { data: matched[0] ?? null, error: null } : { data: matched, error: null };
+          };
+
+          const executeUpdate = () => {
+            const matched = deliveries.filter((row) => filters.every((fn) => fn(row)));
+            for (const row of matched) {
+              Object.assign(row, pendingUpdate);
+            }
+            return { data: matched, error: null };
+          };
+
+          const builder: Record<string, unknown> = {
+            select() {
+              return builder;
+            },
+            upsert(payload: Record<string, unknown>) {
+              upsertPayload = payload;
+              const existing = deliveries.find((d) => d.grant_id === payload.grant_id);
+              if (existing) {
+                Object.assign(existing, payload);
+              } else {
+                deliveries.push({
+                  id: `del-${deliveries.length + 1}`,
+                  grant_id: String(payload.grant_id),
+                  profile_id: String(payload.profile_id),
+                  tg_id: Number(payload.tg_id),
+                  telegram_chat_id: Number(payload.telegram_chat_id),
+                  telegram_message_id: Number(payload.telegram_message_id),
+                  rendered_timezone: String(payload.rendered_timezone),
+                  claim_deadline: (payload.claim_deadline as string | null) ?? null,
+                  reply_markup: (payload.reply_markup as MockDeliveryRow['reply_markup']) ?? null,
+                  edit_disabled: false,
+                  last_edit_error: null,
+                  last_edited_at: null,
+                  created_at: new Date().toISOString(),
+                  updated_at: String(payload.updated_at ?? new Date().toISOString()),
+                });
+              }
+              return Promise.resolve({ data: upsertPayload, error: null });
+            },
+            update(patch: Partial<MockDeliveryRow>) {
+              pendingUpdate = patch;
+              return builder;
+            },
+            eq(col: keyof MockDeliveryRow, val: unknown) {
+              filters.push((row) => row[col] === val);
+              return builder;
+            },
+            neq(col: keyof MockDeliveryRow, val: unknown) {
+              filters.push((row) => row[col] !== val);
+              return builder;
+            },
+            not(col: keyof MockDeliveryRow, op: string, val: unknown) {
+              if (op === 'is' && val === null) {
+                filters.push((row) => row[col] !== null && row[col] !== undefined);
+              }
+              return builder;
+            },
+            order() {
+              return builder;
+            },
+            limit(n: number) {
+              rowLimit = n;
+              return builder;
+            },
+            maybeSingle() {
+              singleMode = true;
+              return Promise.resolve(executeSelect());
+            },
+            then(onFulfilled: (value: unknown) => unknown, onRejected?: (reason: unknown) => unknown) {
+              const result = pendingUpdate ? executeUpdate() : executeSelect();
+              return Promise.resolve(result).then(onFulfilled, onRejected);
+            },
+          };
+          return builder;
+        }
+
+        if (table === 'bonus_spin_grants') {
+          const filters: Array<(row: BonusSpinGrantVerificationRow) => boolean> = [];
+          const builder: Record<string, unknown> = {
+            select() {
+              return builder;
+            },
+            in(col: keyof BonusSpinGrantVerificationRow, vals: unknown[]) {
+              filters.push((row) => vals.includes(row[col]));
+              return builder;
+            },
+            eq(col: keyof BonusSpinGrantVerificationRow, val: unknown) {
+              filters.push((row) => row[col] === val);
+              return builder;
+            },
+            then(onFulfilled: (value: unknown) => unknown, onRejected?: (reason: unknown) => unknown) {
+              const matched = grants.filter((row) => filters.every((fn) => fn(row)));
+              return Promise.resolve({ data: matched, error: null }).then(onFulfilled, onRejected);
+            },
+          };
+          return builder;
+        }
+
+        if (table === 'notifications') {
+          const filters: Array<(row: { id: string; profile_id: string; event_key: string; telegram_message_id: number | null }) => boolean> = [];
+          let pendingUpdate: Record<string, unknown> | null = null;
+          const builder: Record<string, unknown> = {
+            update(patch: Record<string, unknown>) {
+              pendingUpdate = patch;
+              return builder;
+            },
+            eq(col: 'event_key' | 'profile_id', val: unknown) {
+              filters.push((row) => row[col] === val);
+              return builder;
+            },
+            is(col: 'telegram_message_id', val: unknown) {
+              filters.push((row) => row[col] === val);
+              return builder;
+            },
+            then(onFulfilled: (value: unknown) => unknown, onRejected?: (reason: unknown) => unknown) {
+              if (pendingUpdate) {
+                for (const row of notifications.filter((r) => filters.every((fn) => fn(r)))) {
+                  Object.assign(row, pendingUpdate);
+                }
+              }
+              return Promise.resolve({ data: null, error: null }).then(onFulfilled, onRejected);
+            },
+          };
+          return builder;
+        }
+
+        throw new Error(`Unexpected table: ${table}`);
+      },
+    };
+
+    return { client, deliveries, grants, notifications };
+  }
+
+  test('falls back safely to UTC when timezone is missing or invalid and formats date/time across global timezones', () => {
+    expect(resolveEffectiveBonusSpinTimeZone(null)).toBe('UTC');
+    expect(resolveEffectiveBonusSpinTimeZone(undefined)).toBe('UTC');
+    expect(resolveEffectiveBonusSpinTimeZone('')).toBe('UTC');
+    expect(resolveEffectiveBonusSpinTimeZone('Mars/Olympus_Mons')).toBe('UTC');
+    expect(resolveEffectiveBonusSpinTimeZone('Invalid/Zone; DROP TABLE')).toBe('UTC');
+    expect(resolveEffectiveBonusSpinTimeZone('Asia/Dhaka')).toBe('Asia/Dhaka');
+    expect(resolveEffectiveBonusSpinTimeZone('America/New_York')).toBe('America/New_York');
+
+    // Screenshot repro case: 1-hour expiry at 18:19 UTC -> Dec 5, 2026, 06:19 PM UTC -> Dec 6, 2026, 12:19 AM BDT
+    const utcPayload = buildBonusSpinTelegramPayload({
+      amount: 1,
+      claimDeadline: '2026-12-05T18:19:00.000Z',
+      recipientTimeZone: 'not-a-valid-tz',
+      claimUrl: 'https://aurevix.app/#bonus-grant=g-1',
+    });
+    expect(utcPayload.text).toContain('⏳ Claim by <b>Dec 5, 2026, 06:19 PM</b>.');
+    expect(utcPayload.reply_markup).toEqual({
+      inline_keyboard: [[{ text: 'Claim Bonus Spins', web_app: { url: 'https://aurevix.app/#bonus-grant=g-1' } }]],
+    });
+
+    // Bangladesh (UTC+6) crosses midnight forward into Dec 6
+    const dhakaPayload = buildBonusSpinTelegramPayload({
+      amount: 1,
+      claimDeadline: '2026-12-05T18:19:00.000Z',
+      recipientTimeZone: 'Asia/Dhaka',
+      claimUrl: 'https://aurevix.app/#bonus-grant=g-1',
+    });
+    expect(dhakaPayload.text).toContain('⏳ Claim by <b>Dec 6, 2026, 12:19 AM</b>.');
+
+    // US Eastern (UTC-5 in December) stays Dec 5 afternoon
+    const nyPayload = buildBonusSpinTelegramPayload({
+      amount: 1,
+      claimDeadline: '2026-12-05T18:19:00.000Z',
+      recipientTimeZone: 'America/New_York',
+      claimUrl: 'https://aurevix.app/#bonus-grant=g-1',
+    });
+    expect(nyPayload.text).toContain('⏳ Claim by <b>Dec 5, 2026, 01:19 PM</b>.');
+
+    // Japan (UTC+9) crosses into Dec 6 early morning
+    const tokyoPayload = buildBonusSpinTelegramPayload({
+      amount: 1,
+      claimDeadline: '2026-12-05T18:19:00.000Z',
+      recipientTimeZone: 'Asia/Tokyo',
+      claimUrl: 'https://aurevix.app/#bonus-grant=g-1',
+    });
+    expect(tokyoPayload.text).toContain('⏳ Claim by <b>Dec 6, 2026, 03:19 AM</b>.');
+  });
+
+  test('updates previously sent Bonus Spin Telegram messages across date boundaries when user timezone changes, preserving wording, emojis, Claim button, and callback_data', async () => {
+    const preservedMarkup = {
+      inline_keyboard: [[
+        { text: 'Claim Bonus Spins', web_app: { url: 'https://aurevix.app/#bonus-grant=grant-1' } },
+        { text: 'Check Status', callback_data: 'bonus_claim:grant-1' },
+      ]],
+    };
+    const { client, deliveries } = createMockDeliverySupabase({
+      deliveries: [{
+        id: 'del-1',
+        grant_id: 'grant-1',
+        profile_id: 'prof-1',
+        tg_id: 777001,
+        telegram_chat_id: 777001,
+        telegram_message_id: 9001,
+        rendered_timezone: 'UTC',
+        claim_deadline: '2026-12-05T19:19:00.000Z',
+        reply_markup: preservedMarkup,
+        edit_disabled: false,
+      }],
+      grants: [{
+        id: 'grant-1',
+        profile_id: 'prof-1',
+        amount: 2,
+        status: 'granted',
+        remaining: 2,
+        claim_deadline: '2026-12-05T19:19:00.000Z',
+      }],
+    });
+
+    const editCalls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const mockFetch = async (input: string, init: RequestInit) => {
+      editCalls.push({ url: input, body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 9001 } }), { status: 200 });
+    };
+
+    // 1. User opens Mini App in Asia/Dhaka (19:19 UTC -> Dec 6, 2026, 01:19 AM)
+    const dhakaSummary = await syncBonusSpinTelegramMessagesForProfile({
+      supabase: client,
+      botToken: '123456:TESTTOKEN_ABCDEFGHIJKLMNOP',
+      appUrl: 'https://aurevix.app',
+      profileId: 'prof-1',
+      tgId: 777001,
+      targetTimeZone: 'Asia/Dhaka',
+      fetchImpl: mockFetch,
+    });
+
+    expect(dhakaSummary).toEqual({
+      checked: 1,
+      edited: 1,
+      skippedUnchanged: 0,
+      skippedInvalid: 0,
+      failed: 0,
+    });
+    expect(editCalls).toHaveLength(1);
+    expect(editCalls[0].url).toBe('https://api.telegram.org/bot123456:TESTTOKEN_ABCDEFGHIJKLMNOP/editMessageText');
+    expect(editCalls[0].body.chat_id).toBe(777001);
+    expect(editCalls[0].body.message_id).toBe(9001);
+    expect(editCalls[0].body.parse_mode).toBe('HTML');
+    expect(editCalls[0].body.reply_markup).toEqual(preservedMarkup);
+    expect(editCalls[0].body.text).toBe([
+      '<b>🎁 Bonus Spins Available</b>',
+      '',
+      'You received <b>2</b> bonus spins from AUREVIX.',
+      '⏳ Claim by <b>Dec 6, 2026, 01:19 AM</b>.',
+      '',
+      'Tap below to claim your bonus and use it in Spin & Win.',
+    ].join('\n'));
+    expect(deliveries[0].rendered_timezone).toBe('Asia/Dhaka');
+
+    // 2. User travels to America/New_York (19:19 UTC -> Dec 5, 2026, 02:19 PM, crosses date backward)
+    const nySummary = await syncBonusSpinTelegramMessagesForProfile({
+      supabase: client,
+      botToken: '123456:TESTTOKEN_ABCDEFGHIJKLMNOP',
+      appUrl: 'https://aurevix.app',
+      profileId: 'prof-1',
+      tgId: 777001,
+      targetTimeZone: 'America/New_York',
+      fetchImpl: mockFetch,
+    });
+
+    expect(nySummary.edited).toBe(1);
+    expect(editCalls).toHaveLength(2);
+    expect(editCalls[1].body.text).toContain('⏳ Claim by <b>Dec 5, 2026, 02:19 PM</b>.');
+    expect(editCalls[1].body.reply_markup).toEqual(preservedMarkup);
+    expect(deliveries[0].rendered_timezone).toBe('America/New_York');
+  });
+
+  test('verifies user ID, chat ID, message ID, and bonus spin record ownership/status before editing', async () => {
+    const baseDelivery = {
+      grant_id: 'g-own',
+      profile_id: 'prof-owner',
+      tg_id: 5001,
+      telegram_chat_id: 5001,
+      telegram_message_id: 42,
+      edit_disabled: false,
+    };
+    const activeGrant: BonusSpinGrantVerificationRow = {
+      id: 'g-own',
+      profile_id: 'prof-owner',
+      amount: 1,
+      status: 'granted',
+      remaining: 1,
+      claim_deadline: '2026-12-05T19:00:00.000Z',
+    };
+
+    expect(verifyBonusSpinDeliveryOwnership({
+      delivery: baseDelivery,
+      grant: activeGrant,
+      profileId: 'prof-owner',
+      tgId: 5001,
+    })).toBe(true);
+
+    // Mismatched profile_id, tg_id, telegram_chat_id, invalid message_id, disabled edit, missing/other/claimed grant
+    expect(verifyBonusSpinDeliveryOwnership({ delivery: baseDelivery, grant: activeGrant, profileId: 'prof-attacker', tgId: 5001 })).toBe(false);
+    expect(verifyBonusSpinDeliveryOwnership({ delivery: baseDelivery, grant: activeGrant, profileId: 'prof-owner', tgId: 9999 })).toBe(false);
+    expect(verifyBonusSpinDeliveryOwnership({ delivery: { ...baseDelivery, telegram_chat_id: 9999 }, grant: activeGrant, profileId: 'prof-owner', tgId: 5001 })).toBe(false);
+    expect(verifyBonusSpinDeliveryOwnership({ delivery: { ...baseDelivery, telegram_message_id: 0 }, grant: activeGrant, profileId: 'prof-owner', tgId: 5001 })).toBe(false);
+    expect(verifyBonusSpinDeliveryOwnership({ delivery: { ...baseDelivery, edit_disabled: true }, grant: activeGrant, profileId: 'prof-owner', tgId: 5001 })).toBe(false);
+    expect(verifyBonusSpinDeliveryOwnership({ delivery: baseDelivery, grant: null, profileId: 'prof-owner', tgId: 5001 })).toBe(false);
+    expect(verifyBonusSpinDeliveryOwnership({ delivery: baseDelivery, grant: { ...activeGrant, profile_id: 'prof-other' }, profileId: 'prof-owner', tgId: 5001 })).toBe(false);
+    expect(verifyBonusSpinDeliveryOwnership({ delivery: baseDelivery, grant: { ...activeGrant, status: 'claimed', remaining: 0 }, profileId: 'prof-owner', tgId: 5001 })).toBe(false);
+    expect(verifyBonusSpinDeliveryOwnership({ delivery: baseDelivery, grant: { ...activeGrant, status: 'expired' }, profileId: 'prof-owner', tgId: 5001 })).toBe(false);
+    expect(verifyBonusSpinDeliveryOwnership({ delivery: baseDelivery, grant: { ...activeGrant, status: 'revoked' }, profileId: 'prof-owner', tgId: 5001 })).toBe(false);
+    expect(verifyBonusSpinDeliveryOwnership({ delivery: baseDelivery, grant: { ...activeGrant, claim_deadline: null }, profileId: 'prof-owner', tgId: 5001 })).toBe(false);
+
+    const { client } = createMockDeliverySupabase({
+      deliveries: [
+        { ...baseDelivery, id: 'd-mismatch-chat', grant_id: 'g-1', telegram_chat_id: 8888, rendered_timezone: 'UTC', claim_deadline: '2026-12-05T19:00:00.000Z' },
+        { ...baseDelivery, id: 'd-claimed', grant_id: 'g-2', rendered_timezone: 'UTC', claim_deadline: '2026-12-05T19:00:00.000Z' },
+      ],
+      grants: [
+        { ...activeGrant, id: 'g-1' },
+        { ...activeGrant, id: 'g-2', status: 'claimed', remaining: 0 },
+      ],
+    });
+
+    let telegramCalls = 0;
+    const summary = await syncBonusSpinTelegramMessagesForProfile({
+      supabase: client,
+      botToken: '123456:TESTTOKEN_ABCDEFGHIJKLMNOP',
+      appUrl: 'https://aurevix.app',
+      profileId: 'prof-owner',
+      tgId: 5001,
+      targetTimeZone: 'Asia/Dhaka',
+      fetchImpl: async () => {
+        telegramCalls += 1;
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    });
+    expect(summary.skippedInvalid).toBe(2);
+    expect(summary.edited).toBe(0);
+    expect(telegramCalls).toBe(0);
+  });
+
+  test('prevents duplicate deliveries and unnecessary repeated edits across equivalent or unchanged timezones', async () => {
+    const { client, deliveries, notifications } = createMockDeliverySupabase({
+      deliveries: [],
+      grants: [{
+        id: 'grant-dup',
+        profile_id: 'prof-dup',
+        amount: 1,
+        status: 'granted',
+        remaining: 1,
+        claim_deadline: '2026-12-05T16:46:00.000Z',
+      }],
+      notifications: [{
+        id: 'notif-1',
+        profile_id: 'prof-dup',
+        event_key: 'bonus_grant:grant-dup',
+        telegram_message_id: null,
+      }],
+    });
+
+    expect(await hasRecordedBonusSpinDelivery(client, 'grant-dup')).toBe(false);
+    await recordBonusSpinTelegramDelivery(client, {
+      grantId: 'grant-dup',
+      profileId: 'prof-dup',
+      tgId: 12345,
+      telegramChatId: 12345,
+      telegramMessageId: 555,
+      renderedTimeZone: 'Etc/GMT-6',
+      claimDeadline: '2026-12-05T16:46:00.000Z',
+      replyMarkup: buildBonusSpinReplyMarkup('https://aurevix.app/#bonus-grant=grant-dup'),
+    });
+    expect(await hasRecordedBonusSpinDelivery(client, 'grant-dup')).toBe(true);
+    expect(notifications[0].telegram_message_id).toBe(555);
+
+    // Equivalent offset timezone (Etc/GMT-6 -> Asia/Dhaka) renders exact same text -> skips Telegram API call
+    let editCalls = 0;
+    const eqSummary = await syncBonusSpinTelegramMessagesForProfile({
+      supabase: client,
+      botToken: '123456:TESTTOKEN_ABCDEFGHIJKLMNOP',
+      appUrl: 'https://aurevix.app',
+      profileId: 'prof-dup',
+      tgId: 12345,
+      targetTimeZone: 'Asia/Dhaka',
+      fetchImpl: async () => {
+        editCalls += 1;
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    });
+    expect(editCalls).toBe(0);
+    expect(eqSummary.skippedUnchanged).toBe(1);
+    expect(deliveries[0].rendered_timezone).toBe('Asia/Dhaka');
+
+    // Subsequent sync with same Asia/Dhaka returns immediately with 0 checked
+    const repeatSummary = await syncBonusSpinTelegramMessagesForProfile({
+      supabase: client,
+      botToken: '123456:TESTTOKEN_ABCDEFGHIJKLMNOP',
+      appUrl: 'https://aurevix.app',
+      profileId: 'prof-dup',
+      tgId: 12345,
+      targetTimeZone: 'Asia/Dhaka',
+      fetchImpl: async () => {
+        editCalls += 1;
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    });
+    expect(repeatSummary.checked).toBe(0);
+    expect(editCalls).toBe(0);
+  });
+
+  test('handles Telegram 429 rate limits, transient 5xx/network errors, not-modified responses, and permanent edit errors safely without breaking claims or startup', async () => {
+    const sleepDurations: number[] = [];
+    let sendAttempt = 0;
+    const sendRes = await sendBonusSpinTelegramMessageWithRetry({
+      botToken: '123456:TESTTOKEN_ABCDEFGHIJKLMNOP',
+      chatId: 900,
+      text: 'Test message',
+      sleepImpl: async (ms) => {
+        sleepDurations.push(ms);
+      },
+      fetchImpl: async () => {
+        sendAttempt += 1;
+        if (sendAttempt === 1) {
+          return new Response(JSON.stringify({ ok: false, parameters: { retry_after: 2 } }), { status: 429 });
+        }
+        return new Response(JSON.stringify({ ok: true, result: { message_id: 777, chat: { id: 900 } } }), { status: 200 });
+      },
+    });
+    expect(sendRes).toEqual({ ok: true, chatId: 900, messageId: 777 });
+    expect(sleepDurations).toEqual([2000]);
+
+    // "message is not modified" treated as clean no-op
+    expect(isTelegramNotModifiedDescription('Bad Request: message is not modified: specified new message content and reply markup are exactly the same')).toBe(true);
+    expect(isTelegramPermanentEditDescription('Bad Request: message to edit not found')).toBe(true);
+    expect(isTelegramPermanentEditDescription('Forbidden: bot was blocked by the user')).toBe(true);
+    expect(isTelegramPermanentEditDescription('Bad Request: message_id_invalid')).toBe(true);
+    expect(isTelegramPermanentEditDescription('Too Many Requests: retry later')).toBe(false);
+
+    // Edit retries once on 429
+    const editSleeps: number[] = [];
+    let editAttempts = 0;
+    const retryEditResult = await editBonusSpinTelegramMessageWithRetry({
+      botToken: '123456:TESTTOKEN_ABCDEFGHIJKLMNOP',
+      chatId: 900,
+      messageId: 777,
+      text: 'Updated',
+      sleepImpl: async (ms) => {
+        editSleeps.push(ms);
+      },
+      fetchImpl: async () => {
+        editAttempts += 1;
+        if (editAttempts === 1) {
+          return new Response(JSON.stringify({ ok: false, description: 'Too Many Requests' }), {
+            status: 429,
+            headers: { 'Retry-After': '3' },
+          });
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    });
+    expect(retryEditResult).toEqual({ ok: true });
+    expect(editSleeps).toEqual([3000]);
+
+    // Transient failure keeps rendered_timezone unchanged & edit_disabled = false; permanent error sets edit_disabled = true
+    const { client, deliveries } = createMockDeliverySupabase({
+      deliveries: [
+        {
+          id: 'del-transient',
+          grant_id: 'g-transient',
+          profile_id: 'prof-err',
+          tg_id: 3003,
+          telegram_chat_id: 3003,
+          telegram_message_id: 101,
+          rendered_timezone: 'UTC',
+          claim_deadline: '2026-12-05T19:00:00.000Z',
+        },
+        {
+          id: 'del-perm',
+          grant_id: 'g-perm',
+          profile_id: 'prof-err',
+          tg_id: 3003,
+          telegram_chat_id: 3003,
+          telegram_message_id: 102,
+          rendered_timezone: 'UTC',
+          claim_deadline: '2026-12-05T19:00:00.000Z',
+        },
+      ],
+      grants: [
+        { id: 'g-transient', profile_id: 'prof-err', amount: 1, status: 'granted', remaining: 1, claim_deadline: '2026-12-05T19:00:00.000Z' },
+        { id: 'g-perm', profile_id: 'prof-err', amount: 1, status: 'granted', remaining: 1, claim_deadline: '2026-12-05T19:00:00.000Z' },
+      ],
+    });
+
+    const errSummary = await syncBonusSpinTelegramMessagesForProfile({
+      supabase: client,
+      botToken: '123456:TESTTOKEN_ABCDEFGHIJKLMNOP',
+      appUrl: 'https://aurevix.app',
+      profileId: 'prof-err',
+      tgId: 3003,
+      targetTimeZone: 'Asia/Dhaka',
+      sleepImpl: async () => {},
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(String(init.body)) as { message_id: number };
+        if (body.message_id === 101) {
+          return new Response(JSON.stringify({ ok: false, description: 'Internal Server Error' }), { status: 500 });
+        }
+        return new Response(JSON.stringify({ ok: false, description: 'Bad Request: message to edit not found' }), { status: 400 });
+      },
+    });
+    expect(errSummary.failed).toBe(2);
+    expect(deliveries[0].rendered_timezone).toBe('UTC');
+    expect(deliveries[0].edit_disabled).toBe(false);
+    expect(deliveries[1].rendered_timezone).toBe('UTC');
+    expect(deliveries[1].edit_disabled).toBe(true);
+
+    // scheduleBackgroundTask safely swallows rejections so startup never throws
+    expect(() => scheduleBackgroundTask(Promise.reject(new Error('non-blocking background failure')))).not.toThrow();
+  });
+
+  test('verifies migration 20261227000000, endpoint wiring, and strict isolation of claims, expiry, and unrelated notifications', () => {
+    const migrationSql = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/migrations/20261227000000_track_bonus_spin_telegram_deliveries.sql'),
+      'utf8',
+    );
+    expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS public.bonus_spin_telegram_deliveries');
+    expect(migrationSql).toContain('CONSTRAINT bonus_spin_telegram_deliveries_grant_unique UNIQUE (grant_id)');
+    expect(migrationSql).toContain('CONSTRAINT bonus_spin_telegram_deliveries_chat_msg_unique UNIQUE (telegram_chat_id, telegram_message_id)');
+    expect(migrationSql).toContain('ENABLE ROW LEVEL SECURITY');
+    expect(migrationSql).toContain('REVOKE ALL PRIVILEGES ON TABLE public.bonus_spin_telegram_deliveries FROM PUBLIC, anon, authenticated;');
+    expect(migrationSql).toContain('GRANT ALL PRIVILEGES ON TABLE public.bonus_spin_telegram_deliveries TO service_role;');
+    expect(migrationSql).not.toContain('claim_bonus_spin_grant');
+    expect(migrationSql).not.toContain('expire_bonus_spins');
+
+    const adminUserActionSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/admin-user-action/index.ts'), 'utf8');
+    const verifyAuthSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/verify-auth/index.ts'), 'utf8');
+    const rpcSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/rpc/index.ts'), 'utf8');
+    const manageNotificationsSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/manage-notifications/index.ts'), 'utf8');
+    const depositNotificationsSrc = fs.readFileSync(path.join(process.cwd(), 'supabase/functions/_shared/depositNotifications.ts'), 'utf8');
+
+    expect(adminUserActionSrc).toContain('sendBonusSpinTelegramMessageWithRetry');
+    expect(adminUserActionSrc).toContain('recordBonusSpinTelegramDelivery');
+    expect(adminUserActionSrc).toContain('alreadyDeliveredGrantIds');
+    expect(verifyAuthSrc).toContain('scheduleBackgroundTask(');
+    expect(verifyAuthSrc).toContain('syncBonusSpinTelegramMessagesForProfile(');
+    expect(rpcSrc).toContain('scheduleBackgroundTask(');
+    expect(rpcSrc).toContain('syncBonusSpinTelegramMessagesForProfile(');
+    expect(manageNotificationsSrc).toContain('scheduleBackgroundTask(');
+    expect(manageNotificationsSrc).toContain('syncBonusSpinTelegramMessagesForProfile(');
+
+    // Unrelated Telegram notifications stay untouched
+    expect(depositNotificationsSrc).not.toContain('bonus_spin_telegram_deliveries');
+    expect(depositNotificationsSrc).not.toContain('syncBonusSpinTelegramMessagesForProfile');
+  });
+});

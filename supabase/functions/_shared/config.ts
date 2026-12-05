@@ -67,6 +67,20 @@ import {
   partitionNotificationBatchRecipients,
   computeRemainingPaceDelayMs,
 } from './core.ts';
+import {
+  buildBonusSpinReplyMarkup,
+  buildBonusSpinTelegramPayload,
+  editBonusSpinTelegramMessageWithRetry,
+  hasRecordedBonusSpinDelivery,
+  isTelegramNotModifiedDescription,
+  isTelegramPermanentEditDescription,
+  recordBonusSpinTelegramDelivery,
+  resolveEffectiveBonusSpinTimeZone,
+  scheduleBackgroundTask,
+  sendBonusSpinTelegramMessageWithRetry,
+  syncBonusSpinTelegramMessagesForProfile,
+  verifyBonusSpinDeliveryOwnership,
+} from './bonusSpinTelegram.ts';
 
 export {
   classifyDepositMonitorOutcome,
@@ -130,6 +144,18 @@ export {
   sliceKeysetBatchPage,
   partitionNotificationBatchRecipients,
   computeRemainingPaceDelayMs,
+  buildBonusSpinReplyMarkup,
+  buildBonusSpinTelegramPayload,
+  editBonusSpinTelegramMessageWithRetry,
+  hasRecordedBonusSpinDelivery,
+  isTelegramNotModifiedDescription,
+  isTelegramPermanentEditDescription,
+  recordBonusSpinTelegramDelivery,
+  resolveEffectiveBonusSpinTimeZone,
+  scheduleBackgroundTask,
+  sendBonusSpinTelegramMessageWithRetry,
+  syncBonusSpinTelegramMessagesForProfile,
+  verifyBonusSpinDeliveryOwnership,
 };
 
 const serviceClientPool = new Map<string, SupabaseClient>();

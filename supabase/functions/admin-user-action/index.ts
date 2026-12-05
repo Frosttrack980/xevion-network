@@ -1,14 +1,16 @@
 import { type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import {
+  buildBonusSpinTelegramPayload,
   corsPreflightResponse,
   createJsonResponder,
-  fetchWithTimeout,
-  formatBonusSpinTelegramMessage,
   getMiniAppButtonUrl,
   getServiceSupabaseClient,
   isAdminAuthorized,
   isAlreadyProcessingDepositError,
   isUuid,
+  recordBonusSpinTelegramDelivery,
+  resolveEffectiveBonusSpinTimeZone,
+  sendBonusSpinTelegramMessageWithRetry,
 } from '../_shared/config.ts';
 import { dispatchVerifiedDepositTelegramNotifications } from '../_shared/depositNotifications.ts';
 
@@ -63,44 +65,59 @@ async function sendBonusGrantTelegrams(
   }
 
   const profileById = new Map(profilesData.map((profile) => [profile.id, profile]));
+  const grantIds = grants.map((grant) => grant.id);
+  const alreadyDeliveredGrantIds = new Set<string>();
+  for (let i = 0; i < grantIds.length; i += PROFILE_LOOKUP_CHUNK_SIZE) {
+    const chunkGrantIds = grantIds.slice(i, i + PROFILE_LOOKUP_CHUNK_SIZE);
+    const { data: existingDeliveries, error: deliveryLookupError } = await supabase
+      .from('bonus_spin_telegram_deliveries')
+      .select('grant_id')
+      .in('grant_id', chunkGrantIds);
+    if (!deliveryLookupError && Array.isArray(existingDeliveries)) {
+      for (const row of existingDeliveries) {
+        if (typeof row?.grant_id === 'string') {
+          alreadyDeliveredGrantIds.add(row.grant_id);
+        }
+      }
+    }
+  }
+
   const recipients = grants.filter((grant) => {
+    if (alreadyDeliveredGrantIds.has(grant.id)) return false;
     const profile = profileById.get(grant.profile_id);
     return Boolean(profile?.tg_id) && profile?.notifications_enabled !== false;
   });
 
-  const telegramApiUrl = `https://api.telegram.org/bot${botToken}/sendMessage`;
-
   const sendOne = async (grant: GrantRow) => {
     const profile = profileById.get(grant.profile_id);
+    const tgId = profile?.tg_id;
+    if (!tgId) return;
     const claimUrl = getMiniAppButtonUrl(`#bonus-grant=${grant.id}`);
-    const text = formatBonusSpinTelegramMessage({
+    const effectiveTimeZone = resolveEffectiveBonusSpinTimeZone(profile?.timezone ?? null);
+    const payload = buildBonusSpinTelegramPayload({
       amount: grant.amount,
       claimDeadline: grant.claim_deadline,
-      recipientTimeZone: profile?.timezone ?? null,
+      recipientTimeZone: effectiveTimeZone,
+      claimUrl,
     });
-    const post = () => fetchWithTimeout(telegramApiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: profile?.tg_id,
-        text,
-        parse_mode: 'HTML',
-        ...(claimUrl ? {
-          reply_markup: {
-            inline_keyboard: [[
-              { text: 'Claim Bonus Spins', web_app: { url: claimUrl } },
-            ]],
-          },
-        } : {}),
-      }),
-    }, 8000);
     try {
-      const sendResult = await post();
-      if (sendResult.status === 429) {
-        const retryBody = await sendResult.json().catch(() => null) as { parameters?: { retry_after?: number } } | null;
-        const waitSeconds = Math.min(Number(retryBody?.parameters?.retry_after ?? 1), 5);
-        await new Promise((resolve) => setTimeout(resolve, waitSeconds * 1000));
-        await post();
+      const sendResult = await sendBonusSpinTelegramMessageWithRetry({
+        botToken,
+        chatId: tgId,
+        text: payload.text,
+        replyMarkup: payload.reply_markup,
+      });
+      if (sendResult.ok) {
+        await recordBonusSpinTelegramDelivery(supabase, {
+          grantId: grant.id,
+          profileId: grant.profile_id,
+          tgId,
+          telegramChatId: sendResult.chatId,
+          telegramMessageId: sendResult.messageId,
+          renderedTimeZone: effectiveTimeZone,
+          claimDeadline: grant.claim_deadline,
+          replyMarkup: payload.reply_markup,
+        });
       }
     } catch (sendError) {
       console.error('bonus spin telegram delivery failed', sendError);
