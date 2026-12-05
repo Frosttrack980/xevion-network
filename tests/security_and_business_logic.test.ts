@@ -3904,7 +3904,11 @@ describe('Admin Dashboard audit fixes', () => {
 
     const adminSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
     expect(adminSrc).toContain('selectOfficialChannelTask');
-    expect(adminSrc).toContain('isOfficialChannelVerificationType');
+    expect(adminSrc).not.toContain('>Channel task</label>');
+    expect(adminSrc).not.toContain('selectedChannelTaskId');
+    expect(adminSrc).not.toContain('handleSelectChannelTask');
+    expect(adminSrc).toContain('<option value="channel_join">Channel Join</option>');
+    expect(adminSrc).toContain('<option value="channel_join_request">Channel Join Request</option>');
     expect(adminSrc).toContain("channelVerificationType === 'channel_join_request'");
     expect(adminSrc).toContain('ensureInviteLink: true');
   });

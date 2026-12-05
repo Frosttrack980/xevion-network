@@ -35,7 +35,6 @@ import {
   computeActiveSpinProbabilitySummary,
   getAdminTransactionTypeColor,
   getAdminTransactionTypeLabel,
-  isOfficialChannelVerificationType,
   partitionSpinPrizes,
   resolveNotificationActionNoticeType,
   resolveSupportActionFeedback,
@@ -347,8 +346,6 @@ function StatCard({ icon: Icon, label, value, color }: { icon: typeof Users; lab
 function AdminSettingsTab() {
   const [status, setStatus] = useState<TelegramStatus | null>(null);
   const [tasks, setTasks] = useState<(Task & { completion_count?: number })[]>([]);
-  const [selectedChannelTaskId, setSelectedChannelTaskId] = useState('');
-  const selectedChannelTaskIdRef = useRef('');
   const [channelVerificationType, setChannelVerificationType] = useState<OfficialChannelVerificationType>('channel_join');
   const [channelId, setChannelId] = useState('');
   const [channelUsername, setChannelUsername] = useState('');
@@ -426,22 +423,13 @@ function AdminSettingsTab() {
       fetchAdminSwapSettings(),
     ]);
     if (telegram.status) setStatus(telegram.status);
-    const channelTasks = taskRows.filter((task) => isOfficialChannelVerificationType(task.verification_type));
-    const currentSelectedId = selectedChannelTaskIdRef.current;
-    const officialTask =
-      (currentSelectedId ? channelTasks.find((task) => task.id === currentSelectedId) : undefined)
-      ?? selectOfficialChannelTask(taskRows);
+    const officialTask = selectOfficialChannelTask(taskRows);
     if (officialTask) {
-      selectedChannelTaskIdRef.current = officialTask.id;
-      setSelectedChannelTaskId(officialTask.id);
       setChannelVerificationType(
         officialTask.verification_type === 'channel_join_request' ? 'channel_join_request' : 'channel_join',
       );
       setChannelId(officialTask.verification_channel_id ?? '');
       setChannelUsername(officialTask.verification_channel_username ?? '');
-    } else {
-      selectedChannelTaskIdRef.current = '';
-      setSelectedChannelTaskId('');
     }
     setTasks(taskRows);
     setDepositSettings(deposit);
@@ -473,27 +461,11 @@ function AdminSettingsTab() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const channelTasks = tasks.filter((task) => isOfficialChannelVerificationType(task.verification_type));
-  const officialTask =
-    (selectedChannelTaskId ? channelTasks.find((task) => task.id === selectedChannelTaskId) : undefined)
-    ?? selectOfficialChannelTask(tasks);
+  const officialTask = selectOfficialChannelTask(tasks);
   const officialStatus = status?.channels.find(channel => channel.id === officialTask?.id);
   const webhookReady = Boolean(status?.webhook?.url?.endsWith('/functions/v1/telegram-webhook'));
   const botAdmin = officialStatus?.bot_status === 'administrator' || officialStatus?.bot_status === 'creator';
   const botPermissions = officialStatus?.bot_permissions;
-
-  const handleSelectChannelTask = (taskId: string) => {
-    selectedChannelTaskIdRef.current = taskId;
-    setSelectedChannelTaskId(taskId);
-    const chosen = channelTasks.find((task) => task.id === taskId);
-    if (chosen) {
-      setChannelVerificationType(
-        chosen.verification_type === 'channel_join_request' ? 'channel_join_request' : 'channel_join',
-      );
-      setChannelId(chosen.verification_channel_id ?? '');
-      setChannelUsername(chosen.verification_channel_username ?? '');
-    }
-  };
 
   const saveChannel = async () => {
     if (!officialTask) {
@@ -1800,28 +1772,12 @@ function AdminSettingsTab() {
 
       <div className="glass-card rounded-2xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <h3 className="text-base font-semibold text-white">Official Channel Configuration</h3>
-            <p className="mt-1 text-xs text-gray-500">Supports both Channel Join and Channel Join Request. Changing the official channel automatically updates the task Action URL.</p>
+            <p className="mt-1 text-xs text-gray-500 leading-relaxed">Supports both Channel Join and Channel Join Request. Changing the official channel automatically updates the task Action URL.</p>
           </div>
-          <Send size={20} className={botAdmin ? 'text-emerald-400' : 'text-gray-600'} />
+          <Send size={20} className={`shrink-0 ${botAdmin ? 'text-emerald-400' : 'text-gray-600'}`} />
         </div>
-        {channelTasks.length > 1 && (
-          <>
-            <label className="mb-1 block text-[11px] text-gray-500">Channel task</label>
-            <select
-              value={officialTask?.id ?? ''}
-              onChange={(event) => handleSelectChannelTask(event.target.value)}
-              className="mb-3 w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60"
-            >
-              {channelTasks.map((task) => (
-                <option key={task.id} value={task.id}>
-                  {task.title} ({task.verification_type === 'channel_join_request' ? 'Channel Join Request' : 'Channel Join'})
-                </option>
-              ))}
-            </select>
-          </>
-        )}
         <label className="mb-1 block text-[11px] text-gray-500">Verification mode</label>
         <select
           value={channelVerificationType}
@@ -1839,16 +1795,16 @@ function AdminSettingsTab() {
         )}
         <label className="mb-1 block text-[11px] text-gray-500">Channel ID</label>
         <input value={channelId} onChange={event => setChannelId(event.target.value)} placeholder="-1001234567890" className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60" />
-        <p className="mt-2 text-[11px] text-gray-500">
+        <p className="mt-2 text-[11px] text-gray-500 leading-relaxed">
           {channelVerificationType === 'channel_join'
             ? `Action URL updates automatically on save${channelUsername.trim() ? ` to https://t.me/${channelUsername.trim().replace(/^@/, '')}` : ' (cleared when username is empty)'}.`
             : 'Saving automatically generates and updates a Telegram join-request invite link as the task Action URL when the channel changes or mode switches.'}
         </p>
         {officialTask?.action_url && (
-          <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-navy-50/60 px-3 py-2 text-[11px]">
+          <div className="mt-2 flex min-w-0 items-center justify-between gap-2 rounded-xl border border-white/10 bg-navy-50/60 px-3 py-2 text-[11px]">
             <span className="text-gray-500 flex-shrink-0">Current Action URL</span>
-            <a href={officialTask.action_url} target="_blank" rel="noopener noreferrer" className="text-aurevix-sky truncate flex items-center gap-1">
-              {officialTask.action_url} <ExternalLink size={10} className="flex-shrink-0" />
+            <a href={officialTask.action_url} target="_blank" rel="noopener noreferrer" className="text-aurevix-sky min-w-0 truncate flex items-center gap-1">
+              <span className="truncate">{officialTask.action_url}</span> <ExternalLink size={10} className="flex-shrink-0" />
             </a>
           </div>
         )}
