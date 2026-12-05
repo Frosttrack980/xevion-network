@@ -3,6 +3,7 @@ import { useProfile } from '@/hooks/useProfile';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
 import { formatDate, formatBalance } from '@/lib/format';
+import { translateApiError } from '@/lib/localizeDynamic';
 import { copyText } from '@/lib/clipboard';
 import { haptic, shareOnTelegram } from '@/lib/telegram';
 import { fetchReferrals, fetchReferralStats, fetchReferralDisplaySettings } from '@/lib/api';
@@ -20,7 +21,7 @@ type ReferralStatsState = {
 
 export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}) {
   const { profile } = useProfile();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { play } = useSound();
   const [referrals, setReferrals] = useState<Referral[]>([]);
   const [stats, setStats] = useState<ReferralStatsState>({ total_referrals: 0, active_referrals: 0, total_earnings: 0 });
@@ -172,7 +173,7 @@ export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}
         </div>
         <div className="bg-navy-300/90 border border-aurevix-silver/15 rounded-xl p-3 mb-3">
           <p className="text-xs text-gray-400 font-mono break-all">
-            {refLink || 'Referral link unavailable until bot username is configured.'}
+            {refLink || t.referral_link_unavailable}
           </p>
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -205,7 +206,7 @@ export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}
         )}
         {!loading && loadError && (
           <div className="glass-card rounded-xl p-5 text-center">
-            <p className="text-sm text-red-400">{loadError}</p>
+            <p className="text-sm text-red-400">{translateApiError(loadError, t)}</p>
             <button onClick={() => void loadReferralData()} className="mt-3 rounded-lg border border-aurevix-electric/35 px-3 py-2 text-xs font-semibold text-aurevix-sky btn-press">
               {t.try_again}
             </button>
@@ -231,7 +232,7 @@ export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-white truncate">{name}</p>
-                  <p className="text-[10px] text-gray-500">{formatDate(ref.created_at)}</p>
+                  <p className="text-[10px] text-gray-500">{formatDate(ref.created_at, lang)}</p>
                 </div>
               </div>
               <div className="text-right shrink-0">

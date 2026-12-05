@@ -7,6 +7,7 @@ import type { SupportMessage } from '@/lib/api';
 import { haptic, openTelegramLink } from '@/lib/telegram';
 import { getOfficialChannelHandle, getOfficialChannelUrl } from '@/lib/config';
 import { formatDateTime } from '@/lib/format';
+import { translateApiError } from '@/lib/localizeDynamic';
 import { ArrowLeft, Send, ExternalLink, Check, Loader2, MessageSquare, CornerDownRight, AlertCircle } from 'lucide-react';
 import { PageShell } from '@/components/PageShell';
 import { supabase } from '@/lib/supabase';
@@ -15,7 +16,7 @@ type SupportMessageState = SupportMessage;
 
 export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; focusMessageId?: string }) {
   const { profile } = useProfile();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { play } = useSound();
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
@@ -78,7 +79,7 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
     const { error } = await submitSupportMessage(
       profile.id,
       profile.tg_id,
-      subject.trim() || 'Support Request',
+      subject.trim() || t.support_request_default,
       message.trim(),
     );
 
@@ -87,7 +88,7 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
     if (error) {
       haptic('error');
       play('error');
-      setSendError(error);
+      setSendError(translateApiError(error, t));
       return;
     }
 
@@ -197,7 +198,9 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
                 className={`glass-card rounded-xl p-4 ${msg.id === focusMessageId ? 'border border-aurevix-electric/50 shadow-aurevix' : ''}`}
               >
                 <div className="flex items-start justify-between gap-2 mb-2">
-                  <p className="text-sm font-medium text-white min-w-0 flex-1 break-words">{msg.subject}</p>
+                  <p className="text-sm font-medium text-white min-w-0 flex-1 break-words">
+                    {msg.subject === 'Support Request' ? t.support_request_default : msg.subject}
+                  </p>
                   <span className={`text-[10px] font-semibold px-2 py-0.5 rounded shrink-0 ${
                     msg.status === 'answered' ? 'bg-emerald-500/10 text-emerald-400' :
                     msg.status === 'closed' ? 'bg-gray-500/10 text-gray-400' :
@@ -209,7 +212,7 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
                   </span>
                 </div>
                 <p className="text-xs text-gray-400 mb-2 break-words [overflow-wrap:anywhere]">{msg.message}</p>
-                <p className="text-[10px] text-gray-600">{formatDateTime(msg.created_at)}</p>
+                <p className="text-[10px] text-gray-600">{formatDateTime(msg.created_at, lang)}</p>
 
                 {msg.admin_reply && (
                   <div className="mt-3 pt-3 border-t border-white/5">
@@ -219,7 +222,7 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
                     </div>
                     <p className="text-xs text-gray-300 ml-4 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{msg.admin_reply.replace(/\\n/g, '\n')}</p>
                     <p className="text-[10px] text-gray-600 mt-1 ml-4">
-                      {msg.replied_at ? formatDateTime(msg.replied_at) : ''}
+                      {msg.replied_at ? formatDateTime(msg.replied_at, lang) : ''}
                     </p>
                   </div>
                 )}

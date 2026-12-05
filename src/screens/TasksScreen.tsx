@@ -28,6 +28,7 @@ import {
   type TaskRequirementProgress,
 } from '@/lib/tasks';
 import { formatBalance } from '@/lib/format';
+import { translateApiError, translateTaskText } from '@/lib/localizeDynamic';
 import { haptic, isInsideTelegram, openExternalLink, openTelegramLink } from '@/lib/telegram';
 import type { Task, TaskCompletion } from '@/lib/supabase';
 import {
@@ -162,7 +163,7 @@ export function TasksScreen() {
         setTasks(tasksRes.data);
         setCompletions(completionsRes.data);
         if (completionsRes.error) {
-          setError(completionsRes.error);
+          setError(translateApiError(completionsRes.error, t));
         }
       }
     } catch {
@@ -171,7 +172,7 @@ export function TasksScreen() {
     } finally {
       setLoading(false);
     }
-  }, [fetchProgressState, profileId, profileTgId, t.tasks_load_error]);
+  }, [fetchProgressState, profileId, profileTgId, t]);
 
   useEffect(() => {
     if (!profileId || !profileTgId) return;
@@ -277,7 +278,7 @@ export function TasksScreen() {
       } else {
         haptic('error');
         play('error');
-        setError(result.error || t.verification_failed);
+        setError(result.error ? translateApiError(result.error, t) : t.verification_failed);
         setTimeout(() => setError(null), 5000);
         if (task.verification_type === 'channel_join_request') setChannelReadyToVerify(null);
       }
@@ -321,7 +322,7 @@ export function TasksScreen() {
     } else {
       haptic('error');
       play('error');
-      setError(result?.error || t.failed_complete);
+      setError(result?.error ? translateApiError(result.error, t) : t.failed_complete);
       await fetchProgressState(profile.id, profile.tg_id);
       setTimeout(() => setError(null), 4000);
     }
@@ -412,6 +413,7 @@ export function TasksScreen() {
           );
           const completionReward = matchedCompletion?.reward;
           const displayRewardCurrency = getTaskRewardCurrency(matchedCompletion?.reward_currency ?? task.reward_currency);
+          const localizedTask = translateTaskText(task, t);
 
           return (
             <div
@@ -425,9 +427,9 @@ export function TasksScreen() {
                   <Icon size={22} className="text-aurevix-sky" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-white break-words">{task.title}</p>
-                  {task.description && (
-                    <p className="text-[11px] text-gray-500 break-words">{task.description}</p>
+                  <p className="text-sm font-semibold text-white break-words">{localizedTask.title}</p>
+                  {localizedTask.description && (
+                    <p className="text-[11px] text-gray-500 break-words">{localizedTask.description}</p>
                   )}
                   {reqProgress && (
                     <p className={`text-[11px] mt-1 break-words ${isRequirementMet && !isDone ? 'text-emerald-400' : 'text-amber-400/90'}`}>

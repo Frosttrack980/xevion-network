@@ -8,7 +8,8 @@ import { fetchInvestmentPlansResult, fetchInvestmentPlanById, purchasePlan } fro
 import type { InvestmentPlan } from '@/lib/supabase';
 import { Pickaxe, Zap, Crown, Lock, Check, Loader2, Wallet, ArrowUp, AlertCircle, RefreshCw } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
-import { getPlanName } from '@/lib/planNames';
+import { getPlanName, getPlanDescription } from '@/lib/planNames';
+import { translateApiError } from '@/lib/localizeDynamic';
 import { getPlanCardColors, resolvePlanIcon } from '@/lib/planIcons';
 import { useSound } from '@/hooks/useSound';
 import { PageShell } from '@/components/PageShell';
@@ -109,7 +110,7 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
     } else {
       haptic('error');
       play('error');
-      setPurchaseError(result?.error || t.failed_activate);
+      setPurchaseError(result?.error ? translateApiError(result.error, t) : t.failed_activate);
       void loadPlans(false);
       setTimeout(() => setPurchaseError(null), 4000);
     }
@@ -142,7 +143,7 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
           {walletError && (
             <div className="mt-4 flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
               <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
-              <p className="text-xs text-red-400 text-left min-w-0 break-words">{resolveWalletErrorMessage(walletError, t.wallet_in_use)}</p>
+              <p className="text-xs text-red-400 text-left min-w-0 break-words">{translateApiError(resolveWalletErrorMessage(walletError, t.wallet_in_use), t)}</p>
             </div>
           )}
         </div>
@@ -169,7 +170,7 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
           <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
             <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
             <span className="numeric-display text-[11px] text-gray-400 tabular-nums">
-              {t.mining_at} {formatMiningRate(miningRate)} AVX/hr
+              {t.mining_at} {formatMiningRate(miningRate)} {t.avx_per_hr}
             </span>
           </div>
         </div>
@@ -304,9 +305,9 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
                         </span>
                       )}
                     </div>
-                    <p className="text-[10px] text-gray-500 truncate">{plan.description}</p>
+                    <p className="text-[10px] text-gray-500 truncate">{getPlanDescription(plan.description, lang)}</p>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
-                      <span className="numeric-display text-[10px] text-aurevix-sky font-mono tabular-nums">{formatMiningRate(plan.mining_rate * 24)} AVX/daily</span>
+                      <span className="numeric-display text-[10px] text-aurevix-sky font-mono tabular-nums">{formatMiningRate(plan.mining_rate * 24)} {t.avx_per_daily}</span>
                       {plan.daily_roi > 0 && (
                         <span className="numeric-display text-[10px] text-amber-400 tabular-nums">{plan.daily_roi}% {t.daily_roi}</span>
                       )}

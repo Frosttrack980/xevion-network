@@ -5,6 +5,7 @@ import { usePlanRefreshSignal } from '@/hooks/usePlanRefreshSignal';
 import { useLanguage } from '@/hooks/useLanguage';
 import { getPlanName } from '@/lib/planNames';
 import { formatBalance, formatMiningRate } from '@/lib/format';
+import { translateApiError, translateTransactionDescription, translateTransactionType } from '@/lib/localizeDynamic';
 import { haptic } from '@/lib/telegram';
 import { fetchNotifications, fetchTransactions, fetchInvestmentPlanById } from '@/lib/api';
 import { useSound } from '@/hooks/useSound';
@@ -213,7 +214,7 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
         <div className="relative">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-2">
             <p className="text-xs font-medium text-gray-400 min-w-0">{t.total_balance}</p>
-            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-aurevix-silver/70 shrink-0">Mine. Earn. Ascend.</span>
+            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-aurevix-silver/70 shrink-0">{t.brand_tagline}</span>
           </div>
           <div className="mb-3.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 max-w-full">
             <span className="numeric-display font-display text-[clamp(1.75rem,8vw,2.25rem)] leading-tight font-bold text-white glow-aurevix tabular-nums break-all">{formatBalance(displayBalance)}</span>
@@ -224,7 +225,7 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
               <>
                 <div className="flex items-center gap-2 min-w-0 flex-1">
                   <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                  <span className="text-xs text-gray-400 tabular-nums leading-snug">{t.auto_mining_at} {formatMiningRate(miningRate)} AVX/hr</span>
+                  <span className="text-xs text-gray-400 tabular-nums leading-snug">{t.auto_mining_at} {formatMiningRate(miningRate)} {t.avx_per_hr}</span>
                 </div>
                 <span className="text-[10px] px-2.5 py-0.5 rounded-md bg-aurevix-electric/15 border border-aurevix-electric/30 text-aurevix-sky font-semibold shrink-0">{getPlanName(planName, lang)}</span>
               </>
@@ -241,7 +242,7 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
           {walletError && (
             <div className="flex items-center gap-2 mb-3 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
               <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
-              <p className="text-xs text-red-400 min-w-0 break-words">{resolveWalletErrorMessage(walletError, t.wallet_in_use)}</p>
+              <p className="text-xs text-red-400 min-w-0 break-words">{translateApiError(resolveWalletErrorMessage(walletError, t.wallet_in_use), t)}</p>
             </div>
           )}
 
@@ -345,8 +346,15 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
                 <Icon size={16} className={iconColor} />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white capitalize">{tx.type === 'plan' ? 'Plan purchase' : tx.type}</p>
-                <p className="text-[10px] text-gray-500 break-all">{tx.description ? tx.description.replace(/\bMNX\b/g, 'AVX').replace(/\bMintrix\b/gi, 'AUREVIX') : ''}</p>
+                <p className="text-sm font-medium text-white">{translateTransactionType(tx.type, t)}</p>
+                <p className="text-[10px] text-gray-500 break-words">
+                  {translateTransactionDescription(
+                    tx.description ? tx.description.replace(/\bMNX\b/g, 'AVX').replace(/\bMintrix\b/gi, 'AUREVIX') : '',
+                    t,
+                    lang,
+                    tx.type,
+                  )}
+                </p>
               </div>
             </div>
             <span className={`text-sm font-bold flex-shrink-0 whitespace-nowrap tabular-nums ${tx.amount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>

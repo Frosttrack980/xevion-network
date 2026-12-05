@@ -16,7 +16,7 @@ import {
   type WithdrawalErrorCode,
 } from '@/lib/api';
 import { haptic } from '@/lib/telegram';
-import { formatBalance, isValidTonAddress, toUserFriendlyAddress } from '@/lib/format';
+import { formatBalance, getLocaleTag, isValidTonAddress, toUserFriendlyAddress } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
 import { getPlanName } from '@/lib/planNames';
 import {
@@ -29,6 +29,7 @@ import {
 import type { InvestmentPlan, Task, TaskCompletion, WithdrawalRequest } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
 import { resolveWalletErrorMessage } from '@/lib/walletHelpers';
+import { translateApiError } from '@/lib/localizeDynamic';
 import {
   ArrowLeft, Wallet, Check, Copy, AlertCircle,
   Clock, XCircle, Loader2,
@@ -858,7 +859,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       <div className="glass-card-cyan mb-4 rounded-2xl p-4">
         <p className="text-[11px] text-gray-500">{t.ton_balance}</p>
         <p className="numeric-display balance-value text-xl sm:text-2xl font-bold text-aurevix-sky glow-aurevix break-words">{formatBalance(tonBalance)} TON</p>
-        <p className="mt-1 text-[11px] text-gray-500">Only TON can be withdrawn to your connected wallet.</p>
+        <p className="mt-1 text-[11px] text-gray-500">{t.only_ton_withdrawable}</p>
       </div>
 
       {/* Wallet connection */}
@@ -890,7 +891,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       {walletError && (
         <div className="flex items-center gap-2 mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
           <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
-          <p className="text-xs text-red-400 min-w-0 break-words">{resolveWalletErrorMessage(walletError, t.wallet_in_use)}</p>
+          <p className="text-xs text-red-400 min-w-0 break-words">{translateApiError(resolveWalletErrorMessage(walletError, t.wallet_in_use), t)}</p>
         </div>
       )}
 
@@ -1008,7 +1009,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[10px] text-gray-500 font-mono min-w-0 truncate">{(() => { const a = toUserFriendlyAddress(req.wallet_address, false); return a.slice(0, 10) + '...' + a.slice(-6); })()}</p>
-                  <p className="text-[10px] text-gray-600 shrink-0">{new Date(req.created_at).toLocaleDateString()}</p>
+                  <p className="text-[10px] text-gray-600 shrink-0">{new Date(req.created_at).toLocaleDateString(getLocaleTag(lang))}</p>
                 </div>
                 {req.admin_note && (
                   <p className="text-[10px] text-gray-400 mt-1 italic">{req.admin_note}</p>

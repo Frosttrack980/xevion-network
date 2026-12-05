@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { useLanguage } from '@/hooks/useLanguage';
 
 type IconProps = { size?: number; className?: string };
 
@@ -83,6 +84,8 @@ export function AurevixBrandLockup({
   showTagline?: boolean;
   className?: string;
 }) {
+  const { t } = useLanguage();
+
   return (
     <div className={`flex items-center gap-3 ${className}`}>
       <AurevixLogo size={size} className="shrink-0" />
@@ -92,7 +95,7 @@ export function AurevixBrandLockup({
         </p>
         {showTagline && (
           <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.18em] text-aurevix-silver/80 leading-none">
-            Mine. Earn. Ascend.
+            {t.brand_tagline}
           </p>
         )}
       </div>

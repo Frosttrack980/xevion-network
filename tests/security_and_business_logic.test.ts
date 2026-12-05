@@ -78,7 +78,7 @@ import {
   PLAN_ICON_OPTIONS,
   resolvePlanIconId,
 } from '../src/lib/planIcons.ts';
-import { getPlanName } from '../src/lib/planNames.ts';
+import { getPlanDescription, getPlanName } from '../src/lib/planNames.ts';
 import {
   computeMaxSwapInput,
   computeSwapPreview,
@@ -90,7 +90,6 @@ import {
   resolveHistoricalSwapRate,
   validateAdminSwapSettingsForm,
 } from '../src/lib/swapHelpers.ts';
-import { translations } from '../src/lib/i18n.ts';
 import {
   createAsyncCoalescer,
   createTrailingCooldown,
@@ -110,8 +109,23 @@ import {
 } from '../src/lib/planUpgradeHelpers.ts';
 import {
   faqTranslations,
+  languages,
+  resolveSupportedLang,
   translations,
+  type LangCode,
 } from '../src/lib/i18n.ts';
+import { getLocaleTag } from '../src/lib/format.ts';
+import { formatFaqMiningPlansAnswer } from '../src/lib/faqHelpers.ts';
+import {
+  formatCountdownLocalized,
+  translateApiError,
+  translateNotificationMessage,
+  translateNotificationTitle,
+  translateTaskText,
+  translateTransactionDescription,
+  translateTransactionStatus,
+  translateTransactionType,
+} from '../src/lib/localizeDynamic.ts';
 import {
   buildTonConnectActionsConfiguration,
   hasMatchingPendingWalletConnect,
@@ -5378,6 +5392,132 @@ describe('Referral Wallet Connection Requirement (OFF vs ON, first-time wallet t
     }
   });
 });
+
+describe('12-Language AUREVIX i18n System & Dynamic Localization', () => {
+  const EXPECTED_ORDER: LangCode[] = [
+    'en',
+    'ru',
+    'es',
+    'hi',
+    'id',
+    'pt-BR',
+    'fr',
+    'vi',
+    'de',
+    'uk',
+    'tr',
+    'bn',
+  ];
+
+  test('supports exactly the 12 required languages in exact order', () => {
+    expect(languages.map((l) => l.code)).toEqual(EXPECTED_ORDER);
+    expect(languages).toHaveLength(12);
+    expect(Object.keys(translations)).toEqual(EXPECTED_ORDER);
+    expect(Object.keys(faqTranslations)).toEqual(EXPECTED_ORDER);
+  });
+
+  test('every language defines every translation key cleanly with matching placeholders and zero legacy branding', () => {
+    const enEntries = Object.entries(translations.en);
+    const placeholderRegex = /\{[a-zA-Z0-9_]+\}/g;
+
+    for (const code of EXPECTED_ORDER) {
+      const dict = translations[code];
+      expect(Object.keys(dict).sort()).toEqual(Object.keys(translations.en).sort());
+
+      for (const [key, enVal] of enEntries) {
+        const val = dict[key as keyof typeof dict];
+        expect(typeof val).toBe('string');
+        expect(val.trim().length).toBeGreaterThan(0);
+        expect(val.toLowerCase()).not.toContain('mintrix');
+
+        const enVars = Array.from(new Set(enVal.match(placeholderRegex) ?? [])).sort();
+        const valVars = Array.from(new Set(val.match(placeholderRegex) ?? [])).sort();
+        expect(valVars).toEqual(enVars);
+      }
+    }
+  });
+
+  test('FAQ translations cover all 18 entries across all 12 languages with valid placeholders', () => {
+    const baseFaqs = faqTranslations.en;
+    expect(baseFaqs).toHaveLength(18);
+
+    for (const code of EXPECTED_ORDER) {
+      const faqs = faqTranslations[code];
+      expect(faqs).toHaveLength(baseFaqs.length);
+      faqs.forEach((item, idx) => {
+        expect(item.q.trim().length).toBeGreaterThan(2);
+        expect(item.a.trim().length).toBeGreaterThan(5);
+        expect(item.a.includes('{mining_plans}')).toBe(baseFaqs[idx].a.includes('{mining_plans}'));
+        expect(item.a.includes('{minimum}')).toBe(baseFaqs[idx].a.includes('{minimum}'));
+      });
+    }
+  });
+
+  test('resolveSupportedLang maps browser and Telegram codes accurately across all 12 languages', () => {
+    expect(resolveSupportedLang('en-US')).toBe('en');
+    expect(resolveSupportedLang('ru-RU')).toBe('ru');
+    expect(resolveSupportedLang('es-419')).toBe('es');
+    expect(resolveSupportedLang('hi-IN')).toBe('hi');
+    expect(resolveSupportedLang('id-ID')).toBe('id');
+    expect(resolveSupportedLang('pt-BR')).toBe('pt-BR');
+    expect(resolveSupportedLang('pt')).toBe('pt-BR');
+    expect(resolveSupportedLang('fr-CA')).toBe('fr');
+    expect(resolveSupportedLang('vi-VN')).toBe('vi');
+    expect(resolveSupportedLang('de-DE')).toBe('de');
+    expect(resolveSupportedLang('uk-UA')).toBe('uk');
+    expect(resolveSupportedLang('tr-TR')).toBe('tr');
+    expect(resolveSupportedLang('bn-BD')).toBe('bn');
+    expect(resolveSupportedLang('ja')).toBeNull();
+    expect(resolveSupportedLang('')).toBeNull();
+  });
+
+  test('dynamic translators, plan names/descriptions, FAQ mining plans, locales, and countdowns work in all 12 languages', () => {
+    const samplePlans = [
+      {
+        id: 'p1',
+        name: 'Starter',
+        description: 'Great for beginners',
+        price: 5,
+        mining_rate: 0.05,
+        daily_roi: 10,
+        icon: 'rocket',
+        is_active: true,
+        sort_order: 1,
+        duration_days: 30,
+        created_at: '2026-01-01T00:00:00Z',
+      },
+    ];
+
+    for (const code of EXPECTED_ORDER) {
+      const t = translations[code];
+      expect(getLocaleTag(code).length).toBeGreaterThanOrEqual(4);
+
+      const freeName = getPlanName('Free Plan', code);
+      expect(freeName.trim().length).toBeGreaterThan(0);
+      if (code !== 'en') {
+        expect(freeName).not.toBe('Free Plan');
+        expect(getPlanDescription('Starter cloud mining', code)).not.toBe('Starter cloud mining');
+        expect(getPlanDescription('Basic auto-mining for all members', code)).not.toBe('Basic auto-mining for all members');
+        expect(translateTaskText({ title: 'Join AUREVIX Announcements', description: 'Stay updated with official AUREVIX news' }, t).title).not.toBe('Join AUREVIX Announcements');
+        expect(translateApiError('Insufficient AVX balance', t)).not.toBe('Insufficient AVX balance');
+        expect(translateTransactionType('withdraw', t)).not.toBe('Withdraw');
+        expect(translateTransactionType('deposit', t).trim().length).toBeGreaterThan(0);
+        expect(translateTransactionStatus('pending', t)).not.toBe('Pending');
+        expect(translateTransactionDescription('Daily login bonus', t, code)).not.toBe('Daily login bonus');
+        expect(translateNotificationTitle('Deposit Confirmed', t)).not.toBe('Deposit Confirmed');
+        expect(translateNotificationMessage('Mining Plan Activated', 'Your Gold mining plan is active and mining has started.', t, code)).not.toBe('Your Gold mining plan is active and mining has started.');
+      }
+
+      const faqAnswer = formatFaqMiningPlansAnswer(samplePlans, code, t.faq_plans_loading, t.faq_plans_unavailable);
+      expect(faqAnswer).toContain('5 TON');
+      expect(faqAnswer).toContain('10%');
+
+      expect(formatCountdownLocalized(90_000_000, t).trim().length).toBeGreaterThan(2);
+      expect(t.task_upgrade_required_title).toBe(t.task_completion_required_title);
+    }
+  });
+});
+
 
 
 

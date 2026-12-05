@@ -66,22 +66,34 @@ html:not(.light) .text-gray-400 {
   color: #B4C6DA;
 }
 html:not(.light) .text-gray-500 {
-  color: #A3B6CE;
+  color: #AABBD1;
 }
 html:not(.light) .text-gray-600 {
-  color: #9CB0C9;
+  color: #9FB3CC;
 }
 html:not(.light) .text-gray-700 {
   color: #D2DFEE;
 }
 html:not(.light) .text-aurevix-slate {
-  color: #A3B6CE;
+  color: #AABBD1;
+}
+html:not(.light) .text-aurevix-silver\/70 {
+  color: #A6B9D0;
+}
+html:not(.light) .text-aurevix-silver\/75 {
+  color: #AEBFD5;
+}
+html:not(.light) .text-aurevix-silver\/80 {
+  color: #B8C8DB;
 }
 html:not(.light) .text-aurevix-electric {
   color: #5CAEFF;
 }
 html:not(.light) .text-aurevix-sky {
   color: #73BEFF;
+}
+html:not(.light) .text-aurevix-sky\/80 {
+  color: #80C6FF;
 }
 html:not(.light) .text-red-400 {
   color: #FCA5A5;
@@ -97,6 +109,15 @@ html:not(.light) .text-yellow-400\/80 {
 }
 html:not(.light) .text-yellow-200\/80 {
   color: #FEF08A;
+}
+html:not(.light) .text-amber-400\/90 {
+  color: #FCD34D;
+}
+html:not(.light) .text-amber-300\/90 {
+  color: #FDE68A;
+}
+html:not(.light) .text-orange-300\/90 {
+  color: #FED7AA;
 }
 
 html:not(.light) input::placeholder,
@@ -624,7 +645,9 @@ html.light .border-aurevix-sky\/60,
 html.light .hover\:border-aurevix-sky:hover {
   border-color: rgba(21, 99, 181, 0.45) !important;
 }
-html.light .border-gray-500,
+html.light .border-gray-500 {
+  border-color: #475569 !important;
+}
 html.light .border-gray-600 {
   border-color: #9FB0C5 !important;
 }
@@ -689,7 +712,8 @@ html.light .bg-navy-200 {
 }
 html.light .bg-navy-200\/40,
 html.light .bg-navy-200\/50,
-html.light .bg-navy-200\/70 {
+html.light .bg-navy-200\/70,
+html.light .bg-navy-200\/80 {
   background-color: #F2F6FC !important;
 }
 html.light .bg-navy-200\/95 {
@@ -712,6 +736,12 @@ html.light .bg-navy-300\/95 {
 }
 
 /* Light mode: make locked/dimmed cards & disabled buttons readable */
+html.light .opacity-85 {
+  opacity: 0.96 !important;
+}
+html.light .opacity-80 {
+  opacity: 0.94 !important;
+}
 html.light .opacity-50,
 html.light .opacity-55,
 html.light .opacity-65 {
@@ -729,7 +759,7 @@ html.light .disabled\:opacity-60:disabled {
   opacity: 0.76 !important;
 }
 html.light .bg-gray-600 {
-  background-color: #8A9BB2 !important;
+  background-color: #64748B !important;
 }
 html.light .bg-gray-600\/20 {
   background-color: rgba(71, 85, 105, 0.12) !important;
@@ -770,7 +800,10 @@ html.light .bg-aurevix-electric\/10 {
 html.light .bg-aurevix-electric\/15 {
   background-color: rgba(21, 99, 181, 0.14) !important;
 }
-html.light .bg-aurevix-electric\/20,
+html.light .bg-aurevix-electric\/20 {
+  background-color: rgba(21, 99, 181, 0.13) !important;
+}
+html.light .bg-aurevix-electric\/25,
 html.light .hover\:bg-aurevix-electric\/10:hover,
 html.light .hover\:bg-aurevix-electric\/15:hover,
 html.light .hover\:bg-aurevix-electric\/25:hover {
@@ -859,10 +892,17 @@ html.light .bg-red-400\/10 {
 html.light .bg-red-500\/15 {
   background-color: rgba(185, 28, 28, 0.14) !important;
 }
+html.light .bg-red-500\/20 {
+  background-color: rgba(185, 28, 28, 0.16) !important;
+}
+html.light .bg-red-500\/30 {
+  background-color: rgba(185, 28, 28, 0.22) !important;
+}
 html.light .border-red-500\/20,
 html.light .border-red-500\/25,
 html.light .border-red-500\/30,
 html.light .border-red-500\/35,
+html.light .border-red-500\/40,
 html.light .border-red-400\/20,
 html.light .border-red-400\/30 {
   border-color: rgba(185, 28, 28, 0.28) !important;
@@ -875,13 +915,15 @@ html.light .bg-emerald-400\/10,
 html.light .hover\:bg-emerald-500\/10:hover {
   background-color: rgba(4, 120, 87, 0.10) !important;
 }
-html.light .bg-emerald-500\/15 {
+html.light .bg-emerald-500\/15,
+html.light .bg-emerald-500\/20 {
   background-color: rgba(4, 120, 87, 0.14) !important;
 }
 html.light .border-emerald-500\/20,
 html.light .border-emerald-500\/25,
 html.light .border-emerald-500\/30,
 html.light .border-emerald-500\/35,
+html.light .border-emerald-500\/40,
 html.light .border-emerald-400\/30,
 html.light .border-emerald-400\/35 {
   border-color: rgba(4, 120, 87, 0.30) !important;
@@ -929,7 +971,8 @@ html.light .bg-amber-500\/10 {
   background-color: rgba(180, 83, 9, 0.10) !important;
 }
 html.light .bg-amber-400\/15,
-html.light .bg-amber-500\/15 {
+html.light .bg-amber-500\/15,
+html.light .bg-amber-500\/20 {
   background-color: rgba(180, 83, 9, 0.14) !important;
 }
 html.light .border-amber-400\/25,
@@ -939,7 +982,8 @@ html.light .border-amber-400\/40,
 html.light .border-amber-400\/50,
 html.light .border-amber-500\/20,
 html.light .border-amber-500\/25,
-html.light .border-amber-500\/30 {
+html.light .border-amber-500\/30,
+html.light .border-amber-500\/40 {
   border-color: rgba(180, 83, 9, 0.34) !important;
 }
 html.light .bg-black\/20 {

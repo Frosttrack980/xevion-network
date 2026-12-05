@@ -1,3 +1,24 @@
+import type { LangCode } from './i18n';
+
+const LOCALE_TAGS: Record<LangCode, string> = {
+  en: 'en-US',
+  ru: 'ru-RU',
+  es: 'es-ES',
+  hi: 'hi-IN',
+  id: 'id-ID',
+  'pt-BR': 'pt-BR',
+  fr: 'fr-FR',
+  vi: 'vi-VN',
+  de: 'de-DE',
+  uk: 'uk-UA',
+  tr: 'tr-TR',
+  bn: 'bn-BD',
+};
+
+export function getLocaleTag(lang?: LangCode): string {
+  return lang ? LOCALE_TAGS[lang] : 'en-US';
+}
+
 export function formatBalance(amount: number): string {
   return Number.isFinite(amount) ? amount.toFixed(6) : '0.000000';
 }
@@ -16,20 +37,20 @@ export function getAppDateKey(date = new Date()): string {
   return date.toISOString().slice(0, 10);
 }
 
-export function formatDate(date: string): string {
+export function formatDate(date: string, lang?: LangCode): string {
   const d = new Date(date);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return d.toLocaleDateString(getLocaleTag(lang), { month: 'short', day: 'numeric' });
 }
 
-export function formatTime(date: string): string {
+export function formatTime(date: string, lang?: LangCode): string {
   const d = new Date(date);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleTimeString(getLocaleTag(lang), { hour: '2-digit', minute: '2-digit' });
 }
 
-export function formatDateTime(date: string): string {
-  return `${formatDate(date)} ${formatTime(date)}`;
+export function formatDateTime(date: string, lang?: LangCode): string {
+  return `${formatDate(date, lang)} ${formatTime(date, lang)}`;
 }
 
 export function timeUntilTomorrow(): string {

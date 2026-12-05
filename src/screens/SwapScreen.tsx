@@ -15,6 +15,7 @@ import {
   resolveHistoricalSwapRate,
 } from '@/lib/swapHelpers';
 import { haptic } from '@/lib/telegram';
+import { translateApiError } from '@/lib/localizeDynamic';
 import { supabase } from '@/lib/supabase';
 import type { SwapDirection, SwapSettings, SwapTransaction } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
@@ -99,7 +100,7 @@ function fetchLiveTonPrice(forceRefresh = false): Promise<number | null> {
 export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; isActive?: boolean }) {
   const { profile, refresh, miningRate } = useProfile();
   const { connected } = useWallet();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { play } = useSound();
   const [direction, setDirection] = useState<Direction>('mnx_to_ton');
   const [amount, setAmount] = useState('');
@@ -357,7 +358,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
     setSubmitting(true);
     const result = await executeSwap(profile.id, profile.tg_id, direction, amountNumber, tonPrice ?? 0);
     if (result.error) {
-      setError(result.error);
+      setError(translateApiError(result.error, t));
       setConfirming(false);
       void loadSettings(true);
       haptic('error');
@@ -376,7 +377,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
     }
     setSubmitting(false);
     inFlight.current = false;
-  }, [amountNumber, direction, fromToken, loadHistory, loadSettings, play, profile, refresh, settings, t.swap_disabled_notice, t.swap_max_error, t.swap_min_error, tonPrice]);
+  }, [amountNumber, direction, fromToken, loadHistory, loadSettings, play, profile, refresh, settings, t, tonPrice]);
 
   if (!profile) return null;
   if (success) return <PageShell centered><div className="glass-card-cyan w-full max-w-sm rounded-3xl p-8 text-center"><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/10 border border-emerald-500/25"><Check size={32} className="text-emerald-400" /></div><h2 className="mb-5 text-xl font-bold text-white">{t.swap_success}</h2><button onClick={() => setSuccess(false)} className="w-full rounded-xl btn-aurevix-primary py-3 font-bold">{t.done}</button></div></PageShell>;
@@ -535,7 +536,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
                 <div className="flex items-center justify-between gap-2">
                   <DirectionLabel from={itemFrom} to={itemTo} className="text-xs font-bold text-aurevix-sky" />
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-gray-400">{formatDateTime(item.created_at)}</span>
+                    <span className="text-[11px] text-gray-400">{formatDateTime(item.created_at, lang)}</span>
                     <SwapStatusBadge status={item.status} t={t} />
                   </div>
                 </div>

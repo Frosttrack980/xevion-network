@@ -5,7 +5,8 @@ import { useWallet } from '@/hooks/useWallet';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
 import { useTheme, type ThemeMode } from '@/hooks/useTheme';
-import { formatBalance } from '@/lib/format';
+import { formatBalance, getLocaleTag } from '@/lib/format';
+import { translateApiError } from '@/lib/localizeDynamic';
 import { fetchInvestmentPlans, fetchInvestmentPlanById, fetchUserPlans, setNotificationPreference } from '@/lib/api';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
 import { AurevixLogo } from '@/components/Logo';
@@ -109,7 +110,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
     setNotifLoading(false);
     if (error) {
       setNotifEnabled(!newValue);
-      setNotifError(error);
+      setNotifError(translateApiError(error, t));
     } else {
       void refresh();
     }
@@ -245,7 +246,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
         <div className="flex-1 min-w-0">
           <p className="text-lg font-bold text-white truncate">{profile.first_name} {profile.last_name || ''}</p>
           <p className="text-sm text-gray-400 truncate">{profile.username ? `@${profile.username}` : `ID: ${tgUser?.id}`}</p>
-          <p className="text-xs text-aurevix-sky mt-1">{t.member_since} {new Date(profile.created_at).toLocaleDateString()}</p>
+          <p className="text-xs text-aurevix-sky mt-1">{t.member_since} {new Date(profile.created_at).toLocaleDateString(getLocaleTag(lang))}</p>
         </div>
       </div>
 
@@ -322,7 +323,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
       <div className="flex flex-col items-center gap-1.5 mt-8 mb-5">
         <AurevixLogo size={48} />
         <p className="font-display text-sm font-bold gradient-text mt-1">AUREVIX</p>
-        <p className="text-[10px] uppercase tracking-[0.16em] text-aurevix-silver/70">Mine. Earn. Ascend.</p>
+        <p className="text-[10px] uppercase tracking-[0.16em] text-aurevix-silver/70">{t.brand_tagline}</p>
         <p className="text-[10px] text-gray-600">{t.version} 1.0.0 - {officialChannelHandle}</p>
       </div>
 
@@ -347,18 +348,19 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={() => setShowLangPicker(false)}
           />
-          <div className="relative w-full max-w-lg bg-navy-200 rounded-t-3xl p-6 animate-slide-up border-t border-aurevix-silver/20">
-            <div className="flex items-center justify-between gap-3 mb-5">
+          <div className="relative w-full max-w-lg max-h-[82vh] flex flex-col bg-navy-200 rounded-t-3xl p-6 animate-slide-up border-t border-aurevix-silver/20">
+            <div className="flex items-center justify-between gap-3 mb-4 shrink-0">
               <h2 className="text-lg font-bold text-white min-w-0">{t.select_language}</h2>
               <button
                 onClick={() => setShowLangPicker(false)}
+                aria-label={t.close}
                 className="p-2 rounded-xl glass-card btn-press shrink-0"
               >
                 <X size={18} className="text-gray-400" />
               </button>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-2 overflow-y-auto flex-1 min-h-0 overscroll-contain pr-1">
               {languages.map((l) => {
                 const isSelected = lang === l.code;
                 return (
@@ -370,13 +372,13 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                       setLang(l.code as LangCode);
                       setTimeout(() => setShowLangPicker(false), 150);
                     }}
-                    className={`w-full flex items-center justify-between gap-3 p-4 rounded-2xl border transition-all btn-press ${
+                    className={`w-full flex items-center justify-between gap-3 p-3.5 rounded-2xl border transition-all btn-press ${
                       isSelected
                         ? 'bg-aurevix-electric/15 border-aurevix-electric/50'
                         : 'glass-card border-aurevix-silver/15 hover:border-aurevix-silver/35'
                     }`}
                   >
-                    <div className="flex items-center gap-4 min-w-0 flex-1">
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
                       <span className="text-2xl shrink-0">{l.flag}</span>
                       <div className="text-left min-w-0">
                         <p className="text-sm font-semibold text-white truncate">{l.nativeLabel}</p>

@@ -5,7 +5,8 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
 import { processSpin, fetchSpinHistory, fetchTotalSpinCount, fetchSpinPrizesResult, fetchClaimableBonusGrants, claimBonusSpinGrant, expireBonusSpins, type BonusSpinClaimState } from '@/lib/api';
 import { haptic } from '@/lib/telegram';
-import { getAppDateKey } from '@/lib/format';
+import { getAppDateKey, getLocaleTag } from '@/lib/format';
+import { formatCountdownLocalized, translateApiError } from '@/lib/localizeDynamic';
 import { AlertCircle, CheckCircle2, Clock3, Gift, LoaderCircle, ArrowLeft, Sparkles, Timer } from 'lucide-react';
 import type { SpinHistory, SpinPrize } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
@@ -42,17 +43,6 @@ function formatPrizeLabel(value: number): string {
   return `${formatPrize(value)} AVX`;
 }
 
-function formatCountdown(ms: number): string {
-  if (ms <= 0) return '0m';
-  const totalSeconds = Math.floor(ms / 1000);
-  const days = Math.floor(totalSeconds / 86400);
-  const hours = Math.floor((totalSeconds % 86400) / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  if (days > 0) return `${days}d ${hours}h`;
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  return `${minutes}m`;
-}
-
 function polarPoint(cx: number, cy: number, radius: number, angle: number): [number, number] {
   const radians = (angle - 90) * Math.PI / 180;
   return [cx + radius * Math.cos(radians), cy + radius * Math.sin(radians)];
@@ -68,7 +58,7 @@ function segmentPath(index: number, total: number): string {
 
 export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive: boolean }) {
   const { profile, refresh } = useProfile();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { play, startSpin, stopSpin } = useSound();
   const spinTimeoutRef = useRef<number | null>(null);
   const [spinning, setSpinning] = useState(false);
@@ -189,7 +179,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
     setClaimingGrantId(null);
     if (res.error) {
       haptic('error');
-      setBonusClaimMsg({ type: 'error', text: res.error });
+      setBonusClaimMsg({ type: 'error', text: translateApiError(res.error, t) });
     } else {
       haptic('success');
       play('reward');
@@ -241,7 +231,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
 
     haptic('error');
     play('error');
-    setError(data?.error || t.failed_spin);
+    setError(data?.error ? translateApiError(data.error, t) : t.failed_spin);
     setSpinning(false);
   };
 
@@ -288,12 +278,12 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
                   className="w-full flex items-center justify-between gap-3 rounded-xl border border-amber-400/25 bg-navy-100/70 px-3 py-2.5 text-left btn-press disabled:opacity-50"
                 >
                   <div className="min-w-0">
-                    <p className="numeric-display text-sm font-bold text-amber-400">+{grant.amount} {t.bonus_spins}</p>
+                    <p className="numeric-display text-sm font-bold text-amber-400">+{grant.amount} {t.bonus_spins_unit}</p>
                     {grant.claim_deadline && (
                       <p className={`text-[10px] flex items-center gap-1 mt-0.5 ${urgent ? 'text-red-400' : 'text-gray-400'}`}>
                         <Timer size={10} />
                         {deadlineMs !== null && deadlineMs > 0
-                          ? t.claim_deadline_remaining.replace('{time}', formatCountdown(deadlineMs))
+                          ? t.claim_deadline_remaining.replace('{time}', formatCountdownLocalized(deadlineMs, t))
                           : t.bonus_expired}
                       </p>
                     )}
@@ -321,7 +311,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
             className="wheel-transition w-full h-full rounded-full"
             style={{ transform: `rotate(${rotation}deg)` }}
           >
-            <svg viewBox="0 0 100 100" className="w-full h-full" role="img" aria-label="Spin and Win prize wheel">
+            <svg viewBox="0 0 100 100" className="w-full h-full" role="img" aria-label={t.spin_wheel_aria}>
               <circle cx="50" cy="50" r="48" fill="#101B30" />
               {wheelSegments.map((prize, index) => {
                 const middleAngle = index * segmentAngle + segmentAngle / 2;
@@ -410,7 +400,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
         {!historyLoading && historyError && history.length === 0 && (
           <div className="flex items-center gap-2 rounded-xl border border-red-400/30 bg-red-400/10 p-3 text-sm text-red-300">
             <AlertCircle size={18} className="flex-shrink-0" />
-            {historyError}
+            {translateApiError(historyError, t)}
           </div>
         )}
 
@@ -432,8 +422,8 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
                     )}
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-400">
-                    <span>{new Date(spin.spun_at).toLocaleDateString()}</span>
-                    <span>{new Date(spin.spun_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    <span>{new Date(spin.spun_at).toLocaleDateString(getLocaleTag(lang))}</span>
+                    <span>{new Date(spin.spun_at).toLocaleTimeString(getLocaleTag(lang), { hour: '2-digit', minute: '2-digit' })}</span>
                   </div>
                 </div>
                 <span className={`flex flex-shrink-0 items-center gap-1 text-[11px] font-bold ${
@@ -456,7 +446,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
               </button>
             )}
 
-            {historyError && <p className="text-center text-xs text-red-300">{historyError}</p>}
+            {historyError && <p className="text-center text-xs text-red-300">{translateApiError(historyError, t)}</p>}
           </div>
         )}
       </section>

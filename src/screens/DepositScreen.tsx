@@ -19,6 +19,7 @@ import { formatBalance, formatDateTime, formatMiningRate } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
 import { isPlaceholderTonAddress } from '@/lib/config';
 import { resolveWalletErrorMessage } from '@/lib/walletHelpers';
+import { translateApiError } from '@/lib/localizeDynamic';
 import type { InvestmentPlan, DepositVerification } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
@@ -250,7 +251,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
 
       const currentReceivingAddress = settingsRes.data?.ton_receiving_address;
       if (!currentReceivingAddress || isPlaceholderTonAddress(currentReceivingAddress)) {
-        setError('Deposit address is not configured yet. Please try again later.');
+        setError(t.deposit_address_unconfigured);
         setDepositStatus('failed');
         play('error');
         setSubmitting(false);
@@ -286,7 +287,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
         setError(t.tx_already_submitted);
         setDepositStatus('failed');
       } else if (depositResult.error && depositResult.status !== 'pending') {
-        setError(depositResult.error);
+        setError(translateApiError(depositResult.error, t));
         setDepositStatus('failed');
       } else if (depositResult.status === 'confirmed') {
         haptic('success');
@@ -375,7 +376,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
             <p className="numeric-display balance-value text-xl sm:text-2xl font-bold text-white glow-aurevix break-words">{formatBalance(displayBalance)} <span className="text-sm text-aurevix-sky whitespace-nowrap">AVX</span></p>
             <div className="flex items-center gap-1.5 mt-1 min-w-0">
               <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-              <span className="text-[10px] text-gray-500 leading-snug">{t.mining_at} {formatMiningRate(miningRate)} AVX/hr</span>
+              <span className="text-[10px] text-gray-500 leading-snug">{t.mining_at} {formatMiningRate(miningRate)} {t.avx_per_hr}</span>
             </div>
           </div>
           <div className="text-right shrink-0">
@@ -445,7 +446,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
       {walletError && (
         <div className="flex items-center gap-2 mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
           <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
-          <p className="text-xs text-red-400 min-w-0 break-words">{resolveWalletErrorMessage(walletError, t.wallet_in_use)}</p>
+          <p className="text-xs text-red-400 min-w-0 break-words">{translateApiError(resolveWalletErrorMessage(walletError, t.wallet_in_use), t)}</p>
         </div>
       )}
 
@@ -453,13 +454,13 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
       <div className="flex gap-2 mb-4">
         <button
           onClick={() => { haptic('light'); setMode('plans'); setSelectedPlan(null); setAmount(''); }}
-          className={`flex-1 min-w-0 px-2 py-2.5 rounded-xl text-xs font-bold btn-press border truncate ${mode === 'plans' ? 'bg-aurevix-electric/20 text-aurevix-sky border-aurevix-electric/45' : 'bg-navy-100/70 text-gray-400 border-aurevix-silver/10'}`}
+          className={`flex-1 min-w-0 px-2.5 py-2.5 rounded-xl text-xs font-bold btn-press border text-center leading-tight break-words ${mode === 'plans' ? 'bg-aurevix-electric/20 text-aurevix-sky border-aurevix-electric/45' : 'bg-navy-100/70 text-gray-400 border-aurevix-silver/10'}`}
         >
           {t.mining_plans_tab}
         </button>
         <button
           onClick={() => { haptic('light'); setMode('custom'); setSelectedPlan(null); setAmount(''); }}
-          className={`flex-1 min-w-0 px-2 py-2.5 rounded-xl text-xs font-bold btn-press border truncate ${mode === 'custom' ? 'bg-aurevix-electric/20 text-aurevix-sky border-aurevix-electric/45' : 'bg-navy-100/70 text-gray-400 border-aurevix-silver/10'}`}
+          className={`flex-1 min-w-0 px-2.5 py-2.5 rounded-xl text-xs font-bold btn-press border text-center leading-tight break-words ${mode === 'custom' ? 'bg-aurevix-electric/20 text-aurevix-sky border-aurevix-electric/45' : 'bg-navy-100/70 text-gray-400 border-aurevix-silver/10'}`}
         >
           {t.custom_amount_tab}
         </button>
@@ -538,7 +539,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
                       {isLowerOrEqualTier && <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-600/20 text-gray-500 font-bold shrink-0">{t.locked}</span>}
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
-                      <span className="numeric-display text-[10px] text-aurevix-sky">{formatMiningRate(plan.mining_rate)} AVX/hr</span>
+                      <span className="numeric-display text-[10px] text-aurevix-sky">{formatMiningRate(plan.mining_rate)} {t.avx_per_hr}</span>
                       <span className="text-[10px] text-amber-400">{plan.daily_roi}% {t.daily_roi}</span>
                     </div>
                   </div>
@@ -645,7 +646,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
               <div key={dv.id} className="glass-card rounded-xl p-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-white tabular-nums">{formatBalance(dv.amount)} {dv.token}</p>
-                  <p className="text-[10px] text-gray-500">{formatDateTime(dv.verified_at ?? dv.created_at)}</p>
+                  <p className="text-[10px] text-gray-500">{formatDateTime(dv.verified_at ?? dv.created_at, lang)}</p>
                 </div>
                 <div className="shrink-0">{statusBadge(dv.status, t)}</div>
               </div>

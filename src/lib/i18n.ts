@@ -1,6 +1,27 @@
 import { getOfficialChannelHandle } from './config';
+import { hi, faqsHi } from './locales/hi';
+import { id, faqsId } from './locales/id';
+import { ptBR, faqsPtBR } from './locales/ptBR';
+import { fr, faqsFr } from './locales/fr';
+import { vi, faqsVi } from './locales/vi';
+import { de, faqsDe } from './locales/de';
+import { uk, faqsUk } from './locales/uk';
+import { tr, faqsTr } from './locales/tr';
+import { bn, faqsBn } from './locales/bn';
 
-export type LangCode = 'en' | 'ru' | 'es';
+export type LangCode =
+  | 'en'
+  | 'ru'
+  | 'es'
+  | 'hi'
+  | 'id'
+  | 'pt-BR'
+  | 'fr'
+  | 'vi'
+  | 'de'
+  | 'uk'
+  | 'tr'
+  | 'bn';
 
 const OFFICIAL_CHANNEL = getOfficialChannelHandle();
 
@@ -384,12 +405,136 @@ export type Translations = {
   rewards_daily_reward: string;
   rewards_loading: string;
   rewards_load_more: string;
+  // Shell, Units & App-wide Helpers
+  brand_tagline: string;
+  open_in_telegram: string;
+  open_bot: string;
+  demo_mode_banner: string;
+  avx_per_hr: string;
+  avx_per_daily: string;
+  day_short: string;
+  bonus_spins_unit: string;
+  spin_wheel_aria: string;
+  only_ton_withdrawable: string;
+  deposit_address_unconfigured: string;
+  referral_link_unavailable: string;
+  support_request_default: string;
+  // Notifications & Withdrawal Chat
+  view_more: string;
+  bonus_spins_available_title: string;
+  new_support_reply_title: string;
+  already_claimed_bonus: string;
+  bonus_period_expired: string;
+  open_conversation: string;
+  claim_bonus_spins: string;
+  view_withdrawal_details: string;
+  wd_status_pending: string;
+  wd_status_approved: string;
+  wd_status_paid: string;
+  wd_status_declined: string;
+  wd_notif_pending: string;
+  wd_notif_approved: string;
+  wd_notif_paid: string;
+  wd_notif_declined: string;
+  wd_chat_title_pending: string;
+  wd_chat_title_approved: string;
+  wd_chat_title_paid: string;
+  wd_chat_title_declined: string;
+  wd_chat_title_default: string;
+  wd_chat_pending_1: string;
+  wd_chat_pending_2: string;
+  wd_chat_pending_3: string;
+  wd_chat_approved_1: string;
+  wd_chat_approved_2: string;
+  wd_chat_approved_3: string;
+  wd_chat_declined_1: string;
+  wd_chat_declined_2: string;
+  wd_chat_paid_1: string;
+  wd_chat_paid_2: string;
+  wd_chat_paid_3: string;
+  wd_chat_paid_4: string;
+  wd_chat_default_1: string;
+  wd_chat_default_2: string;
+  support_chat_1: string;
+  support_chat_2: string;
+  support_chat_3: string;
+  // Transaction Types, Statuses & Descriptions
+  tx_type_all: string;
+  tx_type_mining: string;
+  tx_type_deposit: string;
+  tx_type_plan: string;
+  tx_type_swap: string;
+  tx_type_withdraw: string;
+  tx_type_referral: string;
+  tx_type_daily: string;
+  tx_type_spin: string;
+  tx_type_task: string;
+  tx_status_completed: string;
+  tx_status_pending: string;
+  tx_status_approved: string;
+  tx_status_paid: string;
+  tx_status_rejected: string;
+  tx_status_failed: string;
+  tx_desc_daily_login: string;
+  tx_desc_daily_day: string;
+  tx_desc_mining: string;
+  tx_desc_lucky_spin: string;
+  tx_desc_bonus_spin: string;
+  tx_desc_plan_purchase: string;
+  tx_desc_withdrawal_request: string;
+  tx_desc_deposit_confirmed: string;
+  tx_desc_referral_bonus: string;
+  tx_desc_task_completed: string;
+  tx_desc_verification: string;
+  // Common Dynamic Notifications & Default Tasks
+  notif_welcome_title: string;
+  notif_welcome_body: string;
+  notif_plan_activated_title: string;
+  notif_plan_activated_body: string;
+  notif_deposit_confirmed_title: string;
+  notif_deposit_confirmed_body: string;
+  notif_referral_reward_title: string;
+  notif_referral_reward_body: string;
+  notif_bonus_spins_title: string;
+  notif_bonus_spins_body: string;
+  notif_support_reply_title: string;
+  task_join_announcements_title: string;
+  task_join_announcements_desc: string;
+  task_follow_x_title: string;
+  task_follow_x_desc: string;
+  // Error & Countdown Helpers
+  err_telegram_feature: string;
+  err_unknown: string;
+  err_insufficient_balance: string;
+  err_insufficient_demo: string;
+  err_already_claimed_today: string;
+  err_wallet_connect: string;
+  err_wallet_disconnect: string;
+  err_wallet_reconnect: string;
+  err_verification_unavailable: string;
+  err_verification_timeout: string;
+  err_account_banned: string;
+  err_load_failed: string;
+  err_request_timeout: string;
+  err_send_message: string;
+  countdown_d_h: string;
+  countdown_h_m: string;
+  countdown_m: string;
 };
 
 export const languages: { code: LangCode; label: string; nativeLabel: string; flag: string; rtl: boolean }[] = [
   { code: 'en', label: 'English', nativeLabel: 'English', flag: '🇬🇧', rtl: false },
   { code: 'ru', label: 'Russian', nativeLabel: 'Русский', flag: '🇷🇺', rtl: false },
   { code: 'es', label: 'Spanish', nativeLabel: 'Español', flag: '🇪🇸', rtl: false },
+  { code: 'hi', label: 'Hindi', nativeLabel: 'हिन्दी', flag: '🇮🇳', rtl: false },
+  { code: 'id', label: 'Indonesian', nativeLabel: 'Bahasa Indonesia', flag: '🇮🇩', rtl: false },
+  { code: 'pt-BR', label: 'Portuguese (Brazil)', nativeLabel: 'Português (Brasil)', flag: '🇧🇷', rtl: false },
+  { code: 'fr', label: 'French', nativeLabel: 'Français', flag: '🇫🇷', rtl: false },
+  { code: 'vi', label: 'Vietnamese', nativeLabel: 'Tiếng Việt', flag: '🇻🇳', rtl: false },
+  { code: 'de', label: 'German', nativeLabel: 'Deutsch', flag: '🇩🇪', rtl: false },
+  { code: 'uk', label: 'Ukrainian', nativeLabel: 'Українська', flag: '🇺🇦', rtl: false },
+  { code: 'tr', label: 'Turkish', nativeLabel: 'Türkçe', flag: '🇹🇷', rtl: false },
+  { code: 'bn', label: 'Bengali', nativeLabel: 'বাংলা', flag: '🇧🇩', rtl: false },
 ];
 
 const en: Translations = {
@@ -757,6 +902,116 @@ const en: Translations = {
   rewards_daily_reward: 'Daily Reward',
   rewards_loading: 'Loading...',
   rewards_load_more: 'Load more',
+  brand_tagline: 'Mine. Earn. Ascend.',
+  open_in_telegram: 'Please open this app via {bot} in Telegram to start earning.',
+  open_bot: 'Open {bot}',
+  demo_mode_banner: 'Demo Mode — Open in Telegram for full features',
+  avx_per_hr: 'AVX/hr',
+  avx_per_daily: 'AVX/daily',
+  day_short: 'D',
+  bonus_spins_unit: 'bonus spins',
+  spin_wheel_aria: 'Spin & Win prize wheel',
+  only_ton_withdrawable: 'Only TON is withdrawable to your connected wallet.',
+  deposit_address_unconfigured: 'Deposit address is not configured yet. Please try again later.',
+  referral_link_unavailable: 'Referral link unavailable until the bot username is configured.',
+  support_request_default: 'Support Request',
+  view_more: 'View more',
+  bonus_spins_available_title: '🎁 Bonus Spins Available',
+  new_support_reply_title: '💬 New Support Reply',
+  already_claimed_bonus: 'You have already claimed this bonus.',
+  bonus_period_expired: 'This bonus claim period has expired.',
+  open_conversation: 'Open Conversation',
+  claim_bonus_spins: 'Claim Bonus Spins',
+  view_withdrawal_details: 'View Withdrawal Details',
+  wd_status_pending: 'Pending',
+  wd_status_approved: 'Approved',
+  wd_status_paid: 'Paid',
+  wd_status_declined: 'Declined',
+  wd_notif_pending: 'Withdrawal Request Received',
+  wd_notif_approved: 'Withdrawal Approved',
+  wd_notif_paid: 'Withdrawal Paid',
+  wd_notif_declined: 'Withdrawal Request Declined',
+  wd_chat_title_pending: '⏳ Withdrawal Pending',
+  wd_chat_title_approved: '✅ Withdrawal Approved',
+  wd_chat_title_paid: '🎉 Withdrawal Paid',
+  wd_chat_title_declined: '❌ Withdrawal Declined',
+  wd_chat_title_default: 'Withdrawal Update',
+  wd_chat_pending_1: 'Your withdrawal request of {amount} TON has been submitted successfully and is awaiting review.',
+  wd_chat_pending_2: '⏳ Your withdrawal is under review.',
+  wd_chat_pending_3: '📩 We will notify you once it is sent.',
+  wd_chat_approved_1: 'Your withdrawal request of {amount} TON has been approved and is queued for payout.',
+  wd_chat_approved_2: '⏳ Your withdrawal payout is pending.',
+  wd_chat_approved_3: '📩 We will notify you once it is sent.',
+  wd_chat_declined_1: 'Your withdrawal request of {amount} TON was declined after review.',
+  wd_chat_declined_2: '💬 If you have questions, please contact AUREVIX support.',
+  wd_chat_paid_1: '🎉 Your withdrawal of {amount} TON has been processed successfully.',
+  wd_chat_paid_2: '💰 Wallet: {wallet}',
+  wd_chat_paid_3: '🔗 Transaction Hash: {txHash}',
+  wd_chat_paid_4: '🙏 Thank you for being part of AUREVIX.',
+  wd_chat_default_1: 'Your withdrawal request of {amount} TON has been submitted successfully and is awaiting review.',
+  wd_chat_default_2: '⏳ Your withdrawal is under review.',
+  support_chat_1: '👋 AUREVIX Support has replied to your message.',
+  support_chat_2: '📩 Open AUREVIX Support anytime to read the reply and continue the conversation with our team.',
+  support_chat_3: '✨ Thank you for being part of AUREVIX!',
+  tx_type_all: 'All',
+  tx_type_mining: 'Mining',
+  tx_type_deposit: 'Deposit',
+  tx_type_plan: 'Plan Purchase',
+  tx_type_swap: 'Swap',
+  tx_type_withdraw: 'Withdraw',
+  tx_type_referral: 'Referral',
+  tx_type_daily: 'Daily',
+  tx_type_spin: 'Spin',
+  tx_type_task: 'Task',
+  tx_status_completed: 'Completed',
+  tx_status_pending: 'Pending',
+  tx_status_approved: 'Approved',
+  tx_status_paid: 'Paid',
+  tx_status_rejected: 'Rejected',
+  tx_status_failed: 'Failed',
+  tx_desc_daily_login: 'Daily login bonus',
+  tx_desc_daily_day: 'Day {day} daily reward',
+  tx_desc_mining: 'Mining reward',
+  tx_desc_lucky_spin: 'Lucky spin reward',
+  tx_desc_bonus_spin: 'Bonus spin reward',
+  tx_desc_plan_purchase: 'Plan purchase: {plan}',
+  tx_desc_withdrawal_request: 'Withdrawal request',
+  tx_desc_deposit_confirmed: 'Deposit confirmed',
+  tx_desc_referral_bonus: 'Referral bonus',
+  tx_desc_task_completed: 'Task completed: {title}',
+  tx_desc_verification: 'Account verification',
+  notif_welcome_title: 'Welcome to AUREVIX',
+  notif_welcome_body: 'Your account is ready. Connect your TON wallet to start mining AVX automatically.',
+  notif_plan_activated_title: 'Mining Plan Activated',
+  notif_plan_activated_body: 'Your {plan} mining plan is active and mining has started.',
+  notif_deposit_confirmed_title: 'Deposit Confirmed',
+  notif_deposit_confirmed_body: 'Your {amount} TON deposit has been verified and credited to your balance.',
+  notif_referral_reward_title: 'Referral Reward',
+  notif_referral_reward_body: 'You earned a {amount} TON referral bonus from your invited friend\'s deposit.',
+  notif_bonus_spins_title: 'Bonus Spins Granted',
+  notif_bonus_spins_body: 'You received {amount} bonus spins. Claim them before they expire!',
+  notif_support_reply_title: 'Support Reply',
+  task_join_announcements_title: 'Join AUREVIX Announcements',
+  task_join_announcements_desc: 'Stay updated with official AUREVIX news',
+  task_follow_x_title: 'Follow AUREVIX on X',
+  task_follow_x_desc: 'Follow our official X account',
+  err_telegram_feature: 'Open AUREVIX in Telegram to use this feature.',
+  err_unknown: 'Something went wrong. Please try again.',
+  err_insufficient_balance: 'Insufficient balance.',
+  err_insufficient_demo: 'Insufficient demo balance.',
+  err_already_claimed_today: 'Daily reward already claimed today.',
+  err_wallet_connect: 'Could not connect this wallet. Please try again.',
+  err_wallet_disconnect: 'Could not disconnect your wallet right now.',
+  err_wallet_reconnect: 'Please reconnect your wallet and try again.',
+  err_verification_unavailable: 'Verification service unavailable. Please try again later.',
+  err_verification_timeout: 'Telegram verification timed out. Please try again.',
+  err_account_banned: 'This account has been suspended.',
+  err_load_failed: 'Could not load data. Please try again.',
+  err_request_timeout: 'The request timed out. Please try again.',
+  err_send_message: 'Could not send your message. Please try again.',
+  countdown_d_h: '{days}d {hours}h',
+  countdown_h_m: '{hours}h {minutes}m',
+  countdown_m: '{minutes}m',
 };
 
 const ru: Translations = {
@@ -1124,6 +1379,116 @@ const ru: Translations = {
   rewards_daily_reward: 'Ежедневная награда',
   rewards_loading: 'Загрузка...',
   rewards_load_more: 'Загрузить ещё',
+  brand_tagline: 'Майните. Зарабатывайте. Растите.',
+  open_in_telegram: 'Откройте это приложение через {bot} в Telegram, чтобы начать зарабатывать.',
+  open_bot: 'Открыть {bot}',
+  demo_mode_banner: 'Демо-режим — откройте в Telegram для всех функций',
+  avx_per_hr: 'AVX/ч',
+  avx_per_daily: 'AVX/день',
+  day_short: 'Д',
+  bonus_spins_unit: 'бонусных вращений',
+  spin_wheel_aria: 'Колесо призов Удача',
+  only_ton_withdrawable: 'На подключённый кошелёк можно вывести только TON.',
+  deposit_address_unconfigured: 'Адрес для пополнения пока не настроен. Попробуйте позже.',
+  referral_link_unavailable: 'Реферальная ссылка недоступна, пока не настроен username бота.',
+  support_request_default: 'Обращение в поддержку',
+  view_more: 'Подробнее',
+  bonus_spins_available_title: '🎁 Доступны бонусные вращения',
+  new_support_reply_title: '💬 Новый ответ поддержки',
+  already_claimed_bonus: 'Вы уже получили этот бонус.',
+  bonus_period_expired: 'Срок получения этого бонуса истёк.',
+  open_conversation: 'Открыть диалог',
+  claim_bonus_spins: 'Забрать бонусные вращения',
+  view_withdrawal_details: 'Детали вывода',
+  wd_status_pending: 'В ожидании',
+  wd_status_approved: 'Одобрено',
+  wd_status_paid: 'Выплачено',
+  wd_status_declined: 'Отклонено',
+  wd_notif_pending: 'Запрос на вывод получен',
+  wd_notif_approved: 'Вывод одобрен',
+  wd_notif_paid: 'Вывод выплачен',
+  wd_notif_declined: 'Запрос на вывод отклонён',
+  wd_chat_title_pending: '⏳ Вывод в ожидании',
+  wd_chat_title_approved: '✅ Вывод одобрен',
+  wd_chat_title_paid: '🎉 Вывод выплачен',
+  wd_chat_title_declined: '❌ Вывод отклонён',
+  wd_chat_title_default: 'Обновление по выводу',
+  wd_chat_pending_1: 'Ваш запрос на вывод {amount} TON успешно отправлен и ожидает проверки.',
+  wd_chat_pending_2: '⏳ Ваш вывод находится на рассмотрении.',
+  wd_chat_pending_3: '📩 Мы уведомим вас, когда средства будут отправлены.',
+  wd_chat_approved_1: 'Ваш запрос на вывод {amount} TON одобрен и поставлен в очередь на выплату.',
+  wd_chat_approved_2: '⏳ Выплата по вашему выводу ожидает отправки.',
+  wd_chat_approved_3: '📩 Мы уведомим вас, когда средства будут отправлены.',
+  wd_chat_declined_1: 'Ваш запрос на вывод {amount} TON был отклонён после проверки.',
+  wd_chat_declined_2: '💬 Если у вас есть вопросы, свяжитесь с поддержкой AUREVIX.',
+  wd_chat_paid_1: '🎉 Ваш вывод на сумму {amount} TON успешно обработан.',
+  wd_chat_paid_2: '💰 Кошелёк: {wallet}',
+  wd_chat_paid_3: '🔗 Хэш транзакции: {txHash}',
+  wd_chat_paid_4: '🙏 Спасибо, что вы с AUREVIX.',
+  wd_chat_default_1: 'Ваш запрос на вывод {amount} TON успешно отправлен и ожидает проверки.',
+  wd_chat_default_2: '⏳ Ваш вывод находится на рассмотрении.',
+  support_chat_1: '👋 Поддержка AUREVIX ответила на ваше сообщение.',
+  support_chat_2: '📩 Откройте Поддержку AUREVIX в любое время, чтобы прочитать ответ и продолжить общение с нашей командой.',
+  support_chat_3: '✨ Спасибо, что вы с AUREVIX!',
+  tx_type_all: 'Все',
+  tx_type_mining: 'Майнинг',
+  tx_type_deposit: 'Пополнение',
+  tx_type_plan: 'Покупка тарифа',
+  tx_type_swap: 'Обмен',
+  tx_type_withdraw: 'Вывод',
+  tx_type_referral: 'Рефералы',
+  tx_type_daily: 'Ежедневно',
+  tx_type_spin: 'Вращение',
+  tx_type_task: 'Задача',
+  tx_status_completed: 'Завершено',
+  tx_status_pending: 'В ожидании',
+  tx_status_approved: 'Одобрено',
+  tx_status_paid: 'Выплачено',
+  tx_status_rejected: 'Отклонено',
+  tx_status_failed: 'Ошибка',
+  tx_desc_daily_login: 'Ежедневный бонус за вход',
+  tx_desc_daily_day: 'Ежедневная награда — день {day}',
+  tx_desc_mining: 'Награда за майнинг',
+  tx_desc_lucky_spin: 'Награда Колеса удачи',
+  tx_desc_bonus_spin: 'Награда бонусного вращения',
+  tx_desc_plan_purchase: 'Покупка тарифа: {plan}',
+  tx_desc_withdrawal_request: 'Запрос на вывод',
+  tx_desc_deposit_confirmed: 'Пополнение подтверждено',
+  tx_desc_referral_bonus: 'Реферальный бонус',
+  tx_desc_task_completed: 'Задача выполнена: {title}',
+  tx_desc_verification: 'Верификация аккаунта',
+  notif_welcome_title: 'Добро пожаловать в AUREVIX',
+  notif_welcome_body: 'Ваш аккаунт готов. Подключите TON-кошелёк, чтобы начать автоматический майнинг AVX.',
+  notif_plan_activated_title: 'Тариф майнинга активирован',
+  notif_plan_activated_body: 'Ваш тариф майнинга {plan} активен, и майнинг запущен.',
+  notif_deposit_confirmed_title: 'Пополнение подтверждено',
+  notif_deposit_confirmed_body: 'Ваш депозит {amount} TON проверен и зачислен на баланс.',
+  notif_referral_reward_title: 'Реферальная награда',
+  notif_referral_reward_body: 'Вы получили реферальный бонус {amount} TON с пополнения приглашённого друга.',
+  notif_bonus_spins_title: 'Начислены бонусные вращения',
+  notif_bonus_spins_body: 'Вы получили {amount} бонусных вращений. Заберите их до истечения срока!',
+  notif_support_reply_title: 'Ответ поддержки',
+  task_join_announcements_title: 'Подписаться на анонсы AUREVIX',
+  task_join_announcements_desc: 'Будьте в курсе официальных новостей AUREVIX',
+  task_follow_x_title: 'Подписаться на AUREVIX в X',
+  task_follow_x_desc: 'Подпишитесь на наш официальный аккаунт в X',
+  err_telegram_feature: 'Откройте AUREVIX в Telegram, чтобы воспользоваться этой функцией.',
+  err_unknown: 'Что-то пошло не так. Попробуйте снова.',
+  err_insufficient_balance: 'Недостаточно средств.',
+  err_insufficient_demo: 'Недостаточно средств на демо-балансе.',
+  err_already_claimed_today: 'Ежедневная награда сегодня уже получена.',
+  err_wallet_connect: 'Не удалось подключить кошелёк. Попробуйте снова.',
+  err_wallet_disconnect: 'Не удалось отключить кошелёк прямо сейчас.',
+  err_wallet_reconnect: 'Пожалуйста, переподключите кошелёк и попробуйте снова.',
+  err_verification_unavailable: 'Сервис проверки недоступен. Попробуйте позже.',
+  err_verification_timeout: 'Истекло время проверки Telegram. Попробуйте снова.',
+  err_account_banned: 'Этот аккаунт заблокирован.',
+  err_load_failed: 'Не удалось загрузить данные. Попробуйте снова.',
+  err_request_timeout: 'Время ожидания запроса истекло. Попробуйте снова.',
+  err_send_message: 'Не удалось отправить сообщение. Попробуйте снова.',
+  countdown_d_h: '{days}д {hours}ч',
+  countdown_h_m: '{hours}ч {minutes}м',
+  countdown_m: '{minutes}м',
 };
 
 const es: Translations = {
@@ -1491,6 +1856,116 @@ const es: Translations = {
   rewards_daily_reward: 'Recompensa Diaria',
   rewards_loading: 'Cargando...',
   rewards_load_more: 'Cargar Más',
+  brand_tagline: 'Mina. Gana. Asciende.',
+  open_in_telegram: 'Abre esta aplicación a través de {bot} en Telegram para empezar a ganar.',
+  open_bot: 'Abrir {bot}',
+  demo_mode_banner: 'Modo Demo — Abre en Telegram para todas las funciones',
+  avx_per_hr: 'AVX/h',
+  avx_per_daily: 'AVX/día',
+  day_short: 'D',
+  bonus_spins_unit: 'giros bonus',
+  spin_wheel_aria: 'Ruleta de premios Giro de la Suerte',
+  only_ton_withdrawable: 'Solo se puede retirar TON a tu billetera conectada.',
+  deposit_address_unconfigured: 'La dirección de depósito aún no está configurada. Inténtalo más tarde.',
+  referral_link_unavailable: 'El enlace de referido no está disponible hasta configurar el usuario del bot.',
+  support_request_default: 'Solicitud de soporte',
+  view_more: 'Ver más',
+  bonus_spins_available_title: '🎁 Giros bonus disponibles',
+  new_support_reply_title: '💬 Nueva respuesta de soporte',
+  already_claimed_bonus: 'Ya has reclamado este bono.',
+  bonus_period_expired: 'El plazo para reclamar este bono ha expirado.',
+  open_conversation: 'Abrir conversación',
+  claim_bonus_spins: 'Reclamar giros bonus',
+  view_withdrawal_details: 'Ver detalles del retiro',
+  wd_status_pending: 'Pendiente',
+  wd_status_approved: 'Aprobado',
+  wd_status_paid: 'Pagado',
+  wd_status_declined: 'Rechazado',
+  wd_notif_pending: 'Solicitud de retiro recibida',
+  wd_notif_approved: 'Retiro aprobado',
+  wd_notif_paid: 'Retiro pagado',
+  wd_notif_declined: 'Solicitud de retiro rechazada',
+  wd_chat_title_pending: '⏳ Retiro pendiente',
+  wd_chat_title_approved: '✅ Retiro aprobado',
+  wd_chat_title_paid: '🎉 Retiro pagado',
+  wd_chat_title_declined: '❌ Retiro rechazado',
+  wd_chat_title_default: 'Actualización de retiro',
+  wd_chat_pending_1: 'Tu solicitud de retiro de {amount} TON se envió correctamente y está pendiente de revisión.',
+  wd_chat_pending_2: '⏳ Tu retiro está en revisión.',
+  wd_chat_pending_3: '📩 Te avisaremos en cuanto se envíe.',
+  wd_chat_approved_1: 'Tu solicitud de retiro de {amount} TON fue aprobada y está en cola para pago.',
+  wd_chat_approved_2: '⏳ El pago de tu retiro está pendiente.',
+  wd_chat_approved_3: '📩 Te avisaremos en cuanto se envíe.',
+  wd_chat_declined_1: 'Tu solicitud de retiro de {amount} TON fue rechazada tras la revisión.',
+  wd_chat_declined_2: '💬 Si tienes preguntas, contacta al soporte de AUREVIX.',
+  wd_chat_paid_1: '🎉 Tu retiro de {amount} TON se procesó correctamente.',
+  wd_chat_paid_2: '💰 Billetera: {wallet}',
+  wd_chat_paid_3: '🔗 Hash de transacción: {txHash}',
+  wd_chat_paid_4: '🙏 Gracias por formar parte de AUREVIX.',
+  wd_chat_default_1: 'Tu solicitud de retiro de {amount} TON se envió correctamente y está pendiente de revisión.',
+  wd_chat_default_2: '⏳ Tu retiro está en revisión.',
+  support_chat_1: '👋 El soporte de AUREVIX ha respondido a tu mensaje.',
+  support_chat_2: '📩 Abre Soporte AUREVIX en cualquier momento para leer la respuesta y continuar la conversación con nuestro equipo.',
+  support_chat_3: '✨ ¡Gracias por formar parte de AUREVIX!',
+  tx_type_all: 'Todo',
+  tx_type_mining: 'Minería',
+  tx_type_deposit: 'Depósito',
+  tx_type_plan: 'Compra de plan',
+  tx_type_swap: 'Intercambio',
+  tx_type_withdraw: 'Retiro',
+  tx_type_referral: 'Referidos',
+  tx_type_daily: 'Diario',
+  tx_type_spin: 'Giro',
+  tx_type_task: 'Tarea',
+  tx_status_completed: 'Completado',
+  tx_status_pending: 'Pendiente',
+  tx_status_approved: 'Aprobado',
+  tx_status_paid: 'Pagado',
+  tx_status_rejected: 'Rechazado',
+  tx_status_failed: 'Fallido',
+  tx_desc_daily_login: 'Bono de inicio diario',
+  tx_desc_daily_day: 'Recompensa diaria del día {day}',
+  tx_desc_mining: 'Recompensa de minería',
+  tx_desc_lucky_spin: 'Recompensa de Giro de la Suerte',
+  tx_desc_bonus_spin: 'Recompensa de giro bonus',
+  tx_desc_plan_purchase: 'Compra de plan: {plan}',
+  tx_desc_withdrawal_request: 'Solicitud de retiro',
+  tx_desc_deposit_confirmed: 'Depósito confirmado',
+  tx_desc_referral_bonus: 'Bono de referido',
+  tx_desc_task_completed: 'Tarea completada: {title}',
+  tx_desc_verification: 'Verificación de cuenta',
+  notif_welcome_title: 'Bienvenido a AUREVIX',
+  notif_welcome_body: 'Tu cuenta está lista. Conecta tu billetera TON para empezar a minar AVX automáticamente.',
+  notif_plan_activated_title: 'Plan de minería activado',
+  notif_plan_activated_body: 'Tu plan de minería {plan} está activo y la minería ha comenzado.',
+  notif_deposit_confirmed_title: 'Depósito confirmado',
+  notif_deposit_confirmed_body: 'Tu depósito de {amount} TON fue verificado y acreditado a tu saldo.',
+  notif_referral_reward_title: 'Recompensa de referido',
+  notif_referral_reward_body: 'Ganaste un bono de referido de {amount} TON por el depósito de tu amigo invitado.',
+  notif_bonus_spins_title: 'Giros bonus otorgados',
+  notif_bonus_spins_body: 'Recibiste {amount} giros bonus. ¡Reclámalos antes de que expiren!',
+  notif_support_reply_title: 'Respuesta de soporte',
+  task_join_announcements_title: 'Únete a los anuncios de AUREVIX',
+  task_join_announcements_desc: 'Mantente al día con las noticias oficiales de AUREVIX',
+  task_follow_x_title: 'Sigue a AUREVIX en X',
+  task_follow_x_desc: 'Sigue nuestra cuenta oficial en X',
+  err_telegram_feature: 'Abre AUREVIX en Telegram para usar esta función.',
+  err_unknown: 'Algo salió mal. Inténtalo de nuevo.',
+  err_insufficient_balance: 'Saldo insuficiente.',
+  err_insufficient_demo: 'Saldo demo insuficiente.',
+  err_already_claimed_today: 'La recompensa diaria ya fue reclamada hoy.',
+  err_wallet_connect: 'No se pudo conectar esta billetera. Inténtalo de nuevo.',
+  err_wallet_disconnect: 'No pudimos desconectar tu billetera en este momento.',
+  err_wallet_reconnect: 'Vuelve a conectar tu billetera e inténtalo de nuevo.',
+  err_verification_unavailable: 'Servicio de verificación no disponible. Inténtalo más tarde.',
+  err_verification_timeout: 'Se agotó el tiempo de verificación de Telegram. Inténtalo de nuevo.',
+  err_account_banned: 'Esta cuenta ha sido suspendida.',
+  err_load_failed: 'No se pudieron cargar los datos. Inténtalo de nuevo.',
+  err_request_timeout: 'La solicitud agotó el tiempo de espera. Inténtalo de nuevo.',
+  err_send_message: 'No se pudo enviar tu mensaje. Inténtalo de nuevo.',
+  countdown_d_h: '{days}d {hours}h',
+  countdown_h_m: '{hours}h {minutes}m',
+  countdown_m: '{minutes}m',
 };
 
 export type FaqItem = { q: string; a: string };
@@ -1724,6 +2199,45 @@ export const faqTranslations: Record<LangCode, FaqItem[]> = {
   en: faqsEn,
   ru: faqsRu,
   es: faqsEs,
+  hi: faqsHi,
+  id: faqsId,
+  'pt-BR': faqsPtBR,
+  fr: faqsFr,
+  vi: faqsVi,
+  de: faqsDe,
+  uk: faqsUk,
+  tr: faqsTr,
+  bn: faqsBn,
 };
 
-export const translations: Record<LangCode, Translations> = { en, ru, es };
+export const translations: Record<LangCode, Translations> = {
+  en,
+  ru,
+  es,
+  hi,
+  id,
+  'pt-BR': ptBR,
+  fr,
+  vi,
+  de,
+  uk,
+  tr,
+  bn,
+};
+
+export function resolveSupportedLang(code?: string | null): LangCode | null {
+  if (!code) return null;
+  const trimmed = code.trim();
+  if (!trimmed) return null;
+
+  const lower = trimmed.toLowerCase();
+  if (lower === 'pt-br' || lower === 'pt_br' || lower === 'pt' || lower.startsWith('pt-')) {
+    return 'pt-BR';
+  }
+
+  const base = lower.split(/[-_]/)[0];
+  if (base in translations) {
+    return base as LangCode;
+  }
+  return null;
+}

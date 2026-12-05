@@ -4,6 +4,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
 import { claimDailyReward, fetchTransactions } from '@/lib/api';
 import { formatBalance, formatDateTime, getAppDateKey } from '@/lib/format';
+import { translateApiError, translateTransactionDescription } from '@/lib/localizeDynamic';
 import { haptic } from '@/lib/telegram';
 import { Flame, Gift, Check, Calendar, ArrowLeft, Loader2 } from 'lucide-react';
 import type { Transaction } from '@/lib/supabase';
@@ -14,7 +15,7 @@ const REWARDS_PAGE_SIZE = 5;
 
 export function RewardsScreen({ onBack }: { onBack: () => void }) {
   const { profile, refresh } = useProfile();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { play } = useSound();
   const [claiming, setClaiming] = useState(false);
   const [claimedTodayOverride, setClaimedTodayOverride] = useState(false);
@@ -74,9 +75,9 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
     } else {
       haptic('error');
       play('error');
-      const claimError = data?.error || t.failed_claim;
-      setError(claimError);
-      if (claimError.toLowerCase().includes('already claimed')) {
+      const rawClaimError = data?.error || '';
+      setError(rawClaimError ? translateApiError(rawClaimError, t) : t.failed_claim);
+      if (rawClaimError.toLowerCase().includes('already claimed')) {
         setClaimedTodayOverride(true);
         await refresh();
       }
@@ -127,7 +128,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
                   : 'bg-navy-100/70 border-aurevix-silver/15 opacity-90'
               }`}
             >
-              <p className="text-[9px] text-gray-500 mb-1">D{day}</p>
+              <p className="text-[9px] text-gray-500 mb-1">{t.day_short}{day}</p>
               {isClaimed ? (
                 <Check size={16} className="text-emerald-400 mx-auto" />
               ) : (
@@ -205,7 +206,14 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
                   </div>
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-white">{t.rewards_daily_reward}</p>
-                    <p className="text-[10px] text-gray-500 truncate">{transaction.description ? transaction.description.replace(/\bMNX\b/g, 'AVX').replace(/\bMintrix\b/gi, 'AUREVIX') : ''} · {formatDateTime(transaction.created_at)}</p>
+                    <p className="text-[10px] text-gray-500 truncate">
+                      {translateTransactionDescription(
+                        transaction.description ? transaction.description.replace(/\bMNX\b/g, 'AVX').replace(/\bMintrix\b/gi, 'AUREVIX') : '',
+                        t,
+                        lang,
+                        transaction.type,
+                      )} · {formatDateTime(transaction.created_at, lang)}
+                    </p>
                   </div>
                 </div>
                 <span className="text-sm font-bold text-emerald-400 tabular-nums flex-shrink-0">+{formatBalance(transaction.amount)}</span>

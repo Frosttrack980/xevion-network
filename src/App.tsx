@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { ProfileProvider, useProfile } from '@/hooks/useProfile';
 import { WalletProvider, useWallet } from '@/hooks/useWallet';
-import { LanguageProvider } from '@/hooks/useLanguage';
+import { LanguageProvider, useLanguage } from '@/hooks/useLanguage';
 import { SoundProvider } from '@/hooks/useSound';
 import { ThemeProvider } from '@/hooks/useTheme';
+import { translateApiError } from '@/lib/localizeDynamic';
 import { BottomNav } from '@/components/BottomNav';
 import type { Screen } from '@/components/BottomNav';
 import { DesktopSidebar } from '@/components/DesktopSidebar';
@@ -53,6 +54,7 @@ function initialScreen(): Screen {
 }
 
 function AppContent() {
+  const { t } = useLanguage();
   const { profile, loading, error, refresh, updateProfile, syncMiningRate } = useProfile();
   const { connected } = useWallet();
   const [screen, setScreen] = useState<Screen>(initialScreen);
@@ -250,7 +252,7 @@ function AppContent() {
         <div className="text-center">
           <p className="font-display text-xl font-bold tracking-tight gradient-text">AUREVIX</p>
           <p className="mt-1 text-[11px] uppercase tracking-[0.18em] text-aurevix-silver/75">
-            Mine. Earn. Ascend.
+            {t.brand_tagline}
           </p>
         </div>
         <div className="relative h-1 w-28 overflow-hidden rounded-full bg-navy-100">
@@ -266,14 +268,15 @@ function AppContent() {
     const hasLaunchData = Boolean(getInitData());
     const showVerificationError = inTelegram && hasLaunchData && Boolean(error);
     const botUrl = APP_CONFIG.telegramBotUsername ? `https://t.me/${APP_CONFIG.telegramBotUsername}` : '';
+    const botHandle = getBotHandle();
 
     return (
       <div className="min-h-screen bg-gradient-animated flex flex-col items-center justify-center gap-5 px-6 text-center">
         <AurevixBrandLockup size={54} showTagline />
         <p className="text-gray-300 text-sm max-w-xs leading-relaxed">
           {showVerificationError
-            ? error
-            : `Please open this app through Telegram via ${getBotHandle()} to start earning.`}
+            ? translateApiError(error, t)
+            : t.open_in_telegram.replace('{bot}', botHandle)}
         </p>
         {showVerificationError ? (
           <button
@@ -281,7 +284,7 @@ function AppContent() {
             onClick={() => void refresh()}
             className="btn-aurevix-primary rounded-xl px-5 py-2.5 text-sm font-semibold"
           >
-            Try Again
+            {t.try_again}
           </button>
         ) : botUrl ? (
           <button
@@ -289,7 +292,7 @@ function AppContent() {
             onClick={() => openTelegramLink(botUrl)}
             className="btn-aurevix-primary rounded-xl px-5 py-2.5 text-sm font-semibold"
           >
-            Open {getBotHandle()}
+            {t.open_bot.replace('{bot}', botHandle)}
           </button>
         ) : null}
       </div>
@@ -304,7 +307,7 @@ function AppContent() {
         {!inTelegram && (
           <div className="bg-aurevix-electric/10 border-b border-aurevix-electric/20 px-4 py-2 flex items-center gap-2 justify-center">
             <Info size={14} className="text-aurevix-sky flex-shrink-0" />
-            <p className="text-[11px] font-medium text-aurevix-silver">Demo Mode — Open via Telegram for full features</p>
+            <p className="text-[11px] font-medium text-aurevix-silver">{t.demo_mode_banner}</p>
           </div>
         )}
       {renderVisitedScreen('dashboard', <DashboardScreen onNavigate={navigate} isActive={screen === 'dashboard'} />)}

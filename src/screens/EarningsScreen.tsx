@@ -4,6 +4,7 @@ import { useWallet } from '@/hooks/useWallet';
 import { useLanguage } from '@/hooks/useLanguage';
 import { fetchSwapHistory, fetchTransactions, fetchWithdrawalRequests } from '@/lib/api';
 import { formatBalance, formatDateTime } from '@/lib/format';
+import { translateTransactionDescription, translateTransactionStatus, translateTransactionType } from '@/lib/localizeDynamic';
 import { haptic } from '@/lib/telegram';
 import { useSound } from '@/hooks/useSound';
 import type { SwapTransaction, Transaction, WithdrawalRequest } from '@/lib/supabase';
@@ -39,7 +40,7 @@ const typeColors: Record<string, string> = {
 export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s: Screen) => void; isActive?: boolean }) {
   const { profile, miningRate } = useProfile();
   const { connected } = useWallet();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { play } = useSound();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [swapHistory, setSwapHistory] = useState<SwapTransaction[]>([]);
@@ -222,7 +223,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
                 : 'bg-navy-100/70 text-gray-400 border border-aurevix-silver/10 hover:text-aurevix-silver'
             }`}
           >
-            {f.charAt(0).toUpperCase() + f.slice(1)}
+            {translateTransactionType(f, t)}
           </button>
         ))}
       </div>
@@ -263,7 +264,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
                   <Icon size={18} className={color} />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-white">Swap</p>
+                  <p className="text-sm font-medium text-white">{t.tx_type_swap}</p>
                   <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 text-[11px] font-semibold tabular-nums sm:text-[12px]">
                     <span className={`min-w-0 truncate ${fromColor}`}>
                       {formatBalance(Number(swap.amount_in))} {fromToken}
@@ -274,8 +275,8 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
                     </span>
                   </div>
                   <div className="mt-1 flex min-w-0 items-center gap-2 text-[10px] text-gray-600">
-                    <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{formatDateTime(tx.created_at)}</span>
-                    {tx.status !== 'completed' && <span className="shrink-0 text-red-400">{tx.status}</span>}
+                    <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{formatDateTime(tx.created_at, lang)}</span>
+                    {tx.status !== 'completed' && <span className="shrink-0 text-red-400">{translateTransactionStatus(tx.status, t)}</span>}
                   </div>
                 </div>
                 <span className={`shrink-0 self-center whitespace-nowrap text-xs font-bold tabular-nums sm:text-sm ${tx.amount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
@@ -298,9 +299,14 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
                   <Icon size={18} className={color} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-white capitalize">{tx.type === 'plan' ? 'Plan purchase' : tx.type}</p>
-                  <p className="text-[10px] text-gray-500 break-all">
-                    {(tx.description ? tx.description.replace(/\bMNX\b/g, 'AVX').replace(/\bMintrix\b/gi, 'AUREVIX') : '')} - {formatDateTime(tx.created_at)}
+                  <p className="text-sm font-medium text-white">{translateTransactionType(tx.type, t)}</p>
+                  <p className="text-[10px] text-gray-500 break-words">
+                    {translateTransactionDescription(
+                      tx.description ? tx.description.replace(/\bMNX\b/g, 'AVX').replace(/\bMintrix\b/gi, 'AUREVIX') : '',
+                      t,
+                      lang,
+                      tx.type,
+                    )} - {formatDateTime(tx.created_at, lang)}
                   </p>
                   {tx.status !== 'completed' && (
                     <span className={`text-[10px] px-1.5 py-0.5 rounded mt-0.5 inline-block ${
@@ -310,7 +316,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
                       : tx.status === 'rejected' || tx.status === 'failed' ? 'bg-red-500/15 text-red-400'
                       : 'bg-gray-500/20 text-gray-400'
                     }`}>
-                      {tx.status}
+                      {translateTransactionStatus(tx.status, t)}
                     </span>
                   )}
                 </div>
