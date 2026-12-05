@@ -1981,7 +1981,7 @@ const faqsEn: FaqItem[] = [
   },
   {
     q: 'How does automatic mining work?',
-    a: 'Mining runs automatically while your TON wallet is connected. Your rate comes from your active plan; accounts without a paid plan use the Free plan rate of 0.05 AVX per day. The app shows a live estimate, while earnings are credited by the server. If you leave the app and return later, the elapsed mining time is credited when the next claim is made.',
+    a: 'Mining runs automatically while your TON wallet is connected. Your rate comes from your active plan; accounts without a paid plan use the Free plan rate of 0.05 AVX per day. Mining continues to accumulate while your TON wallet remains connected, even when you leave the app. Your accumulated earnings are credited when you return to the app.',
   },
   {
     q: 'What mining plans are available?',
@@ -2017,7 +2017,7 @@ const faqsEn: FaqItem[] = [
   },
   {
     q: 'What wallet can I use?',
-    a: 'Use a TON-compatible wallet that supports TON Connect, such as Tonkeeper, MyTonWallet, or another compatible wallet. The same connected wallet can be used for TON deposits, swaps, and withdrawal requests.',
+    a: 'Use a TON-compatible wallet that supports TON Connect, such as Tonkeeper, MyTonWallet, or another compatible wallet. Your connected wallet is used for TON deposits and withdrawal requests.',
   },
   {
     q: 'How do I connect or disconnect my wallet?',
@@ -2033,11 +2033,11 @@ const faqsEn: FaqItem[] = [
   },
   {
     q: 'How does Spin & Win work?',
-    a: 'You receive one regular spin per day. The wheel selects a prize from the available AVX rewards and credits it to your account. Bonus spins, when available, can be used in addition to the regular daily spin — claim them from the Spin screen when a grant appears, and each bonus spin is marked in Spin History. Some members may be granted special spin access that guarantees a big-tier prize on both regular and bonus spins. Spin History shows each result, whether it was a bonus spin, and its credit status.',
+    a: 'You receive one regular spin per day. The wheel selects a prize from the available AVX rewards and credits it to your account. Bonus spins, when available, can be used in addition to the regular daily spin — claim them from the Spin screen when a grant appears, and each bonus spin is marked in Spin History. Spin History shows each result, whether it was a bonus spin, and its credit status.',
   },
   {
     q: 'What are tasks?',
-    a: `Tasks are activities published by AUREVIX, such as joining our official channel ${OFFICIAL_CHANNEL} or completing a social action. Open Tasks to see the current list, follow the task link when provided, and claim the displayed AVX reward. Channel-join tasks are verified automatically — you must actually join the channel before the reward is credited. Completed tasks are marked as done and cannot be claimed again.`,
+    a: 'Tasks are activities published by AUREVIX, such as joining our official channel @AurevixEarn or completing a social action. Open the Tasks section to view available tasks, follow the provided link when required, and claim the displayed AVX or TON reward. Channel-join tasks are verified automatically, so you must actually join the channel before the reward can be credited. Once completed, a task is marked as completed and cannot be claimed again.',
   },
   {
     q: 'Where can I get help?',
@@ -2056,7 +2056,7 @@ const faqsRu: FaqItem[] = [
   },
   {
     q: 'Как работает автоматический майнинг?',
-    a: 'Майнинг работает автоматически, пока ваш TON-кошелёк подключён. Скорость зависит от вашего тарифа; аккаунты без платного тарифа используют бесплатный тариф — 0.05 AVX в день. Приложение показывает примерную оценку, а начисления производятся сервером. Если вы покинули приложение и вернулись позже, прошедшее время майнинга зачисляется при следующем клейме.',
+    a: 'Майнинг работает автоматически, пока ваш TON-кошелёк подключён. Скорость зависит от вашего тарифа; аккаунты без платного тарифа используют бесплатный тариф — 0.05 AVX в день. Майнинг продолжает накапливаться, пока ваш TON-кошелёк остаётся подключённым, даже когда вы покидаете приложение. Накопленный доход зачисляется, когда вы возвращаетесь в приложение.',
   },
   {
     q: 'Какие тарифы майнинга доступны?',
@@ -2092,7 +2092,7 @@ const faqsRu: FaqItem[] = [
   },
   {
     q: 'Какой кошелёк можно использовать?',
-    a: 'Используйте TON-совместимый кошелёк с поддержкой TON Connect, например Tonkeeper, MyTonWallet или другой совместимый кошелёк. Подключённый кошелёк используется для пополнений TON, обмена и заявок на вывод.',
+    a: 'Используйте TON-совместимый кошелёк с поддержкой TON Connect, например Tonkeeper, MyTonWallet или другой совместимый кошелёк. Подключённый кошелёк используется для пополнений в TON и заявок на вывод.',
   },
   {
     q: 'Как подключить или отключить кошелёк?',
@@ -2108,11 +2108,11 @@ const faqsRu: FaqItem[] = [
   },
   {
     q: 'Как работает колесо удачи?',
-    a: 'Вы получаете одно бесплатное вращение в день. Колесо выбирает приз из доступных наград AVX и зачисляет его на ваш аккаунт. Бонусные вращения, если доступны, можно использовать в дополнение к ежедневному — заберите их на экране колеса при появлении, и каждое бонусное вращение отмечается в истории. Некоторым участникам может быть предоставлен специальный доступ, гарантирующий крупный приз как на обычных, так и на бонусных вращениях. История вращений показывает каждый результат, было ли оно бонусным, и статус зачисления.',
+    a: 'Вы получаете одно бесплатное вращение в день. Колесо выбирает приз из доступных наград AVX и зачисляет его на ваш аккаунт. Бонусные вращения, если доступны, можно использовать в дополнение к ежедневному — заберите их на экране колеса при появлении, и каждое бонусное вращение отмечается в истории. История вращений показывает каждый результат, было ли оно бонусным, и статус зачисления.',
   },
   {
     q: 'Что такое задания?',
-    a: `Задания — это мероприятия от AUREVIX, например вступление в наш официальный канал ${OFFICIAL_CHANNEL} или выполнение социального действия. Откройте Задания, чтобы увидеть список, перейдите по ссылке задания и получите указанную награду AVX. Задания на вступление в канал проверяются автоматически — нужно действительно вступить в канал до начисления. Выполненные задания отмечены и не могут быть получены снова.`,
+    a: 'Задания — это активности, публикуемые AUREVIX, например подписка на наш официальный канал @AurevixEarn или выполнение социального действия. Откройте раздел «Задания», чтобы посмотреть доступные задания, перейдите по указанной ссылке при необходимости и получите указанную награду в AVX или TON. Задания на вступление в канал проверяются автоматически, поэтому вы должны действительно подписаться на канал, прежде чем награда будет зачислена. После выполнения задание отмечается как выполненное, и получить награду за него повторно нельзя.',
   },
   {
     q: 'Где получить помощь?',
@@ -2131,7 +2131,7 @@ const faqsEs: FaqItem[] = [
   },
   {
     q: '¿Cómo funciona la minería automática?',
-    a: 'La minería funciona automáticamente mientras tu billetera TON esté conectada. Tu tasa proviene de tu plan activo; las cuentas sin plan pago usan la tasa del Plan Gratis de 0.05 AVX por día. La app muestra una estimación en vivo, mientras que las ganancias son acreditadas por el servidor. Si sales de la app y vuelves más tarde, el tiempo de minería transcurrido se acredita en el próximo reclamo.',
+    a: 'La minería funciona automáticamente mientras tu billetera TON esté conectada. Tu tasa proviene de tu plan activo; las cuentas sin plan pago usan la tasa del Plan Gratis de 0.05 AVX por día. La minería sigue acumulándose mientras tu billetera TON permanezca conectada, incluso cuando sales de la app. Tus ganancias acumuladas se acreditan cuando regresas a la app.',
   },
   {
     q: '¿Qué planes de minería están disponibles?',
@@ -2167,7 +2167,7 @@ const faqsEs: FaqItem[] = [
   },
   {
     q: '¿Qué billetera puedo usar?',
-    a: 'Usa una billetera compatible con TON que soporte TON Connect, como Tonkeeper, MyTonWallet u otra billetera compatible. La misma billetera conectada se puede usar para depósitos TON, intercambios y solicitudes de retiro.',
+    a: 'Usa una billetera compatible con TON que soporte TON Connect, como Tonkeeper, MyTonWallet u otra billetera compatible. Tu billetera conectada se utiliza para depósitos en TON y solicitudes de retiro.',
   },
   {
     q: '¿Cómo conecto o desconecto mi billetera?',
@@ -2183,11 +2183,11 @@ const faqsEs: FaqItem[] = [
   },
   {
     q: '¿Cómo funciona el Giro de la Suerte?',
-    a: 'Recibes un giro regular por día. La rueda selecciona un premio de las recompensas AVX disponibles y lo acredita a tu cuenta. Giros bonus, cuando están disponibles, se pueden usar además del giro diario regular — reclámalos desde la pantalla del giro cuando aparezca una asignación, y cada giro bonus se marca en el Historial de Giros. Algunos miembros pueden recibir acceso especial que garantiza un premio grande tanto en giros regulares como bonus. El Historial de Giros muestra cada resultado, si fue un giro bonus, y su estado de acreditación.',
+    a: 'Recibes un giro regular por día. La rueda selecciona un premio de las recompensas AVX disponibles y lo acredita a tu cuenta. Giros bonus, cuando están disponibles, se pueden usar además del giro diario regular — reclámalos desde la pantalla del giro cuando aparezca una asignación, y cada giro bonus se marca en el Historial de Giros. El Historial de Giros muestra cada resultado, si fue un giro bonus, y su estado de acreditación.',
   },
   {
     q: '¿Qué son las tareas?',
-    a: `Las tareas son actividades publicadas por AUREVIX, como unirse a nuestro canal oficial ${OFFICIAL_CHANNEL} o completar una acción social. Abre Tareas para ver la lista actual, sigue el enlace de la tarea cuando se proporcione, y reclama la recompensa AVX mostrada. Las tareas de unión al canal se verifican automáticamente — debes unirte realmente al canal antes de que se acredite la recompensa. Las tareas completadas se marcan como hechas y no se pueden reclamar otra vez.`,
+    a: 'Las tareas son actividades publicadas por AUREVIX, como unirte a nuestro canal oficial @AurevixEarn o completar una acción social. Abre la sección Tareas para ver las tareas disponibles, sigue el enlace proporcionado cuando sea necesario y reclama la recompensa en AVX o TON mostrada. Las tareas de unión a canal se verifican automáticamente, por lo que debes unirte realmente al canal antes de que se pueda acreditar la recompensa. Una vez completada, la tarea se marca como completada y no se puede volver a reclamar.',
   },
   {
     q: '¿Dónde puedo obtener ayuda?',

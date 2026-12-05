@@ -490,7 +490,7 @@ export const faqsVi: FaqItem[] = [
   },
   {
     q: 'Đào tự động hoạt động như thế nào?',
-    a: 'Quá trình đào chạy tự động khi ví TON của bạn được kết nối. Tốc độ dựa trên gói đang hoạt động; tài khoản chưa có gói trả phí sử dụng tốc độ Gói Miễn phí 0.05 AVX mỗi ngày. Ứng dụng hiển thị ước tính trực tiếp, trong khi thu nhập do máy chủ cộng dồn. Nếu bạn thoát ứng dụng và quay lại sau, thời gian đào đã trôi qua sẽ được cộng vào lần nhận tiếp theo.',
+    a: 'Quá trình đào chạy tự động khi ví TON của bạn được kết nối. Tốc độ dựa trên gói đang hoạt động; tài khoản chưa có gói trả phí sử dụng tốc độ Gói Miễn phí 0.05 AVX mỗi ngày. Quá trình đào vẫn tiếp tục tích lũy khi ví TON của bạn còn kết nối, ngay cả khi bạn rời khỏi ứng dụng. Phần thu nhập đã tích lũy sẽ được cộng khi bạn quay lại ứng dụng.',
   },
   {
     q: 'Hiện có những gói đào nào?',
@@ -526,7 +526,7 @@ export const faqsVi: FaqItem[] = [
   },
   {
     q: 'Tôi có thể dùng ví nào?',
-    a: 'Sử dụng ví tương thích TON hỗ trợ TON Connect như Tonkeeper, MyTonWallet hoặc ví tương thích khác. Cùng một ví đã kết nối có thể dùng cho nạp TON, hoán đổi và yêu cầu rút tiền.',
+    a: 'Sử dụng ví tương thích TON hỗ trợ TON Connect như Tonkeeper, MyTonWallet hoặc ví tương thích khác. Ví đã kết nối của bạn được dùng cho các khoản nạp TON và yêu cầu rút tiền.',
   },
   {
     q: 'Làm thế nào để kết nối hoặc ngắt kết nối ví?',
@@ -542,11 +542,11 @@ export const faqsVi: FaqItem[] = [
   },
   {
     q: 'Vòng Quay May Mắn hoạt động ra sao?',
-    a: 'Bạn nhận một lượt quay thường mỗi ngày. Vòng quay chọn một giải từ các phần thưởng AVX khả dụng và cộng vào tài khoản. Lượt quay thưởng (khi có) dùng thêm ngoài lượt hàng ngày — hãy nhận tại màn hình Quay khi có thông báo, và mỗi lượt quay thưởng đều được ghi chú trong Lịch sử Quay. Một số thành viên có thể được cấp quyền quay đặc biệt đảm bảo giải lớn ở cả lượt thường và lượt thưởng.',
+    a: 'Bạn nhận một lượt quay thường mỗi ngày. Vòng quay chọn một giải từ các phần thưởng AVX khả dụng và cộng vào tài khoản. Lượt quay thưởng (khi có) dùng thêm ngoài lượt hàng ngày — hãy nhận tại màn hình Quay khi có thông báo, và mỗi lượt quay thưởng đều được ghi chú trong Lịch sử Quay.',
   },
   {
     q: 'Nhiệm vụ là gì?',
-    a: `Nhiệm vụ là các hoạt động do AUREVIX phát hành, như tham gia kênh chính thức ${OFFICIAL_CHANNEL} hoặc hoàn thành tương tác xã hội. Mở Nhiệm vụ để xem danh sách hiện tại, truy cập liên kết và nhận phần thưởng AVX hiển thị. Nhiệm vụ tham gia kênh được xác minh tự động — bạn phải thực sự tham gia kênh trước khi phần thưởng được cộng. Nhiệm vụ đã hoàn thành sẽ được đánh dấu xong và không thể nhận lại.`,
+    a: 'Nhiệm vụ là các hoạt động do AUREVIX phát hành, chẳng hạn như tham gia kênh chính thức @AurevixEarn của chúng tôi hoặc hoàn thành một hành động xã hội. Mở mục Nhiệm vụ để xem các nhiệm vụ hiện có, truy cập liên kết được cung cấp khi cần và nhận phần thưởng AVX hoặc TON hiển thị. Nhiệm vụ tham gia kênh được xác minh tự động, vì vậy bạn phải thực sự tham gia kênh trước khi phần thưởng có thể được cộng. Sau khi hoàn thành, nhiệm vụ được đánh dấu là đã hoàn thành và không thể nhận lại.',
   },
   {
     q: 'Tôi có thể nhận trợ giúp ở đâu?',

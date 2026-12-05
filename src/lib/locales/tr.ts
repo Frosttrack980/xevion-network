@@ -490,7 +490,7 @@ export const faqsTr: FaqItem[] = [
   },
   {
     q: 'Otomatik madencilik nasıl çalışır?',
-    a: 'TON cüzdanınız bağlı olduğu sürece madencilik otomatik çalışır. Hızınız aktif planınızdan gelir; ücretli planı olmayan hesaplar günlük 0.05 AVX olan Ücretsiz Plan hızını kullanır. Uygulama canlı bir tahmin gösterir, kazançlar ise sunucu tarafından eklenir. Uygulamadan çıkıp daha sonra dönerseniz geçen madencilik süresi bir sonraki işlemde hesabınıza yansıtılır.',
+    a: 'TON cüzdanınız bağlı olduğu sürece madencilik otomatik çalışır. Hızınız aktif planınızdan gelir; ücretli planı olmayan hesaplar günlük 0.05 AVX olan Ücretsiz Plan hızını kullanır. TON cüzdanınız bağlı kaldığı sürece, uygulamadan çıktığınızda bile madencilik birikmeye devam eder. Biriken kazançlarınız uygulamaya geri döndüğünüzde hesabınıza eklenir.',
   },
   {
     q: 'Hangi madencilik planları mevcut?',
@@ -526,7 +526,7 @@ export const faqsTr: FaqItem[] = [
   },
   {
     q: 'Hangi cüzdanı kullanabilirim?',
-    a: 'Tonkeeper, MyTonWallet veya başka bir uyumlu cüzdan gibi TON Connect destekleyen TON uyumlu bir cüzdan kullanın. Aynı bağlı cüzdan TON yatırma, takas ve çekim talepleri için kullanılabilir.',
+    a: 'Tonkeeper, MyTonWallet veya başka bir uyumlu cüzdan gibi TON Connect destekleyen TON uyumlu bir cüzdan kullanın. Bağlı cüzdanınız TON yatırma işlemleri ve çekim talepleri için kullanılır.',
   },
   {
     q: 'Cüzdanımı nasıl bağlarım veya bağlantısını keserim?',
@@ -542,11 +542,11 @@ export const faqsTr: FaqItem[] = [
   },
   {
     q: 'Şans Çarkı nasıl çalışır?',
-    a: 'Günde bir normal çevirme hakkı alırsınız. Çark mevcut AVX ödüllerinden birini seçer ve hesabınıza ekler. Bonus çevirmeler mevcut olduğunda günlük çevirmeye ek olarak kullanılabilir — bir hak göründüğünde Çark ekranından alın. Bazı üyelere hem normal hem de bonus çevirmelerde büyük ödül garantileyen özel erişim tanımlanabilir.',
+    a: 'Günde bir normal çevirme hakkı alırsınız. Çark mevcut AVX ödüllerinden birini seçer ve hesabınıza ekler. Bonus çevirmeler mevcut olduğunda günlük çevirmeye ek olarak kullanılabilir — bir hak göründüğünde Çark ekranından alın.',
   },
   {
     q: 'Görevler nedir?',
-    a: `Görevler, resmi kanalımız ${OFFICIAL_CHANNEL}’a katılmak veya sosyal bir işlemi tamamlamak gibi AUREVIX tarafından yayınlanan etkinliklerdir. Mevcut listeyi görmek için Görevler’i açın, bağlantıyı takip edin ve gösterilen AVX ödülünü alın. Kanal katılma görevleri otomatik doğrulanır — ödül eklenmeden önce gerçekten kanala katılmış olmanız gerekir. Tamamlanan görevler işaretlenir ve tekrar alınamaz.`,
+    a: 'Görevler, resmi kanalımız @AurevixEarn’a katılmak veya bir sosyal işlemi tamamlamak gibi AUREVIX tarafından yayınlanan etkinliklerdir. Mevcut görevleri görüntülemek için Görevler bölümünü açın, gerektiğinde verilen bağlantıyı takip edin ve gösterilen AVX veya TON ödülünü alın. Kanala katılma görevleri otomatik olarak doğrulanır; bu nedenle ödülün hesabınıza eklenebilmesi için kanala gerçekten katılmış olmanız gerekir. Tamamlanan bir görev tamamlandı olarak işaretlenir ve tekrar alınamaz.',
   },
   {
     q: 'Nereden yardım alabilirim?',

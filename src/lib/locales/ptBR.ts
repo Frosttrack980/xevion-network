@@ -490,7 +490,7 @@ export const faqsPtBR: FaqItem[] = [
   },
   {
     q: 'Como funciona a mineração automática?',
-    a: 'A mineração funciona automaticamente enquanto sua carteira TON estiver conectada. Sua taxa vem do seu plano ativo; contas sem plano pago usam a taxa do Plano Grátis de 0.05 AVX por dia. O app mostra uma estimativa ao vivo, enquanto os ganhos são creditados pelo servidor. Se você sair do app e voltar depois, o tempo decorrido é creditado no próximo resgate.',
+    a: 'A mineração funciona automaticamente enquanto sua carteira TON estiver conectada. Sua taxa vem do seu plano ativo; contas sem plano pago usam a taxa do Plano Grátis de 0.05 AVX por dia. A mineração continua acumulando enquanto sua carteira TON permanecer conectada, mesmo quando você sai do app. Seus ganhos acumulados são creditados quando você retorna ao app.',
   },
   {
     q: 'Quais planos de mineração estão disponíveis?',
@@ -526,7 +526,7 @@ export const faqsPtBR: FaqItem[] = [
   },
   {
     q: 'Qual carteira posso usar?',
-    a: 'Use uma carteira compatível com TON que suporte TON Connect, como Tonkeeper, MyTonWallet ou outra carteira compatível. A mesma carteira conectada pode ser usada para depósitos em TON, trocas e solicitações de saque.',
+    a: 'Use uma carteira compatível com TON que suporte TON Connect, como Tonkeeper, MyTonWallet ou outra carteira compatível. Sua carteira conectada é usada para depósitos em TON e solicitações de saque.',
   },
   {
     q: 'Como conecto ou desconecto minha carteira?',
@@ -542,11 +542,11 @@ export const faqsPtBR: FaqItem[] = [
   },
   {
     q: 'Como funciona o Giro da Sorte?',
-    a: 'Você recebe um giro regular por dia. A roleta seleciona um prêmio entre as recompensas AVX disponíveis e credita na sua conta. Giros bônus, quando disponíveis, podem ser usados além do giro diário regular — resgate-os na tela de Giro quando aparecerem, e cada giro bônus fica marcado no Histórico de Giros. Alguns membros podem receber acesso especial que garante um prêmio maior tanto nos giros regulares quanto nos bônus.',
+    a: 'Você recebe um giro regular por dia. A roleta seleciona um prêmio entre as recompensas AVX disponíveis e credita na sua conta. Giros bônus, quando disponíveis, podem ser usados além do giro diário regular — resgate-os na tela de Giro quando aparecerem, e cada giro bônus fica marcado no Histórico de Giros.',
   },
   {
     q: 'O que são tarefas?',
-    a: `Tarefas são atividades publicadas pela AUREVIX, como entrar no nosso canal oficial ${OFFICIAL_CHANNEL} ou concluir uma ação social. Abra Tarefas para ver a lista atual, acesse o link fornecido e resgate a recompensa em AVX exibida. Tarefas de entrada em canal são verificadas automaticamente — você deve realmente entrar no canal antes que a recompensa seja creditada. Tarefas concluídas ficam marcadas como feitas e não podem ser resgatadas novamente.`,
+    a: 'Tarefas são atividades publicadas pela AUREVIX, como entrar no nosso canal oficial @AurevixEarn ou concluir uma ação social. Abra a seção Tarefas para ver as tarefas disponíveis, acesse o link fornecido quando necessário e resgate a recompensa em AVX ou TON exibida. Tarefas de entrada em canal são verificadas automaticamente, portanto você precisa realmente entrar no canal antes que a recompensa seja creditada. Após concluída, a tarefa é marcada como concluída e não pode ser resgatada novamente.',
   },
   {
     q: 'Onde posso obter ajuda?',

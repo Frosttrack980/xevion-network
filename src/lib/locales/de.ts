@@ -490,7 +490,7 @@ export const faqsDe: FaqItem[] = [
   },
   {
     q: 'Wie funktioniert das automatische Mining?',
-    a: 'Das Mining läuft automatisch, solange deine TON-Wallet verbunden ist. Deine Rate ergibt sich aus deinem aktiven Tarif; Konten ohne bezahlten Tarif nutzen den Gratis-Tarif mit 0.05 AVX pro Tag. Die App zeigt eine Live-Schätzung, während die Erträge serverseitig gutgeschrieben werden. Wenn du die App verlässt und später zurückkehrst, wird die verstrichene Mining-Zeit bei der nächsten Gutschrift berücksichtigt.',
+    a: 'Das Mining läuft automatisch, solange deine TON-Wallet verbunden ist. Deine Rate ergibt sich aus deinem aktiven Tarif; Konten ohne bezahlten Tarif nutzen den Gratis-Tarif mit 0.05 AVX pro Tag. Das Mining sammelt sich weiter an, solange deine TON-Wallet verbunden bleibt – selbst wenn du die App verlässt. Deine angesammelten Erträge werden gutgeschrieben, sobald du in die App zurückkehrst.',
   },
   {
     q: 'Welche Mining-Tarife sind verfügbar?',
@@ -526,7 +526,7 @@ export const faqsDe: FaqItem[] = [
   },
   {
     q: 'Welche Wallet kann ich verwenden?',
-    a: 'Verwende eine TON-kompatible Wallet mit TON-Connect-Unterstützung, wie Tonkeeper, MyTonWallet oder eine andere kompatible Wallet. Dieselbe verbundene Wallet kann für TON-Einzahlungen, Tauschvorgänge und Auszahlungsanträge genutzt werden.',
+    a: 'Verwende eine TON-kompatible Wallet mit TON-Connect-Unterstützung, wie Tonkeeper, MyTonWallet oder eine andere kompatible Wallet. Deine verbundene Wallet wird für TON-Einzahlungen und Auszahlungsanträge verwendet.',
   },
   {
     q: 'Wie verbinde oder trenne ich meine Wallet?',
@@ -542,11 +542,11 @@ export const faqsDe: FaqItem[] = [
   },
   {
     q: 'Wie funktioniert das Glücksrad?',
-    a: 'Du erhältst einen regulären Dreh pro Tag. Das Rad wählt einen Preis aus den verfügbaren AVX-Belohnungen aus und schreibt ihn deinem Konto gut. Bonus-Drehs können zusätzlich zum täglichen Dreh genutzt werden — hole sie im Glücksrad-Bereich ab, sobald ein Bonus erscheint. Einige Mitglieder erhalten besonderen Zugang, der sowohl bei regulären als auch bei Bonus-Drehs einen großen Gewinn garantiert.',
+    a: 'Du erhältst einen regulären Dreh pro Tag. Das Rad wählt einen Preis aus den verfügbaren AVX-Belohnungen aus und schreibt ihn deinem Konto gut. Bonus-Drehs können zusätzlich zum täglichen Dreh genutzt werden — hole sie im Glücksrad-Bereich ab, sobald ein Bonus erscheint.',
   },
   {
     q: 'Was sind Aufgaben?',
-    a: `Aufgaben sind Aktivitäten von AUREVIX, wie der Beitritt zu unserem offiziellen Kanal ${OFFICIAL_CHANNEL} oder eine Social-Aktion. Öffne Aufgaben, folge dem Link und hole die angezeigte AVX-Belohnung ab. Kanal-Aufgaben werden automatisch verifiziert — du musst dem Kanal tatsächlich beigetreten sein, bevor die Gutschrift erfolgt. Erledigte Aufgaben können nicht erneut abgeholt werden.`,
+    a: 'Aufgaben sind Aktivitäten, die von AUREVIX veröffentlicht werden, wie der Beitritt zu unserem offiziellen Kanal @AurevixEarn oder das Abschließen einer Social-Aktion. Öffne den Bereich Aufgaben, um verfügbare Aufgaben anzuzeigen, folge bei Bedarf dem angegebenen Link und hole die angezeigte AVX- oder TON-Belohnung ab. Kanal-Beitrittsaufgaben werden automatisch verifiziert, daher musst du dem Kanal tatsächlich beigetreten sein, bevor die Belohnung gutgeschrieben werden kann. Nach Abschluss wird eine Aufgabe als abgeschlossen markiert und kann nicht erneut beansprucht werden.',
   },
   {
     q: 'Wo bekomme ich Hilfe?',

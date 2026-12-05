@@ -5548,6 +5548,110 @@ describe('12-Language AUREVIX i18n System & Dynamic Localization', () => {
     expect(adminScreenSrc).not.toContain('useLanguage');
     expect(adminReferralSrc).not.toContain('useLanguage');
   });
+
+  test('automatic mining and Spin & Win FAQ entries reflect updated wording across all 12 languages without duplicates', () => {
+    expect(faqTranslations.en[2].q).toBe('How does automatic mining work?');
+    expect(faqTranslations.en[2].a).toBe(
+      'Mining runs automatically while your TON wallet is connected. Your rate comes from your active plan; accounts without a paid plan use the Free plan rate of 0.05 AVX per day. Mining continues to accumulate while your TON wallet remains connected, even when you leave the app. Your accumulated earnings are credited when you return to the app.',
+    );
+    expect(faqTranslations.en[15].q).toBe('How does Spin & Win work?');
+    expect(faqTranslations.en[15].a).toBe(
+      'You receive one regular spin per day. The wheel selects a prize from the available AVX rewards and credits it to your account. Bonus spins, when available, can be used in addition to the regular daily spin — claim them from the Spin screen when a grant appears, and each bonus spin is marked in Spin History. Spin History shows each result, whether it was a bonus spin, and its credit status.',
+    );
+
+    const removedSpinPhrases = [
+      'special spin access',
+      'big-tier prize',
+      'специальный доступ',
+      'гарантирующий крупный приз',
+      'acceso especial',
+      'विशेष स्पिन एक्सेस',
+      'akses putaran khusus',
+      'acesso especial',
+      'accès spécial',
+      'quyền quay đặc biệt',
+      'besonderen Zugang',
+      'спеціальний доступ',
+      'özel erişim',
+      'বিশেষ স্পিন অ্যাক্সেস',
+    ];
+
+    const removedMiningPhrases = [
+      'live estimate',
+      'elapsed mining time',
+      'примерную оценку',
+      'следующем клейме',
+      'estimación en vivo',
+      'लाइव अनुमान',
+      'perkiraan langsung',
+      'estimativa ao vivo',
+      'estimation en direct',
+      'ước tính trực tiếp',
+      'Live-Schätzung',
+      'живу оцінку',
+      'canlı bir tahmin',
+      'লাইভ অনুমান',
+    ];
+
+    for (const code of EXPECTED_ORDER) {
+      const faqs = faqTranslations[code];
+      expect(faqs).toHaveLength(faqTranslations.en.length);
+      const uniqueQuestions = new Set(faqs.map((item) => item.q));
+      expect(uniqueQuestions.size).toBe(faqs.length);
+
+      const miningFaq = faqs[2];
+      const spinFaq = faqs[15];
+      expect(miningFaq.a).toMatch(/0\.05 AVX|০\.০৫ AVX/);
+      for (const phrase of removedMiningPhrases) {
+        expect(miningFaq.a.toLowerCase()).not.toContain(phrase.toLowerCase());
+      }
+      for (const phrase of removedSpinPhrases) {
+        expect(spinFaq.a.toLowerCase()).not.toContain(phrase.toLowerCase());
+      }
+    }
+  });
+
+  test('wallet and tasks FAQ entries reflect updated wording across all 12 languages without duplicates', () => {
+    expect(faqTranslations.en[11].q).toBe('What wallet can I use?');
+    expect(faqTranslations.en[11].a).toBe(
+      'Use a TON-compatible wallet that supports TON Connect, such as Tonkeeper, MyTonWallet, or another compatible wallet. Your connected wallet is used for TON deposits and withdrawal requests.',
+    );
+    expect(faqTranslations.en[16].q).toBe('What are tasks?');
+    expect(faqTranslations.en[16].a).toBe(
+      'Tasks are activities published by AUREVIX, such as joining our official channel @AurevixEarn or completing a social action. Open the Tasks section to view available tasks, follow the provided link when required, and claim the displayed AVX or TON reward. Channel-join tasks are verified automatically, so you must actually join the channel before the reward can be credited. Once completed, a task is marked as completed and cannot be claimed again.',
+    );
+
+    const removedWalletSwapPhrases = [
+      'swaps',
+      'обмена',
+      'intercambios',
+      'स्वैप',
+      'swap',
+      'trocas',
+      'échanges',
+      'hoán đổi',
+      'Tauschvorgänge',
+      'обміну',
+      'takas',
+      'সোয়াপ',
+    ];
+
+    for (const code of EXPECTED_ORDER) {
+      const faqs = faqTranslations[code];
+      expect(faqs).toHaveLength(faqTranslations.en.length);
+      const walletFaq = faqs[11];
+      const tasksFaq = faqs[16];
+
+      expect(walletFaq.a).toMatch(/TON[- ]Connect/);
+      for (const phrase of removedWalletSwapPhrases) {
+        expect(walletFaq.a.toLowerCase()).not.toContain(phrase.toLowerCase());
+      }
+
+      expect(tasksFaq.a).toContain('@AurevixEarn');
+      expect(tasksFaq.a).toContain('AVX');
+      expect(tasksFaq.a).toContain('TON');
+    }
+  });
 });
 
 

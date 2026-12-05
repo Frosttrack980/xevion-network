@@ -490,7 +490,7 @@ export const faqsId: FaqItem[] = [
   },
   {
     q: 'Bagaimana cara kerja mining otomatis?',
-    a: 'Mining berjalan otomatis selama dompet TON Anda terhubung. Tarif Anda berasal dari paket aktif; akun tanpa paket berbayar menggunakan tarif Paket Gratis sebesar 0.05 AVX per hari. Aplikasi menampilkan perkiraan langsung, sedangkan pendapatan dikreditkan oleh server. Jika Anda menutup aplikasi dan kembali lagi nanti, waktu mining yang berlalu akan dikreditkan saat klaim berikutnya.',
+    a: 'Mining berjalan otomatis selama dompet TON Anda terhubung. Tarif Anda berasal dari paket aktif; akun tanpa paket berbayar menggunakan tarif Paket Gratis sebesar 0.05 AVX per hari. Mining terus terakumulasi selama dompet TON Anda tetap terhubung, bahkan saat Anda keluar dari aplikasi. Pendapatan yang terkumpul akan dikreditkan saat Anda kembali ke aplikasi.',
   },
   {
     q: 'Paket mining apa saja yang tersedia?',
@@ -526,7 +526,7 @@ export const faqsId: FaqItem[] = [
   },
   {
     q: 'Dompet apa yang bisa saya gunakan?',
-    a: 'Gunakan dompet yang kompatibel dengan TON dan mendukung TON Connect, seperti Tonkeeper, MyTonWallet, atau dompet kompatibel lainnya. Dompet yang sama dapat digunakan untuk deposit TON, swap, dan permintaan penarikan.',
+    a: 'Gunakan dompet yang kompatibel dengan TON dan mendukung TON Connect, seperti Tonkeeper, MyTonWallet, atau dompet kompatibel lainnya. Dompet Anda yang terhubung digunakan untuk deposit TON dan permintaan penarikan.',
   },
   {
     q: 'Bagaimana cara menghubungkan atau memutuskan dompet saya?',
@@ -542,11 +542,11 @@ export const faqsId: FaqItem[] = [
   },
   {
     q: 'Bagaimana cara kerja Putar & Menang?',
-    a: 'Anda menerima satu putaran reguler per hari. Roda memilih hadiah dari hadiah AVX yang tersedia dan mengkreditkannya ke akun Anda. Putaran bonus, jika tersedia, dapat digunakan sebagai tambahan putaran harian reguler — klaim dari layar Putar saat muncul, dan setiap putaran bonus ditandai di Riwayat Putaran. Beberapa anggota dapat diberikan akses putaran khusus yang menjamin hadiah tingkat besar baik pada putaran reguler maupun bonus. Riwayat Putaran menampilkan setiap hasil, status bonus, dan status kreditnya.',
+    a: 'Anda menerima satu putaran reguler per hari. Roda memilih hadiah dari hadiah AVX yang tersedia dan mengkreditkannya ke akun Anda. Putaran bonus, jika tersedia, dapat digunakan sebagai tambahan putaran harian reguler — klaim dari layar Putar saat muncul, dan setiap putaran bonus ditandai di Riwayat Putaran. Riwayat Putaran menampilkan setiap hasil, status bonus, dan status kreditnya.',
   },
   {
     q: 'Apa itu tugas?',
-    a: `Tugas adalah aktivitas yang diterbitkan oleh AUREVIX, seperti bergabung dengan saluran resmi ${OFFICIAL_CHANNEL} atau menyelesaikan tindakan sosial. Buka Tugas untuk melihat daftar terbaru, ikuti tautan tugas jika disediakan, dan klaim hadiah AVX yang tertera. Tugas bergabung saluran diverifikasi otomatis — Anda harus benar-benar bergabung sebelum hadiah dikreditkan. Tugas yang selesai ditandai selesai dan tidak dapat diklaim lagi.`,
+    a: 'Tugas adalah aktivitas yang diterbitkan oleh AUREVIX, seperti bergabung dengan saluran resmi kami @AurevixEarn atau menyelesaikan tindakan sosial. Buka bagian Tugas untuk melihat tugas yang tersedia, ikuti tautan yang disediakan bila diperlukan, dan klaim hadiah AVX atau TON yang ditampilkan. Tugas bergabung saluran diverifikasi secara otomatis, sehingga Anda harus benar-benar bergabung dengan saluran sebelum hadiah dapat dikreditkan. Setelah selesai, tugas ditandai sebagai selesai dan tidak dapat diklaim lagi.',
   },
   {
     q: 'Di mana saya bisa mendapatkan bantuan?',

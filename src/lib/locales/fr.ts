@@ -490,7 +490,7 @@ export const faqsFr: FaqItem[] = [
   },
   {
     q: 'Comment fonctionne le minage automatique ?',
-    a: 'Le minage fonctionne automatiquement tant que votre portefeuille TON est connecté. Votre taux dépend de votre offre active ; les comptes sans offre payante utilisent le taux de l\'Offre Gratuite de 0.05 AVX par jour. L\'app affiche une estimation en direct, tandis que les gains sont crédités par le serveur. Si vous quittez l\'app et revenez plus tard, le temps écoulé est crédité lors du prochain calcul.',
+    a: 'Le minage fonctionne automatiquement tant que votre portefeuille TON est connecté. Votre taux dépend de votre offre active ; les comptes sans offre payante utilisent le taux de l\'Offre Gratuite de 0.05 AVX par jour. Le minage continue de s\'accumuler tant que votre portefeuille TON reste connecté, même lorsque vous quittez l\'app. Vos gains accumulés sont crédités lorsque vous revenez dans l\'app.',
   },
   {
     q: 'Quelles offres de minage sont disponibles ?',
@@ -526,7 +526,7 @@ export const faqsFr: FaqItem[] = [
   },
   {
     q: 'Quel portefeuille puis-je utiliser ?',
-    a: 'Utilisez un portefeuille compatible TON prenant en charge TON Connect, tel que Tonkeeper, MyTonWallet ou un autre portefeuille compatible. Le même portefeuille connecté sert aux dépôts TON, échanges et demandes de retrait.',
+    a: 'Utilisez un portefeuille compatible TON prenant en charge TON Connect, tel que Tonkeeper, MyTonWallet ou un autre portefeuille compatible. Votre portefeuille connecté est utilisé pour les dépôts en TON et les demandes de retrait.',
   },
   {
     q: 'Comment connecter ou déconnecter mon portefeuille ?',
@@ -542,11 +542,11 @@ export const faqsFr: FaqItem[] = [
   },
   {
     q: 'Comment fonctionne la Roue de la Chance ?',
-    a: 'Vous recevez un tour standard par jour. La roue sélectionne un prix parmi les récompenses AVX disponibles et le crédite sur votre compte. Les tours bonus, lorsqu\'ils sont disponibles, s\'ajoutent au tour quotidien — réclamez-les depuis l\'écran de la roue lorsqu\'ils apparaissent, et chaque tour bonus est indiqué dans l\'Historique des Tours. Certains membres peuvent recevoir un accès spécial garantissant un gros lot sur les tours standards comme bonus.',
+    a: 'Vous recevez un tour standard par jour. La roue sélectionne un prix parmi les récompenses AVX disponibles et le crédite sur votre compte. Les tours bonus, lorsqu\'ils sont disponibles, s\'ajoutent au tour quotidien — réclamez-les depuis l\'écran de la roue lorsqu\'ils apparaissent, et chaque tour bonus est indiqué dans l\'Historique des Tours.',
   },
   {
     q: 'Que sont les tâches ?',
-    a: `Les tâches sont des activités publiées par AUREVIX, comme rejoindre notre canal officiel ${OFFICIAL_CHANNEL} ou effectuer une action sociale. Ouvrez Tâches pour voir la liste actuelle, suivez le lien indiqué et réclamez la récompense AVX affichée. Les tâches d'adhésion à un canal sont vérifiées automatiquement — vous devez réellement rejoindre le canal avant que la récompense ne soit créditée. Les tâches terminées sont marquées comme faites et ne peuvent pas être réclamées de nouveau.`,
+    a: 'Les tâches sont des activités publiées par AUREVIX, comme rejoindre notre canal officiel @AurevixEarn ou effectuer une action sociale. Ouvrez la section Tâches pour voir les tâches disponibles, suivez le lien fourni lorsque cela est requis et réclamez la récompense en AVX ou TON affichée. Les tâches d\'adhésion à un canal sont vérifiées automatiquement, vous devez donc réellement rejoindre le canal avant que la récompense puisse être créditée. Une fois terminée, une tâche est marquée comme terminée et ne peut pas être réclamée à nouveau.',
   },
   {
     q: 'Où puis-je obtenir de l\'aide ?',
