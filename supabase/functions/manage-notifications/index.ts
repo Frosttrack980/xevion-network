@@ -1,21 +1,32 @@
 import {
+  buildNotificationEventKey,
+  computeRemainingPaceDelayMs,
   corsPreflightResponse,
   createJsonResponder,
   escapeHtml,
   fetchWithTimeout,
+  formatAnnouncementTelegramPayload,
   getAppUrl,
   getServiceSupabaseClient,
   isAdminAuthorized,
   isUuid,
   normalizeClientTimeZone,
+  NOTIFICATION_BATCH_SIZE,
+  NOTIFICATION_TELEGRAM_CONCURRENCY,
+  NOTIFICATION_TELEGRAM_PACE_MS,
+  NOTIFICATION_TELEGRAM_PACE_SIZE,
+  parseRetryAfterMs,
+  partitionNotificationBatchRecipients,
   runWithConcurrency,
   sanitizePostgrestSearch,
+  sliceKeysetBatchPage,
   verifyTelegramInitDataHmac,
 } from '../_shared/config.ts';
 
 const allowedTypes = new Set(['info', 'success', 'reward', 'support']);
 
 type NotificationRecipient = { id: string; tg_id: number | null };
+type ExistingNotificationRow = { id: string; profile_id: string; telegram_message_id: number | null };
 
 type AnnouncementBody = {
   title?: string;
@@ -24,6 +35,20 @@ type AnnouncementBody = {
   targetType?: 'all' | 'specific';
   targetProfileId?: string;
   deliveryChannel?: 'both' | 'bot' | 'chat';
+  allMembers?: boolean;
+  afterId?: string | null;
+  sendId?: string;
+  batchKey?: string;
+  campaignId?: string;
+};
+
+type ValidatedAnnouncement = {
+  title: string;
+  message: string;
+  type: string;
+  targetType: 'all' | 'specific';
+  targetProfileId?: string;
+  deliveryChannel: 'both' | 'bot' | 'chat';
 };
 
 async function verifyTelegramInitData(initData: string): Promise<{ id: number } | null> {
@@ -168,10 +193,415 @@ Deno.serve(async (req: Request) => {
       return response({ error: 'Method not allowed' }, 405);
     }
 
+type ServiceClient = ReturnType<typeof getServiceSupabaseClient>;
+
+async function resolveOrCreateNotificationCampaign(
+  supabase: ServiceClient,
+  announcement: ValidatedAnnouncement,
+  sendId: string,
+  requestedCampaignId: string | null,
+): Promise<{ campaignId: string; created: boolean } | { error: string; status: number }> {
+  if (requestedCampaignId) {
+    const { data: existing, error } = await supabase
+      .from('notification_campaigns')
+      .select('id')
+      .eq('id', requestedCampaignId)
+      .maybeSingle();
+    if (error) return { error: 'Could not load notification campaign', status: 500 };
+    if (!existing) return { error: 'Notification campaign not found', status: 404 };
+    return { campaignId: existing.id, created: false };
+  }
+
+  let hasSendIdColumn = true;
+  if (sendId) {
+    const lookup = await supabase
+      .from('notification_campaigns')
+      .select('id')
+      .eq('send_id', sendId)
+      .maybeSingle();
+    if (lookup.error?.code === '42703') {
+      hasSendIdColumn = false;
+    } else if (lookup.error) {
+      return { error: 'Could not resolve notification campaign', status: 500 };
+    } else if (lookup.data) {
+      return { campaignId: lookup.data.id, created: false };
+    }
+  }
+
+  const basePayload = {
+    title: announcement.title,
+    message: announcement.message,
+    type: announcement.type,
+    target_type: announcement.targetType,
+    target_profile_id: announcement.targetProfileId ?? null,
+    recipient_count: 0,
+    sender_label: 'Admin',
+    delivery_channel: announcement.deliveryChannel,
+  };
+
+  let insertedId: string | null = null;
+  if (hasSendIdColumn && sendId) {
+    const insertWithSendId = await supabase
+      .from('notification_campaigns')
+      .insert({ ...basePayload, send_id: sendId })
+      .select('id')
+      .maybeSingle();
+    if (insertWithSendId.error?.code === '23505') {
+      const winner = await supabase
+        .from('notification_campaigns')
+        .select('id')
+        .eq('send_id', sendId)
+        .maybeSingle();
+      if (winner.data) return { campaignId: winner.data.id, created: false };
+      return { error: 'Could not save notification', status: 500 };
+    }
+    if (insertWithSendId.error?.code === '42703') {
+      hasSendIdColumn = false;
+    } else if (insertWithSendId.error || !insertWithSendId.data) {
+      return { error: 'Could not save notification', status: 500 };
+    } else {
+      insertedId = insertWithSendId.data.id;
+    }
+  }
+
+  if (!insertedId) {
+    const fallbackInsert = await supabase
+      .from('notification_campaigns')
+      .insert(basePayload)
+      .select('id')
+      .maybeSingle();
+    if (fallbackInsert.error || !fallbackInsert.data) {
+      return { error: 'Could not save notification', status: 500 };
+    }
+    insertedId = fallbackInsert.data.id;
+  }
+
+  await supabase.from('notification_audit_log').insert({
+    campaign_id: insertedId,
+    action: 'sent',
+    actor_label: 'Admin',
+    new_title: announcement.title,
+    new_message: announcement.message,
+  });
+
+  return { campaignId: insertedId, created: true };
+}
+
+async function ensureBatchNotificationRows(
+  supabase: ServiceClient,
+  campaignId: string,
+  announcement: ValidatedAnnouncement,
+  recipients: readonly NotificationRecipient[],
+): Promise<{
+  existingRows: ExistingNotificationRow[];
+  newlyInsertedCount: number;
+  error: string | null;
+}> {
+  if (recipients.length === 0) {
+    return { existingRows: [], newlyInsertedCount: 0, error: null };
+  }
+  const profileIds = recipients.map((recipient) => recipient.id);
+  const { data: beforeRows, error: beforeError } = await supabase
+    .from('notifications')
+    .select('id, profile_id, telegram_message_id')
+    .eq('campaign_id', campaignId)
+    .in('profile_id', profileIds);
+  if (beforeError) {
+    return { existingRows: [], newlyInsertedCount: 0, error: 'Could not check notification recipients' };
+  }
+
+  const initialExisting = (beforeRows ?? []) as ExistingNotificationRow[];
+  const initialPartition = partitionNotificationBatchRecipients(
+    recipients,
+    initialExisting,
+    announcement.deliveryChannel,
+  );
+
+  if (initialPartition.missingProfileIds.length === 0) {
+    return { existingRows: initialExisting, newlyInsertedCount: 0, error: null };
+  }
+
+  const rowsToInsert = initialPartition.missingProfileIds.map((profileId) => ({
+    profile_id: profileId,
+    title: announcement.title,
+    message: announcement.message,
+    type: announcement.type,
+    campaign_id: campaignId,
+    delivery_channel: announcement.deliveryChannel,
+    event_key: buildNotificationEventKey(campaignId, profileId),
+  }));
+
+  const { data: insertedRows, error: insertError } = await supabase
+    .from('notifications')
+    .insert(rowsToInsert)
+    .select('id, profile_id, telegram_message_id');
+
+  if (!insertError) {
+    const inserted = (insertedRows ?? []) as ExistingNotificationRow[];
+    return {
+      existingRows: [...initialExisting, ...inserted],
+      newlyInsertedCount: inserted.length,
+      error: null,
+    };
+  }
+
+  // Handle concurrent duplicate race gracefully: insert row-by-row ignoring 23505, then re-query.
+  if (insertError.code === '23505') {
+    let insertedCount = 0;
+    for (const row of rowsToInsert) {
+      const { error: singleError } = await supabase.from('notifications').insert(row);
+      if (!singleError) {
+        insertedCount += 1;
+      } else if (singleError.code !== '23505') {
+        return { existingRows: [], newlyInsertedCount: 0, error: 'Could not deliver notification' };
+      }
+    }
+    const { data: afterRows, error: afterError } = await supabase
+      .from('notifications')
+      .select('id, profile_id, telegram_message_id')
+      .eq('campaign_id', campaignId)
+      .in('profile_id', profileIds);
+    if (afterError) {
+      return { existingRows: [], newlyInsertedCount: 0, error: 'Could not deliver notification' };
+    }
+    return {
+      existingRows: (afterRows ?? []) as ExistingNotificationRow[],
+      newlyInsertedCount: insertedCount,
+      error: null,
+    };
+  }
+
+  return { existingRows: [], newlyInsertedCount: 0, error: 'Could not deliver notification' };
+}
+
+async function sendAnnouncementTelegramMessages(
+  supabase: ServiceClient,
+  announcement: Pick<ValidatedAnnouncement, 'title' | 'message'>,
+  deliveries: readonly { recipient: NotificationRecipient; notificationId?: string }[],
+  botToken: string,
+  appUrl: string | null,
+): Promise<{ telegramSentCount: number; telegramFailureCount: number }> {
+  let telegramSentCount = 0;
+  let telegramFailureCount = 0;
+  const telegramApiUrl = `https://api.telegram.org/bot${botToken}/sendMessage`;
+  const payload = formatAnnouncementTelegramPayload({
+    title: announcement.title,
+    message: announcement.message,
+    appUrl,
+  });
+
+  for (let i = 0; i < deliveries.length; i += NOTIFICATION_TELEGRAM_PACE_SIZE) {
+    const chunkStartedAt = Date.now();
+    const chunk = deliveries.slice(i, i + NOTIFICATION_TELEGRAM_PACE_SIZE);
+    await runWithConcurrency(chunk, NOTIFICATION_TELEGRAM_CONCURRENCY, async ({ recipient, notificationId }) => {
+      if (!recipient.tg_id) return;
+      const post = () => fetchWithTimeout(telegramApiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: recipient.tg_id,
+          ...payload,
+        }),
+      }, 8000);
+
+      try {
+        let telegramResponse = await post();
+        let telegramData = await telegramResponse.json().catch(() => null) as {
+          ok?: boolean;
+          result?: { message_id?: unknown };
+          parameters?: { retry_after?: number };
+        } | null;
+
+        if (telegramResponse.status === 429) {
+          const retryAfterBody = telegramData?.parameters?.retry_after;
+          const waitMs = typeof retryAfterBody === 'number' && Number.isFinite(retryAfterBody) && retryAfterBody > 0
+            ? Math.min(Math.max(Math.round(retryAfterBody * 1000), 1000), 5000)
+            : Math.min(parseRetryAfterMs(telegramResponse.headers.get('Retry-After'), 1000), 5000);
+          await new Promise((resolve) => setTimeout(resolve, waitMs));
+          telegramResponse = await post();
+          telegramData = await telegramResponse.json().catch(() => null) as typeof telegramData;
+        }
+
+        if (telegramData?.ok) {
+          telegramSentCount += 1;
+          const telegramMessageId = telegramData.result?.message_id;
+          if (notificationId && typeof telegramMessageId === 'number') {
+            await supabase
+              .from('notifications')
+              .update({ telegram_message_id: telegramMessageId })
+              .eq('id', notificationId);
+          }
+        } else {
+          telegramFailureCount += 1;
+        }
+      } catch {
+        telegramFailureCount += 1;
+      }
+    });
+
+    if (i + NOTIFICATION_TELEGRAM_PACE_SIZE < deliveries.length) {
+      const remainingDelayMs = computeRemainingPaceDelayMs(
+        Date.now() - chunkStartedAt,
+        NOTIFICATION_TELEGRAM_PACE_MS,
+      );
+      if (remainingDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, remainingDelayMs));
+      }
+    }
+  }
+
+  return { telegramSentCount, telegramFailureCount };
+}
+
     if (req.method === 'POST') {
       const body = await req.json().catch(() => null) as AnnouncementBody | null;
       const announcement = validateAnnouncement(body);
       if (!announcement) return response({ error: 'Invalid notification details' }, 400);
+
+      // Batched keyset-paginated delivery for All users broadcasts (mirrors Bonus Spins batching)
+      if (announcement.targetType === 'all' && body?.allMembers === true) {
+        const sendId = typeof body.sendId === 'string' ? body.sendId.trim() : '';
+        if (!sendId || sendId.length > 200) {
+          return response({ error: 'Send identifier is required' }, 400);
+        }
+        let afterId: string | null = null;
+        if (body.afterId !== undefined && body.afterId !== null && body.afterId !== '') {
+          if (!isUuid(body.afterId)) {
+            return response({ error: 'Invalid cursor identifier' }, 400);
+          }
+          afterId = body.afterId.trim();
+        }
+        let requestedCampaignId: string | null = null;
+        if (body.campaignId !== undefined && body.campaignId !== null && body.campaignId !== '') {
+          if (!isUuid(body.campaignId)) {
+            return response({ error: 'Invalid campaign identifier' }, 400);
+          }
+          requestedCampaignId = body.campaignId.trim();
+        }
+
+        const campaignResolution = await resolveOrCreateNotificationCampaign(
+          supabase,
+          announcement,
+          sendId,
+          requestedCampaignId,
+        );
+        if ('error' in campaignResolution) {
+          return response({ error: campaignResolution.error }, campaignResolution.status);
+        }
+        const { campaignId } = campaignResolution;
+
+        let totalRecipientsEstimate: number | null = null;
+        if (afterId === null) {
+          const { count } = await supabase
+            .from('profiles')
+            .select('id', { count: 'exact', head: true });
+          if (typeof count === 'number') totalRecipientsEstimate = count;
+        }
+
+        let query = supabase
+          .from('profiles')
+          .select('id, tg_id')
+          .order('id', { ascending: true })
+          .limit(NOTIFICATION_BATCH_SIZE + 1);
+        if (afterId !== null) {
+          query = query.gt('id', afterId);
+        }
+        const { data: fetchedProfiles, error: profilesError } = await query;
+        if (profilesError) {
+          return response({ error: 'Could not load recipients' }, 500);
+        }
+
+        const { rows: recipients, hasMore, nextCursor } = sliceKeysetBatchPage(
+          (fetchedProfiles ?? []) as NotificationRecipient[],
+          NOTIFICATION_BATCH_SIZE,
+        );
+
+        if (recipients.length === 0) {
+          const { count: totalCampaignRecipientCount } = await supabase
+            .from('notifications')
+            .select('id', { count: 'exact', head: true })
+            .eq('campaign_id', campaignId);
+          return response({
+            success: true,
+            campaignId,
+            recipientCount: 0,
+            totalCampaignRecipientCount: typeof totalCampaignRecipientCount === 'number' ? totalCampaignRecipientCount : 0,
+            duplicateCount: 0,
+            telegramSentCount: 0,
+            telegramFailureCount: 0,
+            totalRecipientsEstimate,
+            hasMore: false,
+            nextCursor: null,
+          });
+        }
+
+        const { existingRows, newlyInsertedCount, error: batchInsertError } = await ensureBatchNotificationRows(
+          supabase,
+          campaignId,
+          announcement,
+          recipients,
+        );
+        if (batchInsertError) {
+          return response({ error: batchInsertError }, 500);
+        }
+
+        const {
+          telegramRecipientsToSend,
+          skippedAlreadyDeliveredCount,
+        } = partitionNotificationBatchRecipients(
+          recipients,
+          existingRows,
+          announcement.deliveryChannel,
+        );
+
+        let telegramSentCount = 0;
+        let telegramFailureCount = 0;
+        const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
+        const appUrl = getAppUrl();
+
+        if (announcement.deliveryChannel !== 'bot' && botToken) {
+          const telegramResult = await sendAnnouncementTelegramMessages(
+            supabase,
+            announcement,
+            telegramRecipientsToSend,
+            botToken,
+            appUrl,
+          );
+          telegramSentCount = telegramResult.telegramSentCount;
+          telegramFailureCount = telegramResult.telegramFailureCount;
+        } else if (announcement.deliveryChannel !== 'bot') {
+          telegramFailureCount = telegramRecipientsToSend.length;
+        }
+
+        const { count: totalCampaignRecipientCount } = await supabase
+          .from('notifications')
+          .select('id', { count: 'exact', head: true })
+          .eq('campaign_id', campaignId);
+        if (typeof totalCampaignRecipientCount === 'number') {
+          await supabase
+            .from('notification_campaigns')
+            .update({
+              recipient_count: totalCampaignRecipientCount,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', campaignId);
+        }
+
+        return response({
+          success: true,
+          campaignId,
+          recipientCount: newlyInsertedCount,
+          totalCampaignRecipientCount: typeof totalCampaignRecipientCount === 'number'
+            ? totalCampaignRecipientCount
+            : recipients.length,
+          duplicateCount: skippedAlreadyDeliveredCount,
+          telegramSentCount,
+          telegramFailureCount,
+          totalRecipientsEstimate,
+          hasMore,
+          nextCursor,
+        });
+      }
 
       let recipients: NotificationRecipient[] = [];
       if (announcement.targetType === 'specific') {
@@ -212,7 +642,15 @@ Deno.serve(async (req: Request) => {
         .maybeSingle();
       if (campaignError || !campaign) return response({ error: 'Could not save notification' }, 500);
 
-      const rows = profileIds.map((profileId) => ({ profile_id: profileId, title: announcement.title, message: announcement.message, type: announcement.type, campaign_id: campaign.id, delivery_channel: announcement.deliveryChannel }));
+      const rows = profileIds.map((profileId) => ({
+        profile_id: profileId,
+        title: announcement.title,
+        message: announcement.message,
+        type: announcement.type,
+        campaign_id: campaign.id,
+        delivery_channel: announcement.deliveryChannel,
+        event_key: buildNotificationEventKey(campaign.id, profileId),
+      }));
       const notificationRows: { id: string; profile_id: string }[] = [];
       const INSERT_BATCH_SIZE = 500;
       for (let i = 0; i < rows.length; i += INSERT_BATCH_SIZE) {
@@ -231,48 +669,21 @@ Deno.serve(async (req: Request) => {
       const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
       const appUrl = getAppUrl();
       if (announcement.deliveryChannel !== 'bot' && botToken) {
-        const telegramApiUrl = `https://api.telegram.org/bot${botToken}/sendMessage`;
-        const eligibleRecipients = recipients.filter((recipient) => Boolean(recipient.tg_id));
-        const TELEGRAM_PACE_SIZE = 20;
-        for (let i = 0; i < eligibleRecipients.length; i += TELEGRAM_PACE_SIZE) {
-          const chunk = eligibleRecipients.slice(i, i + TELEGRAM_PACE_SIZE);
-          await runWithConcurrency(chunk, 10, async (recipient) => {
-            try {
-              const telegramResponse = await fetchWithTimeout(telegramApiUrl, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  chat_id: recipient.tg_id,
-                  text: `<b>${escapeHtml(announcement.title)}</b>\n\n${escapeHtml(announcement.message)}`,
-                  parse_mode: 'HTML',
-                  ...(appUrl ? {
-                    reply_markup: {
-                      inline_keyboard: [[
-                        { text: 'Open AUREVIX', web_app: { url: appUrl } },
-                      ]],
-                    },
-                  } : {}),
-                }),
-              }, 8000);
-              const telegramData = await telegramResponse.json().catch(() => null);
-              if (telegramData?.ok) {
-                telegramSentCount += 1;
-                const notificationId = notificationIdByProfileId.get(recipient.id);
-                const telegramMessageId = telegramData.result?.message_id;
-                if (notificationId && typeof telegramMessageId === 'number') {
-                  await supabase.from('notifications').update({ telegram_message_id: telegramMessageId }).eq('id', notificationId);
-                }
-              } else {
-                telegramFailureCount += 1;
-              }
-            } catch {
-              telegramFailureCount += 1;
-            }
-          });
-          if (i + TELEGRAM_PACE_SIZE < eligibleRecipients.length) {
-            await new Promise((resolve) => setTimeout(resolve, 1000));
-          }
-        }
+        const eligibleDeliveries = recipients
+          .filter((recipient) => Boolean(recipient.tg_id))
+          .map((recipient) => ({
+            recipient,
+            notificationId: notificationIdByProfileId.get(recipient.id),
+          }));
+        const telegramResult = await sendAnnouncementTelegramMessages(
+          supabase,
+          announcement,
+          eligibleDeliveries,
+          botToken,
+          appUrl,
+        );
+        telegramSentCount = telegramResult.telegramSentCount;
+        telegramFailureCount = telegramResult.telegramFailureCount;
       } else if (announcement.deliveryChannel !== 'bot') {
         telegramFailureCount = recipients.filter((recipient) => Boolean(recipient.tg_id)).length;
       }

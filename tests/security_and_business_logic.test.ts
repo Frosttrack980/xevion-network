@@ -61,6 +61,14 @@ import {
   validateSwapSettingsPayload,
   verifyTelegramInitDataHmac,
   verifyTelegramInitDataHmacDetailed,
+  NOTIFICATION_BATCH_SIZE,
+  NOTIFICATION_TELEGRAM_PACE_MS,
+  buildNotificationBatchKey,
+  buildNotificationEventKey,
+  computeRemainingPaceDelayMs,
+  formatAnnouncementTelegramPayload,
+  partitionNotificationBatchRecipients,
+  sliceKeysetBatchPage,
 } from '../supabase/functions/_shared/core.ts';
 import {
   ADMIN_TRANSACTION_TYPE_COLORS,
@@ -74,6 +82,7 @@ import {
   resolveUserPlanStatus,
   selectOfficialChannelTask,
 } from '../src/lib/adminHelpers.ts';
+import { buildNotificationSendKey } from '../src/lib/notificationPendingSend.ts';
 import {
   computeLiveCounterValue,
   walletMutationProfilePatch,
@@ -6046,6 +6055,159 @@ describe('Final production-readiness audit invariants', () => {
     expect(verifyAuthSrc).toContain('normalizeClientTimeZone(');
     expect(manageNotificationsSrc).toContain('normalizeClientTimeZone(');
   });
+
+  test('Batched Chat-only All users notifications paginate without skips, prevent duplicates, and preserve formatting', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    expect(NOTIFICATION_BATCH_SIZE).toBe(250);
+
+    // 1. Keyset cursor slicing across large datasets (>250, exact 250, remainder) -> zero skipped or duplicate users
+    const allUsers = Array.from({ length: 610 }, (_, idx) => ({
+      id: `00000000-0000-4000-8000-${String(idx + 1).padStart(12, '0')}`,
+      tg_id: 10_000 + idx,
+    }));
+
+    const deliveredIds: string[] = [];
+    let cursor: string | null = null;
+    let batchRuns = 0;
+    while (true) {
+      batchRuns += 1;
+      const filtered = cursor === null
+        ? allUsers
+        : allUsers.filter((u) => u.id > cursor!);
+      const fetched = filtered.slice(0, NOTIFICATION_BATCH_SIZE + 1);
+      const page = sliceKeysetBatchPage(fetched, NOTIFICATION_BATCH_SIZE);
+      deliveredIds.push(...page.rows.map((u) => u.id));
+      if (!page.hasMore || !page.nextCursor) break;
+      cursor = page.nextCursor;
+    }
+
+    expect(batchRuns).toBe(3); // 250 + 250 + 110
+    expect(deliveredIds).toEqual(allUsers.map((u) => u.id));
+    expect(new Set(deliveredIds).size).toBe(610);
+
+    // Exact multiple of batchSize (250) should NOT set hasMore = true
+    const exactPage = sliceKeysetBatchPage(allUsers.slice(0, NOTIFICATION_BATCH_SIZE), NOTIFICATION_BATCH_SIZE);
+    expect(exactPage.rows.length).toBe(NOTIFICATION_BATCH_SIZE);
+    expect(exactPage.hasMore).toBe(false);
+    expect(exactPage.nextCursor).toBeNull();
+
+    // 2. Deterministic idempotency keys
+    expect(buildNotificationEventKey('camp-1', 'user-1')).toBe('campaign:camp-1:user-1');
+    expect(buildNotificationBatchKey('send-1', null)).toBe('send-1:all:start');
+    expect(buildNotificationBatchKey('send-1', 'user-250')).toBe('send-1:all:user-250');
+
+    // 3. Preserves exact Chat-only Telegram payload format & HTML escaping
+    expect(
+      formatAnnouncementTelegramPayload({
+        title: 'Maintenance <Alert>',
+        message: 'Check balances & claim rewards.',
+        appUrl: 'https://aurevix-app.pages.dev',
+      }),
+    ).toEqual({
+      text: '<b>Maintenance &lt;Alert&gt;</b>\n\nCheck balances &amp; claim rewards.',
+      parse_mode: 'HTML',
+      reply_markup: {
+        inline_keyboard: [[
+          { text: 'Open AUREVIX', web_app: { url: 'https://aurevix-app.pages.dev' } },
+        ]],
+      },
+    });
+    expect(
+      formatAnnouncementTelegramPayload({
+        title: 'Plain Notice',
+        message: 'Body text',
+        appUrl: null,
+      }),
+    ).toEqual({
+      text: '<b>Plain Notice</b>\n\nBody text',
+      parse_mode: 'HTML',
+    });
+
+    // 4. Partitioning prevents duplicate Telegram sends while retrying missed users
+    const batchSample = [
+      { id: 'u1', tg_id: 101 },
+      { id: 'u2', tg_id: 102 },
+      { id: 'u3', tg_id: null },
+      { id: 'u4', tg_id: 104 },
+    ];
+    const existingRows = [
+      { id: 'n1', profile_id: 'u1', telegram_message_id: 9001 }, // already delivered on Telegram -> must NOT duplicate
+      { id: 'n2', profile_id: 'u2', telegram_message_id: null }, // DB inserted before mid-batch crash -> retry Telegram
+      { id: 'n3', profile_id: 'u3', telegram_message_id: null }, // no tg_id -> skip Telegram
+    ];
+    const partitioned = partitionNotificationBatchRecipients(batchSample, existingRows, 'chat');
+    expect(partitioned.missingProfileIds).toEqual(['u4']);
+    expect(partitioned.skippedAlreadyDeliveredCount).toBe(1);
+    expect(partitioned.telegramRecipientsToSend).toEqual([
+      { recipient: { id: 'u2', tg_id: 102 }, notificationId: 'n2' },
+    ]);
+
+    const botOnlyPartition = partitionNotificationBatchRecipients(batchSample, existingRows, 'bot');
+    expect(botOnlyPartition.missingProfileIds).toEqual(['u4']);
+    expect(botOnlyPartition.skippedAlreadyDeliveredCount).toBe(3);
+    expect(botOnlyPartition.telegramRecipientsToSend).toEqual([]);
+
+    // 5. Pacing & pending send key stability
+    expect(computeRemainingPaceDelayMs(300, NOTIFICATION_TELEGRAM_PACE_MS)).toBe(700);
+    expect(computeRemainingPaceDelayMs(1200, NOTIFICATION_TELEGRAM_PACE_MS)).toBe(0);
+
+    const keyA = buildNotificationSendKey({
+      targetType: 'all',
+      deliveryChannel: 'chat',
+      title: '  Update  ',
+      message: '  Details  ',
+    });
+    const keyB = buildNotificationSendKey({
+      targetType: 'all',
+      deliveryChannel: 'chat',
+      title: 'Update',
+      message: 'Details',
+    });
+    const keyC = buildNotificationSendKey({
+      targetType: 'all',
+      deliveryChannel: 'chat',
+      title: 'Update 2',
+      message: 'Details',
+    });
+    expect(keyA).toBe(keyB);
+    expect(keyA).not.toBe(keyC);
+
+    // 6. Verify backend, API, UI, and migration wiring
+    const manageNotificationsSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/manage-notifications/index.ts'),
+      'utf8',
+    );
+    const adminNotificationsSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/lib/adminNotifications.ts'),
+      'utf8',
+    );
+    const adminScreenSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/screens/AdminScreen.tsx'),
+      'utf8',
+    );
+    const migrationSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/migrations/20261225000000_add_notification_campaign_send_id.sql'),
+      'utf8',
+    );
+
+    expect(manageNotificationsSrc).toContain("if (announcement.targetType === 'all' && body?.allMembers === true)");
+    expect(manageNotificationsSrc).toContain('sliceKeysetBatchPage');
+    expect(manageNotificationsSrc).toContain('partitionNotificationBatchRecipients');
+    expect(manageNotificationsSrc).toContain('formatAnnouncementTelegramPayload');
+    expect(manageNotificationsSrc).toContain('telegramResponse.status === 429');
+    expect(manageNotificationsSrc).toContain(".in('delivery_channel', ['both', 'bot'])");
+    expect(adminNotificationsSrc).toContain('allMembers: true');
+    expect(adminNotificationsSrc).toContain('afterId: cursor');
+    expect(adminNotificationsSrc).toContain('`${sendId}:all:${cursor ?? \'start\'}`');
+    expect(adminScreenSrc).toContain('NotificationBatchList');
+    expect(adminScreenSrc).toContain('loadPendingNotificationSend');
+    expect(adminScreenSrc).toContain('This announcement will be sent only to Telegram chat and will not appear in the in-app notification center.');
+    expect(migrationSrc).toContain('ADD COLUMN IF NOT EXISTS send_id text');
+    expect(migrationSrc).toContain('idx_notification_campaigns_send_id');
+  });
 });
+
 
 

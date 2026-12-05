@@ -58,6 +58,12 @@ import { formatBalance, formatDateTime, formatMiningRate, toUserFriendlyAddress 
 import { copyText } from '@/lib/clipboard';
 import { loadPendingBonusSend, savePendingBonusSend, clearPendingBonusSend } from '@/lib/bonusSpinPendingSend';
 import {
+  buildNotificationSendKey,
+  loadPendingNotificationSend,
+  savePendingNotificationSend,
+  clearPendingNotificationSend,
+} from '@/lib/notificationPendingSend';
+import {
   fetchNotificationCampaigns, searchNotificationUsers, sendNotificationCampaign,
   editNotificationCampaign, recallNotificationCampaign,
   type NotificationCampaign,
@@ -6002,6 +6008,66 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
   );
 }
 
+type NotificationBatchRow = {
+  batchNumber: number;
+  status: 'running' | 'done' | 'failed';
+  sent: number;
+  failed: number;
+  recipients: number;
+  alreadyDelivered: number;
+};
+
+function NotificationBatchList({
+  batches,
+  totalBatches,
+  deliveryChannel,
+}: {
+  batches: NotificationBatchRow[];
+  totalBatches: number | null;
+  deliveryChannel: 'both' | 'bot' | 'chat';
+}) {
+  const doneCount = batches.filter((b) => b.status === 'done').length;
+  const percent = totalBatches !== null && totalBatches > 0
+    ? Math.min(100, Math.round((doneCount / totalBatches) * 100))
+    : null;
+  return (
+    <div className="mb-3">
+      {totalBatches !== null && percent !== null && (
+        <div className="mb-2">
+          <div className="flex justify-between text-[10px] text-gray-400 mb-1">
+            <span>{doneCount} of {totalBatches} batches done</span>
+            <span>{percent}%</span>
+          </div>
+          <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div className="h-full bg-aurevix-electric transition-all duration-500" style={{ width: `${percent}%` }} />
+          </div>
+        </div>
+      )}
+      <div className="max-h-48 overflow-y-auto space-y-1.5">
+        {batches.map((b) => (
+          <div key={b.batchNumber} className="flex items-center justify-between text-xs rounded-lg border border-white/10 px-3 py-2">
+            <div className="flex items-center gap-2 text-gray-200">
+              {b.status === 'running' && <Loader2 size={14} className="animate-spin text-aurevix-sky" />}
+              {b.status === 'done' && <Check size={14} className="text-emerald-400" />}
+              {b.status === 'failed' && <AlertTriangle size={14} className="text-red-400" />}
+              <span>Batch {b.batchNumber}{totalBatches !== null ? ` of ${totalBatches}` : ''}</span>
+            </div>
+            <span className={b.status === 'failed' ? 'text-red-400' : 'text-gray-400'}>
+              {b.status === 'running' && 'Sending...'}
+              {b.status === 'failed' && 'Failed'}
+              {b.status === 'done' && (
+                deliveryChannel === 'bot'
+                  ? `${b.recipients} saved${b.alreadyDelivered > 0 ? `, ${b.alreadyDelivered} skipped` : ''}`
+                  : `${b.sent} sent${b.alreadyDelivered > 0 ? `, ${b.alreadyDelivered} already sent` : ''}${b.failed > 0 ? `, ${b.failed} failed` : ''}`
+              )}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function NotificationsAdminTab() {
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
@@ -6013,6 +6079,8 @@ function NotificationsAdminTab() {
   const [campaigns, setCampaigns] = useState<NotificationCampaign[]>([]);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [batches, setBatches] = useState<NotificationBatchRow[]>([]);
+  const [totalBatches, setTotalBatches] = useState<number | null>(null);
   const [editing, setEditing] = useState<NotificationCampaign | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editMessage, setEditMessage] = useState('');
@@ -6042,7 +6110,128 @@ function NotificationsAdminTab() {
     if (!title.trim() || !message.trim() || (targetType === 'specific' && !selectedUser)) return;
     setConfirmAction(null);
     setSending(true);
-    const result = await sendNotificationCampaign({ title: title.trim(), message: message.trim(), type: 'info', targetType, targetProfileId: selectedUser?.id, deliveryChannel });
+    setNotice(null);
+
+    const trimmedTitle = title.trim();
+    const trimmedMessage = message.trim();
+    const isBatchBroadcast = targetType === 'all';
+    const sendKey = buildNotificationSendKey({
+      targetType,
+      deliveryChannel,
+      title: trimmedTitle,
+      message: trimmedMessage,
+    });
+    const pending = isBatchBroadcast ? loadPendingNotificationSend() : null;
+    const matchingPending = pending?.key === sendKey ? pending : null;
+    const sendId = matchingPending?.sendId ?? crypto.randomUUID();
+
+    if (isBatchBroadcast) {
+      if (matchingPending && matchingPending.completedBatches > 0) {
+        setTotalBatches(matchingPending.totalBatches);
+        setBatches(
+          Array.from({ length: matchingPending.completedBatches }, (_, index) => ({
+            batchNumber: index + 1,
+            status: 'done' as const,
+            sent: 0,
+            failed: 0,
+            recipients: 0,
+            alreadyDelivered: 0,
+          })),
+        );
+      } else {
+        setBatches([]);
+        setTotalBatches(null);
+      }
+      savePendingNotificationSend({
+        key: sendKey,
+        sendId,
+        campaignId: matchingPending?.campaignId ?? null,
+        nextCursor: matchingPending?.nextCursor ?? null,
+        completedBatches: matchingPending?.completedBatches ?? 0,
+        totalBatches: matchingPending?.totalBatches ?? null,
+        recipientCount: matchingPending?.recipientCount ?? 0,
+        telegramSentCount: matchingPending?.telegramSentCount ?? 0,
+        telegramFailureCount: matchingPending?.telegramFailureCount ?? 0,
+      });
+    } else {
+      setBatches([]);
+      setTotalBatches(null);
+    }
+
+    const result = await sendNotificationCampaign(
+      {
+        title: trimmedTitle,
+        message: trimmedMessage,
+        type: 'info',
+        targetType,
+        targetProfileId: selectedUser?.id,
+        deliveryChannel,
+      },
+      isBatchBroadcast
+        ? {
+            sendId,
+            resumeFrom: matchingPending
+              ? {
+                  campaignId: matchingPending.campaignId,
+                  nextCursor: matchingPending.nextCursor,
+                  completedBatches: matchingPending.completedBatches,
+                  totalBatches: matchingPending.totalBatches,
+                  recipientCount: matchingPending.recipientCount,
+                  telegramSentCount: matchingPending.telegramSentCount,
+                  telegramFailureCount: matchingPending.telegramFailureCount,
+                }
+              : null,
+            callbacks: {
+              onBatchStart: (batchNumber, total) => {
+                setTotalBatches(total);
+                setBatches((prev) => {
+                  const nextRow: NotificationBatchRow = {
+                    batchNumber,
+                    status: 'running',
+                    sent: 0,
+                    failed: 0,
+                    recipients: 0,
+                    alreadyDelivered: 0,
+                  };
+                  const existingIndex = prev.findIndex((b) => b.batchNumber === batchNumber);
+                  if (existingIndex === -1) return [...prev, nextRow];
+                  return prev.map((b) => (b.batchNumber === batchNumber ? nextRow : b));
+                });
+              },
+              onBatchDone: (batchNumber, counts) => {
+                setTotalBatches(counts.totalBatches);
+                setBatches((prev) => prev.map((b) => (
+                  b.batchNumber === batchNumber
+                    ? {
+                        ...b,
+                        status: 'done',
+                        sent: counts.batchTelegramSentCount,
+                        failed: counts.batchTelegramFailureCount,
+                        recipients: counts.batchRecipientCount,
+                        alreadyDelivered: counts.duplicateCount,
+                      }
+                    : b
+                )));
+                savePendingNotificationSend({
+                  key: sendKey,
+                  sendId,
+                  campaignId: counts.campaignId,
+                  nextCursor: counts.nextCursor,
+                  completedBatches: batchNumber,
+                  totalBatches: counts.totalBatches,
+                  recipientCount: counts.totalRecipientCount,
+                  telegramSentCount: counts.totalTelegramSentCount,
+                  telegramFailureCount: counts.totalTelegramFailureCount,
+                });
+              },
+              onBatchFailed: (batchNumber) => {
+                setBatches((prev) => prev.map((b) => (b.batchNumber === batchNumber ? { ...b, status: 'failed' } : b)));
+              },
+            },
+          }
+        : undefined,
+    );
+
     setSending(false);
     const channelLabel = deliveryChannel === 'chat'
       ? 'Chat-only notification saved'
@@ -6053,9 +6242,23 @@ function NotificationsAdminTab() {
       ? `${channelLabel} for ${result.recipientCount} recipient${result.recipientCount === 1 ? '' : 's'}.`
       : `${channelLabel} for ${result.recipientCount} recipient${result.recipientCount === 1 ? '' : 's'} and sent to ${result.telegramSentCount} Telegram chat${result.telegramSentCount === 1 ? '' : 's'}${result.telegramFailureCount > 0 ? `; ${result.telegramFailureCount} Telegram ${result.telegramFailureCount === 1 ? 'delivery failed' : 'deliveries failed'}.` : '.'}`;
     setNotice(result.error
-      ? { type: 'error', message: result.error }
+      ? {
+          type: 'error',
+          message: isBatchBroadcast
+            ? `${result.error} Pressing Send again finishes the rest without skipping users or sending duplicates.`
+            : result.error,
+        }
       : { type: resolveNotificationActionNoticeType(result), message: deliverySummary });
-    if (!result.error) { setTitle(''); setMessage(''); setSelectedUser(null); setSearch(''); await load(); }
+    if (!result.error) {
+      if (isBatchBroadcast) clearPendingNotificationSend();
+      setBatches([]);
+      setTotalBatches(null);
+      setTitle('');
+      setMessage('');
+      setSelectedUser(null);
+      setSearch('');
+      await load();
+    }
   };
 
   const handleSend = () => {
@@ -6102,14 +6305,16 @@ function NotificationsAdminTab() {
     setConfirmAction({ kind: 'recall', campaign });
   };
 
+  const sentSoFar = batches.reduce((sum, b) => sum + b.sent, 0);
+
   return (
     <div className="space-y-6">
       <SectionHeader title="Send Notifications" />
       <div className="glass-card rounded-2xl p-5">
         <div className="flex items-center gap-2 mb-4"><Megaphone size={18} className="text-aurevix-sky" /><p className="text-sm font-semibold text-white">New announcement</p></div>
         <div className="grid sm:grid-cols-2 gap-3 mb-3">
-          <label className="text-xs text-gray-400">Audience<select value={targetType} onChange={(e) => setTargetType(e.target.value as 'all' | 'specific')} className="w-full mt-1 bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"><option value="all">All users</option><option value="specific">Specific user</option></select></label>
-          <label className="text-xs text-gray-400">Delivery<select value={deliveryChannel} onChange={(e) => setDeliveryChannel(e.target.value as 'both' | 'bot' | 'chat')} className="w-full mt-1 bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"><option value="both">In-app bot and chat</option><option value="bot">In-app bot only</option><option value="chat">Chat only</option></select></label>
+          <label className="text-xs text-gray-400">Audience<select value={targetType} onChange={(e) => { setTargetType(e.target.value as 'all' | 'specific'); setBatches([]); setTotalBatches(null); }} className="w-full mt-1 bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"><option value="all">All users</option><option value="specific">Specific user</option></select></label>
+          <label className="text-xs text-gray-400">Delivery<select value={deliveryChannel} onChange={(e) => { setDeliveryChannel(e.target.value as 'both' | 'bot' | 'chat'); setBatches([]); setTotalBatches(null); }} className="w-full mt-1 bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"><option value="both">In-app bot and chat</option><option value="bot">In-app bot only</option><option value="chat">Chat only</option></select></label>
         </div>
         {targetType === 'specific' && <div className="relative mb-3"><Search size={15} className="absolute left-3 top-3 text-gray-500" /><input value={selectedUser ? `${selectedUser.username ? `@${selectedUser.username}` : selectedUser.first_name ?? 'User'} · ${selectedUser.tg_id}` : search} onChange={(e) => { setSelectedUser(null); setSearch(e.target.value); }} placeholder="Search username, user ID, or Telegram ID" className="w-full bg-navy-50 border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-aurevix-electric/60" />{users.length > 0 && !selectedUser && <div className="absolute z-10 top-full left-0 right-0 mt-1 glass-card rounded-xl p-1">{users.map((user) => <button key={user.id} onClick={() => { setSelectedUser(user); setUsers([]); }} className="w-full text-left rounded-lg px-3 py-2 hover:bg-aurevix-electric/10"><p className="text-sm text-white">{user.username ? `@${user.username}` : user.first_name ?? 'Unknown'}</p><p className="text-[10px] text-gray-500">User ID: {user.id} · Telegram ID: {user.tg_id}</p></button>)}</div>}</div>}
         {deliveryChannel === 'chat' && <p className="text-xs text-aurevix-sky bg-aurevix-electric/10 border border-aurevix-electric/25 rounded-xl px-3 py-2 mb-3">This announcement will be sent only to Telegram chat and will not appear in the in-app notification center.</p>}
@@ -6117,6 +6322,7 @@ function NotificationsAdminTab() {
         <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Notification title" className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-aurevix-electric/60 mb-3" />
         <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={5000} rows={4} placeholder="Write the announcement message" className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-aurevix-electric/60 resize-none mb-3" />
         {(title.trim() || message.trim()) && <div className="rounded-xl border border-aurevix-electric/25 bg-aurevix-electric/5 p-3 mb-3"><p className="text-[10px] uppercase tracking-wider text-aurevix-sky mb-2">Preview</p><p className="text-sm font-semibold text-white">{title || 'Notification title'}</p><p className="text-xs text-gray-400 mt-1 whitespace-pre-wrap">{message || 'Your message will appear here.'}</p></div>}
+        {batches.length > 0 && <NotificationBatchList batches={batches} totalBatches={totalBatches} deliveryChannel={deliveryChannel} />}
         {notice && (
           <div className={`mb-3 rounded-xl border px-3 py-2 text-xs ${
             notice.type === 'error'
@@ -6128,7 +6334,7 @@ function NotificationsAdminTab() {
             {notice.message}
           </div>
         )}
-        <button onClick={handleSend} disabled={sending || !title.trim() || !message.trim() || (targetType === 'specific' && !selectedUser)} className="w-full py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm disabled:opacity-50">{sending ? 'Sending...' : 'Send notification'}</button>
+        <button onClick={handleSend} disabled={sending || !title.trim() || !message.trim() || (targetType === 'specific' && !selectedUser)} className="w-full py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm disabled:opacity-50">{sending ? (batches.length > 0 && deliveryChannel !== 'bot' ? `Sending... ${sentSoFar} sent` : 'Sending...') : 'Send notification'}</button>
       </div>
       <div><SectionHeader title="Notification history" count={campaigns.length} />{loading ? <div className="text-center text-gray-500 py-8">Loading...</div> : campaigns.length === 0 ? <EmptyState message="No announcements sent yet" /> : <div className="space-y-2">{campaigns.map((campaign) => <div key={campaign.id} className="glass-card rounded-xl p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-semibold text-white">{campaign.title}</p><p className="text-xs text-gray-400 mt-1 whitespace-pre-wrap">{campaign.message}</p></div><StatusBadge status={campaign.status} /></div><div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 text-[10px] text-gray-500"><span>{campaign.target_type === 'all' ? 'All users' : campaign.target_profile?.username ? `@${campaign.target_profile.username}` : 'Specific user'}</span><span className={`font-semibold px-2 py-0.5 rounded border ${campaign.delivery_channel === 'chat' ? 'bg-aurevix-electric/15 text-aurevix-sky border-aurevix-electric/30' : campaign.delivery_channel === 'bot' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'}`}>{campaign.delivery_channel === 'chat' ? 'Chat only' : campaign.delivery_channel === 'bot' ? 'In-app bot only' : 'In-app bot and chat'}</span><span>{campaign.recipient_count} recipient{campaign.recipient_count === 1 ? '' : 's'}</span><span>{formatDateTime(campaign.created_at)}</span><span>Sent by {campaign.sender_label}</span></div>{campaign.status === 'active' && <div className="flex gap-2 mt-3"><button onClick={() => { setEditing(campaign); setEditTitle(campaign.title); setEditMessage(campaign.message); }} className="flex-1 py-1.5 rounded-lg bg-aurevix-electric/15 border border-aurevix-electric/35 text-aurevix-sky text-xs flex items-center justify-center gap-1"><Edit3 size={12} /> Edit</button><button onClick={() => handleRecall(campaign)} className="flex-1 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-center justify-center gap-1"><Trash2 size={12} /> Recall</button></div>}</div>)}</div>}</div>
       {editing && <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditing(null)}><div className="glass-card rounded-2xl p-5 w-full max-w-md" onClick={(event) => event.stopPropagation()}><div className="flex items-center justify-between mb-4"><h3 className="text-base font-bold text-white">Edit notification</h3><button onClick={() => setEditing(null)} className="text-gray-400"><X size={20} /></button></div><input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} maxLength={120} className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none" /><textarea value={editMessage} onChange={(e) => setEditMessage(e.target.value)} maxLength={5000} rows={5} className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white resize-none mb-4 focus:border-aurevix-electric/60 focus:outline-none" /><button onClick={handleEdit} disabled={sending} className="w-full py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm disabled:opacity-50">Save changes</button></div></div>}

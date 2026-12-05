@@ -1927,3 +1927,113 @@ export function formatBonusSpinTelegramMessage(params: {
   ].join('\n');
 }
 
+export const NOTIFICATION_BATCH_SIZE = 250;
+export const NOTIFICATION_TELEGRAM_PACE_SIZE = 25;
+export const NOTIFICATION_TELEGRAM_PACE_MS = 1000;
+export const NOTIFICATION_TELEGRAM_CONCURRENCY = 10;
+
+export function buildNotificationEventKey(campaignId: string, profileId: string): string {
+  return `campaign:${campaignId}:${profileId}`;
+}
+
+export function buildNotificationBatchKey(sendId: string, cursor: string | null): string {
+  return `${sendId}:all:${cursor ?? 'start'}`;
+}
+
+export function formatAnnouncementTelegramPayload(params: {
+  title: string;
+  message: string;
+  appUrl?: string | null;
+}): {
+  text: string;
+  parse_mode: 'HTML';
+  reply_markup?: { inline_keyboard: [[{ text: string; web_app: { url: string } }]] };
+} {
+  return {
+    text: `<b>${escapeHtml(params.title)}</b>\n\n${escapeHtml(params.message)}`,
+    parse_mode: 'HTML',
+    ...(params.appUrl
+      ? {
+          reply_markup: {
+            inline_keyboard: [[
+              { text: 'Open AUREVIX', web_app: { url: params.appUrl } },
+            ]],
+          },
+        }
+      : {}),
+  };
+}
+
+export function sliceKeysetBatchPage<T extends { id: string }>(
+  fetchedRows: readonly T[],
+  batchSize = NOTIFICATION_BATCH_SIZE,
+): { rows: T[]; hasMore: boolean; nextCursor: string | null } {
+  const safeLimit = Math.max(1, Math.floor(batchSize));
+  const hasMore = fetchedRows.length > safeLimit;
+  const rows = hasMore ? fetchedRows.slice(0, safeLimit) : [...fetchedRows];
+  const nextCursor = hasMore && rows.length > 0 ? rows[rows.length - 1].id : null;
+  return { rows, hasMore, nextCursor };
+}
+
+export function partitionNotificationBatchRecipients<T extends { id: string; tg_id: number | null }>(
+  batchRecipients: readonly T[],
+  existingRows: readonly { id: string; profile_id: string; telegram_message_id: number | null }[],
+  deliveryChannel: 'both' | 'bot' | 'chat',
+): {
+  missingProfileIds: string[];
+  telegramRecipientsToSend: { recipient: T; notificationId: string }[];
+  skippedAlreadyDeliveredCount: number;
+  notificationIdByProfileId: Map<string, string>;
+} {
+  const existingByProfileId = new Map<string, { id: string; profile_id: string; telegram_message_id: number | null }>();
+  const notificationIdByProfileId = new Map<string, string>();
+  for (const row of existingRows) {
+    if (!existingByProfileId.has(row.profile_id)) {
+      existingByProfileId.set(row.profile_id, row);
+      notificationIdByProfileId.set(row.profile_id, row.id);
+    }
+  }
+
+  const missingProfileIds: string[] = [];
+  const telegramRecipientsToSend: { recipient: T; notificationId: string }[] = [];
+  let skippedAlreadyDeliveredCount = 0;
+
+  for (const recipient of batchRecipients) {
+    const existing = existingByProfileId.get(recipient.id);
+    if (!existing) {
+      missingProfileIds.push(recipient.id);
+      continue;
+    }
+
+    if (deliveryChannel === 'bot') {
+      skippedAlreadyDeliveredCount += 1;
+      continue;
+    }
+
+    if (typeof existing.telegram_message_id === 'number') {
+      skippedAlreadyDeliveredCount += 1;
+      continue;
+    }
+
+    if (recipient.tg_id) {
+      telegramRecipientsToSend.push({ recipient, notificationId: existing.id });
+    }
+  }
+
+  return {
+    missingProfileIds,
+    telegramRecipientsToSend,
+    skippedAlreadyDeliveredCount,
+    notificationIdByProfileId,
+  };
+}
+
+export function computeRemainingPaceDelayMs(
+  elapsedMs: number,
+  paceMs = NOTIFICATION_TELEGRAM_PACE_MS,
+): number {
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return paceMs;
+  return Math.max(0, paceMs - elapsedMs);
+}
+
+

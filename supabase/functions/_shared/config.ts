@@ -55,6 +55,16 @@ import {
   hasConnectedWalletForReferral,
   isReferralCountedForRequirement,
   isReferralRewardEligible,
+  NOTIFICATION_BATCH_SIZE,
+  NOTIFICATION_TELEGRAM_PACE_SIZE,
+  NOTIFICATION_TELEGRAM_PACE_MS,
+  NOTIFICATION_TELEGRAM_CONCURRENCY,
+  buildNotificationEventKey,
+  buildNotificationBatchKey,
+  formatAnnouncementTelegramPayload,
+  sliceKeysetBatchPage,
+  partitionNotificationBatchRecipients,
+  computeRemainingPaceDelayMs,
 } from './core.ts';
 
 export {
@@ -108,6 +118,16 @@ export {
   hasConnectedWalletForReferral,
   isReferralCountedForRequirement,
   isReferralRewardEligible,
+  NOTIFICATION_BATCH_SIZE,
+  NOTIFICATION_TELEGRAM_PACE_SIZE,
+  NOTIFICATION_TELEGRAM_PACE_MS,
+  NOTIFICATION_TELEGRAM_CONCURRENCY,
+  buildNotificationEventKey,
+  buildNotificationBatchKey,
+  formatAnnouncementTelegramPayload,
+  sliceKeysetBatchPage,
+  partitionNotificationBatchRecipients,
+  computeRemainingPaceDelayMs,
 };
 
 const serviceClientPool = new Map<string, SupabaseClient>();
