@@ -26,14 +26,14 @@ export function ScreenHeader({ title, subtitle, kicker, onBack, rightSlot }: Scr
               onBack();
             }}
             aria-label="Back"
-            className="min-w-[44px] min-h-[44px] -ml-2 flex items-center justify-center rounded-xl hover:bg-aurevix-electric/10 transition-colors btn-press shrink-0"
+            className="min-w-[44px] min-h-[44px] -ml-2 flex items-center justify-center rounded-xl hover:bg-xvn-teal/10 transition-colors btn-press shrink-0"
           >
-            <ArrowLeft size={20} className="text-aurevix-sky" />
+            <ArrowLeft size={20} className="text-xvn-volt" />
           </button>
         )}
         <div className="min-w-0 flex-1">
           {kicker && (
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-aurevix-sky mb-1 truncate">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-xvn-volt mb-1 truncate">
               {kicker}
             </p>
           )}

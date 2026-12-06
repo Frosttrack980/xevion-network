@@ -58,22 +58,22 @@ export function BottomNav({
               aria-current={active ? 'page' : undefined}
               className={`relative min-h-[50px] min-w-0 w-full flex flex-col items-center justify-center gap-1 px-1 py-2 transition-colors duration-150 btn-press ${
                 active
-                  ? 'text-aurevix-sky'
-                  : 'text-gray-500 hover:text-aurevix-silver'
+                  ? 'text-xvn-volt'
+                  : 'text-gray-500 hover:text-xvn-silver'
               }`}
             >
               {active && (
                 <span
                   aria-hidden="true"
-                  className="absolute top-0 left-4 right-4 h-[2px] bg-aurevix-electric shadow-[0_0_10px_rgba(20,184,166,0.55)]"
+                  className="absolute top-0 left-4 right-4 h-[2px] bg-xvn-teal shadow-[0_0_10px_rgba(20,184,166,0.55)]"
                 />
               )}
               <Icon
                 size={18}
                 strokeWidth={active ? 2.25 : 1.75}
-                className={active ? 'text-aurevix-electric shrink-0' : 'shrink-0'}
+                className={active ? 'text-xvn-teal shrink-0' : 'shrink-0'}
               />
-              <span className={`max-w-full truncate text-[10px] font-semibold tracking-tight ${active ? 'text-aurevix-sky' : ''}`}>
+              <span className={`max-w-full truncate text-[10px] font-semibold tracking-tight ${active ? 'text-xvn-volt' : ''}`}>
                 {item.label}
               </span>
             </button>

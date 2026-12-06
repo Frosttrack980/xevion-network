@@ -10,7 +10,7 @@ function referralName(referral: AdminUserReferral) {
 
 function SummaryTile({ label, value, tone }: { label: string; value: number; tone: string }) {
   return (
-    <div className="rounded-xl border border-white/5 bg-navy-50/60 p-3 text-center min-w-0">
+    <div className="rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] p-3 text-center min-w-0">
       <p className={`numeric-display text-lg font-bold ${tone}`}>{value}</p>
       <p className="text-[10px] text-gray-500 mt-1">{label}</p>
     </div>
@@ -40,17 +40,17 @@ export function AdminReferralHistory({ profileId, onReferralOpen }: { profileId:
   }, [load]);
 
   return (
-    <section className="rounded-2xl border border-white/5 bg-navy-50/40 p-4">
+    <section className="rounded-2xl xvn-surface-panel p-4">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <Users size={16} className="text-aurevix-sky" />
+          <Users size={16} className="text-xvn-volt" />
           <h4 className="text-sm font-semibold text-white">Referral History</h4>
         </div>
         <button
           type="button"
           onClick={() => void load()}
           disabled={loading}
-          className="p-1.5 rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-50"
+          className="p-1.5 rounded-md text-gray-400 hover:text-white hover:bg-[var(--xvn-surface-inset)] disabled:opacity-50"
           title="Refresh referral history"
           aria-label="Refresh referral history"
         >
@@ -68,7 +68,7 @@ export function AdminReferralHistory({ profileId, onReferralOpen }: { profileId:
         <div className="flex flex-col items-center gap-2 py-4 text-center">
           <AlertTriangle size={18} className="text-red-400" />
           <p className="text-xs text-red-400">{error}</p>
-          <button type="button" onClick={() => void load()} className="text-xs text-aurevix-sky hover:underline">Try again</button>
+          <button type="button" onClick={() => void load()} className="text-xs text-xvn-volt hover:underline">Try again</button>
         </div>
       )}
 
@@ -94,7 +94,7 @@ export function AdminReferralHistory({ profileId, onReferralOpen }: { profileId:
                   type="button"
                   key={referral.id}
                   onClick={() => onReferralOpen(referral.referred_id)}
-                  className="w-full text-left rounded-lg bg-white/[0.03] hover:bg-white/[0.07] active:bg-white/[0.1] transition-colors px-3 py-2.5 flex items-start justify-between gap-3"
+                  className="w-full text-left rounded-lg border xvn-hairline-border bg-[var(--xvn-surface-inset)] hover:border-xvn-teal/40 transition-colors px-3 py-2.5 flex items-start justify-between gap-3"
                 >
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium text-white truncate">{referralName(referral)}</p>

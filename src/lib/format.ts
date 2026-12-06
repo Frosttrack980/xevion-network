@@ -37,6 +37,40 @@ export function getAppDateKey(date = new Date()): string {
   return date.toISOString().slice(0, 10);
 }
 
+export function isSameUtcDay(value: string | null | undefined, now = new Date()): boolean {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+
+  const dateKeyMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (dateKeyMatch) {
+    const year = Number(dateKeyMatch[1]);
+    const month = Number(dateKeyMatch[2]);
+    const day = Number(dateKeyMatch[3]);
+    const parsed = new Date(Date.UTC(year, month - 1, day));
+    if (
+      parsed.getUTCFullYear() !== year
+      || parsed.getUTCMonth() !== month - 1
+      || parsed.getUTCDate() !== day
+    ) {
+      return false;
+    }
+    return (
+      year === now.getUTCFullYear()
+      && month - 1 === now.getUTCMonth()
+      && day === now.getUTCDate()
+    );
+  }
+
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return false;
+  return (
+    parsed.getUTCFullYear() === now.getUTCFullYear()
+    && parsed.getUTCMonth() === now.getUTCMonth()
+    && parsed.getUTCDate() === now.getUTCDate()
+  );
+}
+
 export function formatDate(date: string, lang?: LangCode): string {
   const d = new Date(date);
   if (Number.isNaN(d.getTime())) return '—';

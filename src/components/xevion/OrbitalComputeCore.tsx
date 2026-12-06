@@ -38,7 +38,7 @@ export function OrbitalComputeCore({
       >
         <div
           className={`absolute inset-2 rounded-full blur-2xl ${
-            connected ? 'bg-aurevix-electric/15 animate-pulse-slow' : 'bg-aurevix-silver/5'
+            connected ? 'bg-xvn-teal/15 animate-pulse-slow' : 'bg-xvn-silver/5'
           }`}
         />
         <svg viewBox="0 0 200 200" className={`absolute inset-0 w-full h-full ${connected ? 'animate-spin-slow' : ''}`}>
@@ -81,7 +81,7 @@ export function OrbitalComputeCore({
           />
         </svg>
 
-        <div className="relative w-24 h-24 rounded-2xl mining-core-orb flex items-center justify-center shadow-aurevix rotate-45">
+        <div className="relative w-24 h-24 rounded-2xl mining-core-orb flex items-center justify-center shadow-xvn rotate-45">
           <div className="-rotate-45 flex items-center justify-center">
             <XevionLogo size={46} />
           </div>
@@ -95,7 +95,7 @@ export function OrbitalComputeCore({
             <span className="font-mono text-gray-400 tabular-nums">
               0h → 24h · {formatMiningRate(hourly)} {rateUnit}
             </span>
-            <span className="font-mono font-semibold text-aurevix-sky tabular-nums">
+            <span className="font-mono font-semibold text-xvn-volt tabular-nums">
               +{formatMiningRate(daily)} {dailyUnit}
             </span>
           </div>

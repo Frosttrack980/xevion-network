@@ -135,13 +135,13 @@ export function AdminScreen({ onExit }: { onExit: () => void }) {
 
   if (!authed) {
     return (
-      <div className="min-h-screen bg-navy-300 bg-gradient-animated flex flex-col items-center justify-center px-6">
-        <div className="glass-card rounded-3xl p-8 w-full max-w-sm border-aurevix-electric/25 shadow-aurevix">
+      <div className="min-h-screen bg-[var(--xvn-bg)] bg-gradient-animated xvn-telemetry-grid flex flex-col items-center justify-center px-6">
+        <div className="xvn-surface-panel xvn-stage-spotlight rounded-3xl p-8 w-full max-w-sm border-xvn-teal/30 shadow-xvn">
           <div className="flex items-center gap-3.5 mb-6">
             <XevionLogo size={40} />
             <div>
               <h1 className="font-display text-xl font-bold text-white tracking-tight">Admin Panel</h1>
-              <p className="text-xs text-aurevix-silver">XEVION Control Center</p>
+              <p className="text-xs text-xvn-silver">XEVION Control Center</p>
             </div>
           </div>
 
@@ -153,7 +153,7 @@ export function AdminScreen({ onExit }: { onExit: () => void }) {
               onChange={(e) => setSecret(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
               placeholder="Enter admin secret"
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-4 py-3 pr-12 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none transition-colors"
+              className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-4 py-3 pr-12 text-sm text-white placeholder-gray-600 focus:border-xvn-teal/60 focus:outline-none transition-colors"
             />
             <button
               onClick={() => setShowSecret(!showSecret)}
@@ -168,7 +168,7 @@ export function AdminScreen({ onExit }: { onExit: () => void }) {
           <button
             onClick={handleLogin}
             disabled={checkingSession}
-            className="btn-aurevix-primary w-full py-3 rounded-xl font-semibold text-sm btn-press disabled:opacity-50"
+            className="btn-xvn-primary w-full py-3 rounded-xl font-semibold text-sm btn-press disabled:opacity-50"
           >
             {checkingSession ? 'Checking...' : 'Login'}
           </button>
@@ -232,9 +232,9 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
   ];
 
   return (
-    <div className="h-[100dvh] overflow-y-auto overscroll-contain no-scrollbar bg-navy-300 bg-gradient-animated">
+    <div className="h-[100dvh] overflow-y-auto overscroll-contain no-scrollbar bg-[var(--xvn-bg)] bg-gradient-animated">
       {/* Top Bar */}
-      <div className="sticky top-0 z-40 bg-navy-200/95 backdrop-blur-xl border-b border-aurevix-electric/20">
+      <div className="sticky top-0 z-40 bg-[var(--xvn-bg-elevated)]/95 backdrop-blur-xl border-b xvn-hairline-border">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <XevionLogo size={32} />
@@ -243,7 +243,7 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
           <div className="flex items-center gap-2">
             <button
               onClick={loadStats}
-              className="p-2 rounded-lg glass-card btn-press"
+              className="p-2 rounded-lg xvn-surface-panel btn-press hover:border-xvn-teal/40"
               title="Refresh"
             >
               <RefreshCw size={16} className={`text-gray-400 ${loading ? 'animate-spin' : ''}`} />
@@ -256,12 +256,12 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
                   ? 'bg-emerald-500/10 border-emerald-500/30'
                   : telegramSetup === 'error'
                   ? 'bg-red-500/10 border-red-500/20'
-                  : 'glass-card'
+                  : 'xvn-surface-panel hover:border-xvn-teal/40'
               }`}
               title={telegramSetup === 'success' ? 'Telegram bot setup updated' : telegramSetup === 'error' ? 'Telegram bot setup failed — try again' : 'Setup Telegram bot (webhook, commands, descriptions & menu button)'}
               aria-label="Setup Telegram bot (webhook, commands, descriptions & menu button)"
             >
-              {telegramSetup === 'loading' ? <RefreshCw size={16} className="text-aurevix-sky animate-spin" /> : telegramSetup === 'success' ? <Check size={16} className="text-emerald-400" /> : <Send size={16} className={telegramSetup === 'error' ? 'text-red-400' : 'text-aurevix-sky'} />}
+              {telegramSetup === 'loading' ? <RefreshCw size={16} className="text-xvn-volt animate-spin" /> : telegramSetup === 'success' ? <Check size={16} className="text-emerald-400" /> : <Send size={16} className={telegramSetup === 'error' ? 'text-red-400' : 'text-xvn-volt'} />}
             </button>
             <button
               onClick={onLogout}
@@ -272,7 +272,7 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
             </button>
             <button
               onClick={onExit}
-              className="p-2 rounded-lg glass-card btn-press"
+              className="p-2 rounded-lg xvn-surface-panel btn-press hover:border-xvn-teal/40"
               title="Exit admin"
             >
               <X size={16} className="text-gray-400" />
@@ -292,7 +292,7 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
                   onClick={() => setTab(t.id)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                     active
-                      ? 'bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold'
+                      ? 'bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-semibold'
                       : 'text-gray-500 hover:text-gray-300 border border-transparent'
                   }`}
                 >
@@ -337,7 +337,7 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
 
 function StatCard({ icon: Icon, label, value, color }: { icon: typeof Users; label: string; value: string; color: string }) {
   return (
-    <div className="glass-card rounded-2xl p-4">
+    <div className="xvn-surface-panel rounded-2xl p-4">
       <div className="flex items-center gap-2 mb-2">
         <div className={`w-8 h-8 rounded-lg ${color} flex items-center justify-center shadow-sm`}>
           <Icon size={16} className="text-white text-on-accent" />
@@ -854,13 +854,13 @@ function AdminSettingsTab() {
       <SectionHeader title="Wallet Deposit Address Configuration" />
       {depositMessage && <div className={`rounded-xl border px-3 py-2 text-xs ${depositMessage.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>{depositMessage.text}</div>}
 
-      <div className="glass-card rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-2xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">TON Deposit Receiving Address</h3>
             <p className="mt-1 text-xs text-gray-500">This is the wallet address where users send TON for deposits. It is used everywhere in the app and for on-chain verification.</p>
           </div>
-          <Wallet size={20} className={depositSettings ? 'text-aurevix-sky' : 'text-gray-600'} />
+          <Wallet size={20} className={depositSettings ? 'text-xvn-volt' : 'text-gray-600'} />
         </div>
 
         {depositSettings && isPlaceholderTonAddress(depositSettings.ton_receiving_address) && (
@@ -876,13 +876,13 @@ function AdminSettingsTab() {
           <div className="mb-4">
             <label className="mb-1 block text-[11px] text-gray-500">Currently active address</label>
             <div className="flex items-center gap-2">
-              <code className="flex-1 truncate rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-xs text-aurevix-sky font-mono">{depositSettings.ton_receiving_address}</code>
+              <code className="flex-1 truncate rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-3 py-2.5 text-xs text-xvn-volt font-mono">{depositSettings.ton_receiving_address}</code>
               <button
                 onClick={() => void handleCopyActiveAddress()}
                 className={`flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors ${
                   addressCopied
                     ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-                    : 'border-white/10 bg-navy-50 text-gray-400 hover:text-gray-200'
+                    : 'xvn-hairline-border bg-[var(--xvn-surface-inset)] text-gray-400 hover:text-gray-200'
                 }`}
                 title="Copy full active address"
               >
@@ -905,7 +905,7 @@ function AdminSettingsTab() {
               value={depositAddress}
               onChange={event => { setDepositAddress(event.target.value); setDepositMessage(null); }}
               placeholder="UQ... (48 character TON address)"
-              className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60"
+              className="w-full rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-input)] px-3 py-2.5 text-sm text-white outline-none focus:border-xvn-teal/60"
             />
             <p className="mt-2 rounded-xl border border-yellow-400/20 bg-yellow-400/5 p-3 text-[11px] leading-relaxed text-yellow-200/80">
               The address will be validated and confirmed before activation. Existing deposits, transaction history, and balances are not affected. Deposits sent to a wrong address cannot be recovered.
@@ -913,7 +913,7 @@ function AdminSettingsTab() {
             <button
               onClick={() => void handleValidateDepositAddress()}
               disabled={depositValidating || !depositAddress.trim()}
-              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-aurevix-electric/40 bg-aurevix-electric/15 py-3 text-sm font-semibold text-aurevix-sky disabled:opacity-50"
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-xvn-teal/40 bg-xvn-teal/15 py-3 text-sm font-semibold text-xvn-volt disabled:opacity-50"
             >
               {depositValidating ? <RefreshCw size={15} className="animate-spin" /> : <ShieldCheck size={15} />}
               {depositValidating ? 'Validating...' : 'Validate Address'}
@@ -926,7 +926,7 @@ function AdminSettingsTab() {
               <h4 className="text-sm font-semibold text-emerald-400">Address Validation Passed</h4>
             </div>
             <p className="mb-3 text-xs text-gray-400">Please confirm the new deposit receiving address below before activating it.</p>
-            <div className="mb-3 space-y-2 rounded-xl border border-white/10 bg-navy-50 p-3">
+            <div className="mb-3 space-y-2 rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] p-3">
               <div className="text-[10px] text-gray-500">Full address</div>
               <code className="block break-all text-xs text-white font-mono">{depositAddress.trim()}</code>
             </div>
@@ -941,7 +941,7 @@ function AdminSettingsTab() {
               <button
                 onClick={() => void handleCancelConfirm()}
                 disabled={depositSaving}
-                className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-navy-50 py-3 text-sm font-semibold text-gray-400 disabled:opacity-50"
+                className="flex-1 flex items-center justify-center gap-2 rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] py-3 text-sm font-semibold text-gray-400 disabled:opacity-50"
               >
                 <X size={15} />
                 Cancel
@@ -960,14 +960,14 @@ function AdminSettingsTab() {
       </div>
 
       {auditLog.length > 0 && (
-        <div className="glass-card rounded-2xl p-4">
+        <div className="xvn-surface-panel rounded-2xl p-4">
           <div className="mb-4 flex items-center gap-2">
-            <History size={18} className="text-aurevix-sky" />
+            <History size={18} className="text-xvn-volt" />
             <h3 className="text-base font-semibold text-white">Address Change History</h3>
           </div>
           <div className="space-y-3">
             {auditLog.map((entry) => (
-              <div key={entry.id} className="rounded-xl border border-white/5 bg-navy-50/50 p-3">
+              <div key={entry.id} className="rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] p-3">
                 <div className="flex items-center justify-between gap-3 mb-2">
                   <span className="text-[10px] text-gray-500">{formatDateTime(entry.changed_at)}</span>
                   <span className="text-[10px] text-gray-500">by {entry.updated_by ?? 'Unknown'}</span>
@@ -979,7 +979,7 @@ function AdminSettingsTab() {
                       <code className="min-w-0 flex-1 break-all text-[11px] text-gray-400 font-mono">{entry.old_address}</code>
                       <button
                         onClick={() => void handleCopyAuditAddress(entry.id, 'from', entry.old_address as string)}
-                        className="flex flex-shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-navy-50 px-2 py-1 text-[10px] text-gray-400 transition-colors hover:text-gray-200"
+                        className="flex flex-shrink-0 items-center gap-1 rounded-lg border xvn-hairline-border bg-[var(--xvn-surface-subtle)] px-2 py-1 text-[10px] text-gray-400 transition-colors hover:text-gray-200"
                         title="Copy previous address"
                       >
                         {auditCopied === `${entry.id}-from` ? <Check size={12} /> : <Copy size={12} />}
@@ -1011,7 +1011,7 @@ function AdminSettingsTab() {
       <SectionHeader title="Withdrawal Settings" />
       {withdrawalMessage && <div className={`rounded-xl border px-3 py-2 text-xs ${withdrawalMessage.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>{withdrawalMessage.text}</div>}
 
-      <div className="glass-card rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-2xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">Free Withdrawal</h3>
@@ -1026,7 +1026,7 @@ function AdminSettingsTab() {
           {withdrawalSettings && <StatusRow label="Updated by" value={withdrawalSettings.updated_by ?? 'Unknown'} good />}
         </div>
 
-        <div className="flex items-center justify-between rounded-xl border border-white/10 bg-navy-50 px-3 py-3">
+        <div className="flex items-center justify-between rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-3 py-3">
           <span className="text-xs text-gray-300">Allow withdrawals without a deposit</span>
           <button
             type="button"
@@ -1034,20 +1034,20 @@ function AdminSettingsTab() {
             disabled={withdrawalSaving || !withdrawalSettings}
             aria-pressed={Boolean(withdrawalSettings?.free_withdrawal_enabled)}
             aria-label="Toggle free withdrawal"
-            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.free_withdrawal_enabled ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
+            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.free_withdrawal_enabled ? 'bg-xvn-teal' : 'bg-gray-600'}`}
           >
             <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${withdrawalSettings?.free_withdrawal_enabled ? 'translate-x-5' : ''}`} />
           </button>
         </div>
       </div>
 
-      <div className="glass-card rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-2xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">Minimum Withdrawal</h3>
             <p className="mt-1 text-xs text-gray-500">The minimum TON amount a member can withdraw in a single request. Changes take effect immediately for all new withdrawal requests.</p>
           </div>
-          <ArrowUpFromLine size={20} className="text-aurevix-sky" />
+          <ArrowUpFromLine size={20} className="text-xvn-volt" />
         </div>
 
         <div className="mb-4 space-y-2 text-xs">
@@ -1062,13 +1062,13 @@ function AdminSettingsTab() {
             value={minWithdrawalInput}
             onChange={(e) => setMinWithdrawalInput(e.target.value)}
             placeholder={withdrawalSettings ? String(withdrawalSettings.minimum_withdrawal_ton) : 'Enter amount'}
-            className="flex-1 rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60"
+            className="flex-1 rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-input)] px-3 py-2.5 text-sm text-white outline-none focus:border-xvn-teal/60"
           />
           <button
             type="button"
             onClick={() => void handleSaveMinWithdrawal()}
             disabled={minWithdrawalSaving || !minWithdrawalInput.trim()}
-            className="flex items-center gap-2 rounded-xl border border-aurevix-electric/40 bg-aurevix-electric/15 px-4 py-2.5 text-sm font-semibold text-aurevix-sky disabled:opacity-50"
+            className="flex items-center gap-2 rounded-xl border border-xvn-teal/40 bg-xvn-teal/15 px-4 py-2.5 text-sm font-semibold text-xvn-volt disabled:opacity-50"
           >
             {minWithdrawalSaving ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
             {minWithdrawalSaving ? 'Saving...' : 'Save'}
@@ -1085,7 +1085,7 @@ function AdminSettingsTab() {
         </div>
       )}
 
-      <div className="glass-card rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-2xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">Task Completion Requirement</h3>
@@ -1108,7 +1108,7 @@ function AdminSettingsTab() {
           {withdrawalSettings && <StatusRow label="Last updated" value={withdrawalSettings.updated_at ? formatDateTime(withdrawalSettings.updated_at) : 'Never'} good />}
         </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-navy-50 px-3 py-3">
+        <div className="flex items-center justify-between gap-3 rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-3 py-3">
           <span className="text-xs text-gray-300">Require task completion</span>
           <button
             type="button"
@@ -1116,7 +1116,7 @@ function AdminSettingsTab() {
             disabled={taskCompletionSaving || withdrawalSaving || !withdrawalSettings}
             aria-pressed={Boolean(withdrawalSettings?.task_completion_requirement_enabled)}
             aria-label="Toggle task completion requirement"
-            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.task_completion_requirement_enabled ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
+            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.task_completion_requirement_enabled ? 'bg-xvn-teal' : 'bg-gray-600'}`}
           >
             <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${withdrawalSettings?.task_completion_requirement_enabled ? 'translate-x-5' : ''}`} />
           </button>
@@ -1133,13 +1133,13 @@ function AdminSettingsTab() {
             value={minCompletedTasksInput}
             onChange={(e) => setMinCompletedTasksInput(e.target.value)}
             placeholder={withdrawalSettings ? String(withdrawalSettings.minimum_completed_tasks) : '1'}
-            className="flex-1 rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60"
+            className="flex-1 rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-input)] px-3 py-2.5 text-sm text-white outline-none focus:border-xvn-teal/60"
           />
           <button
             type="button"
             onClick={() => void handleSaveTaskCompletionRequirement()}
             disabled={taskCompletionSaving || !withdrawalSettings || !minCompletedTasksInput.trim()}
-            className="flex items-center gap-2 rounded-xl border border-aurevix-electric/40 bg-aurevix-electric/15 px-4 py-2.5 text-sm font-semibold text-aurevix-sky disabled:opacity-50"
+            className="flex items-center gap-2 rounded-xl border border-xvn-teal/40 bg-xvn-teal/15 px-4 py-2.5 text-sm font-semibold text-xvn-volt disabled:opacity-50"
           >
             {taskCompletionSaving ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
             {taskCompletionSaving ? 'Saving...' : 'Save'}
@@ -1156,7 +1156,7 @@ function AdminSettingsTab() {
         </div>
       )}
 
-      <div className="glass-card rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-2xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">Task Upgrade Requirement</h3>
@@ -1174,7 +1174,7 @@ function AdminSettingsTab() {
           {withdrawalSettings && <StatusRow label="Last updated" value={withdrawalSettings.updated_at ? formatDateTime(withdrawalSettings.updated_at) : 'Never'} good />}
         </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-navy-50 px-3 py-3">
+        <div className="flex items-center justify-between gap-3 rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-3 py-3">
           <span className="text-xs text-gray-300">Require task upgrade</span>
           <button
             type="button"
@@ -1182,7 +1182,7 @@ function AdminSettingsTab() {
             disabled={taskUpgradeSaving || withdrawalSaving || !withdrawalSettings}
             aria-pressed={Boolean(withdrawalSettings?.task_upgrade_requirement_enabled)}
             aria-label="Toggle task upgrade requirement"
-            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.task_upgrade_requirement_enabled ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
+            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.task_upgrade_requirement_enabled ? 'bg-xvn-teal' : 'bg-gray-600'}`}
           >
             <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${withdrawalSettings?.task_upgrade_requirement_enabled ? 'translate-x-5' : ''}`} />
           </button>
@@ -1198,7 +1198,7 @@ function AdminSettingsTab() {
         </div>
       )}
 
-      <div className="glass-card rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-2xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">Plan Upgrade Requirement</h3>
@@ -1216,7 +1216,7 @@ function AdminSettingsTab() {
           {withdrawalSettings && <StatusRow label="Last updated" value={withdrawalSettings.updated_at ? formatDateTime(withdrawalSettings.updated_at) : 'Never'} good />}
         </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-navy-50 px-3 py-3">
+        <div className="flex items-center justify-between gap-3 rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-3 py-3">
           <span className="text-xs text-gray-300">Require plan upgrade</span>
           <button
             type="button"
@@ -1224,7 +1224,7 @@ function AdminSettingsTab() {
             disabled={nextPlanUpgradeSaving || withdrawalSaving || !withdrawalSettings}
             aria-pressed={Boolean(withdrawalSettings?.show_next_plan_upgrade_requirement)}
             aria-label="Toggle plan upgrade requirement"
-            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.show_next_plan_upgrade_requirement ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
+            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${withdrawalSettings?.show_next_plan_upgrade_requirement ? 'bg-xvn-teal' : 'bg-gray-600'}`}
           >
             <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${withdrawalSettings?.show_next_plan_upgrade_requirement ? 'translate-x-5' : ''}`} />
           </button>
@@ -1256,7 +1256,7 @@ function AdminSettingsTab() {
         </div>
       )}
 
-      <div className="glass-card rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-2xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">Referral Wallet Connection Requirement</h3>
@@ -1276,7 +1276,7 @@ function AdminSettingsTab() {
           {referralSettings && <StatusRow label="Last updated" value={referralSettings.updated_at ? formatDateTime(referralSettings.updated_at) : 'Never'} good />}
         </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-navy-50 px-3 py-3">
+        <div className="flex items-center justify-between gap-3 rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-3 py-3">
           <span className="text-xs text-gray-300">Require wallet connection for referrals</span>
           <button
             type="button"
@@ -1284,7 +1284,7 @@ function AdminSettingsTab() {
             disabled={referralSaving || !referralSettings || Boolean(referralSettings?.schemaOutdated)}
             aria-pressed={Boolean(referralSettings?.wallet_connection_required)}
             aria-label="Toggle referral wallet connection requirement"
-            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${referralSettings?.wallet_connection_required ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
+            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${referralSettings?.wallet_connection_required ? 'bg-xvn-teal' : 'bg-gray-600'}`}
           >
             <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${referralSettings?.wallet_connection_required ? 'translate-x-5' : ''}`} />
           </button>
@@ -1317,7 +1317,7 @@ function AdminSettingsTab() {
       )}
 
       {!swapSettings ? (
-        <div className="glass-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="xvn-surface-panel rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="space-y-1">
             <div className="text-sm font-semibold text-white">Swap Settings Unavailable</div>
             <p className="text-xs text-gray-400">{swapLoadError ?? 'Unable to verify saved swap settings from the database.'}</p>
@@ -1325,7 +1325,7 @@ function AdminSettingsTab() {
           <button
             type="button"
             onClick={() => void load()}
-            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-aurevix-electric/40 bg-aurevix-electric/15 px-4 py-2 text-xs font-semibold text-aurevix-sky"
+            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-xvn-teal/40 bg-xvn-teal/15 px-4 py-2 text-xs font-semibold text-xvn-volt"
           >
             <RefreshCw size={14} />
             Retry
@@ -1334,7 +1334,7 @@ function AdminSettingsTab() {
       ) : (
         <div className="space-y-4">
           {/* Swap Status + Current Saved Values Card */}
-          <div className="glass-card rounded-2xl overflow-hidden divide-y divide-white/10">
+          <div className="xvn-surface-panel rounded-2xl overflow-hidden xvn-divide-hairline">
             {/* Swap Status Bar */}
             <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0">
@@ -1362,7 +1362,7 @@ function AdminSettingsTab() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 border-t border-white/5 pt-2.5 sm:border-t-0 sm:pt-0">
+              <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 border-t xvn-hairline-border pt-2.5 sm:border-t-0 sm:pt-0">
                 <span className="text-xs font-medium text-gray-300">
                   {swapToggleSaving ? 'Saving...' : 'Enable swaps'}
                 </span>
@@ -1397,7 +1397,7 @@ function AdminSettingsTab() {
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-300">Current Saved Values</h4>
                 <span className="text-[10px] font-medium text-gray-500">Confirmed DB state</span>
               </div>
-              <div className="divide-y divide-white/5 text-xs tabular-nums">
+              <div className="xvn-divide-hairline text-xs tabular-nums">
                 <div className="flex items-center justify-between gap-3 py-2">
                   <span className="text-gray-400">Swap Status</span>
                   <span className={`font-semibold ${swapSettings.swaps_enabled ? 'text-emerald-400' : 'text-orange-400'}`}>
@@ -1414,7 +1414,7 @@ function AdminSettingsTab() {
                   <>
                     <div className="flex items-center justify-between gap-3 py-2">
                       <span className="text-gray-400">AVX Reference USD</span>
-                      <span className="font-semibold text-aurevix-sky">${formatUsdPrice(swapSettings.avx_reference_price_usd)}</span>
+                      <span className="font-semibold text-xvn-volt">${formatUsdPrice(swapSettings.avx_reference_price_usd)}</span>
                     </div>
                     <div className="flex items-center justify-between gap-3 py-2">
                       <span className="text-gray-400">Live Market Formula</span>
@@ -1467,19 +1467,19 @@ function AdminSettingsTab() {
                 </div>
                 <div className="flex items-center justify-between gap-3 pt-2">
                   <span className="text-gray-400">Updated By</span>
-                  <span className="font-semibold text-aurevix-sky">{swapSettings.updated_by ?? 'System'}</span>
+                  <span className="font-semibold text-xvn-volt">{swapSettings.updated_by ?? 'System'}</span>
                 </div>
               </div>
             </div>
           </div>
 
           {/* Configuration Controls */}
-          <div className="glass-card rounded-2xl overflow-hidden divide-y divide-white/10">
+          <div className="xvn-surface-panel rounded-2xl overflow-hidden xvn-divide-hairline">
               {/* Exchange Rate Source */}
               <div className="p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-300">Exchange Rate Source</h4>
-                  <span className={`text-[11px] font-semibold ${swapDraft.rateMode === 'market' ? 'text-aurevix-sky' : 'text-amber-300'}`}>
+                  <span className={`text-[11px] font-semibold ${swapDraft.rateMode === 'market' ? 'text-xvn-volt' : 'text-amber-300'}`}>
                     {swapDraft.rateMode === 'market' ? 'Live Market Price' : 'Custom Fixed Rates'}
                   </span>
                 </div>
@@ -1491,8 +1491,8 @@ function AdminSettingsTab() {
                     disabled={swapSaving || swapToggleSaving}
                     className={`min-h-[42px] rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
                       swapDraft.rateMode === 'market'
-                        ? 'border-aurevix-electric/60 bg-aurevix-electric/15 text-aurevix-sky'
-                        : 'border-white/10 bg-navy-50 text-gray-400 hover:text-gray-200'
+                        ? 'border-xvn-teal/60 bg-xvn-teal/15 text-xvn-volt'
+                        : 'xvn-hairline-border bg-[var(--xvn-surface-inset)] text-gray-400 hover:text-gray-200'
                     }`}
                   >
                     Live Market Price
@@ -1504,7 +1504,7 @@ function AdminSettingsTab() {
                     className={`min-h-[42px] rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
                       swapDraft.rateMode === 'fixed'
                         ? 'border-amber-400/50 bg-amber-400/15 text-amber-300'
-                        : 'border-white/10 bg-navy-50 text-gray-400 hover:text-gray-200'
+                        : 'xvn-hairline-border bg-[var(--xvn-surface-inset)] text-gray-400 hover:text-gray-200'
                     }`}
                   >
                     Custom Fixed Rates
@@ -1529,7 +1529,7 @@ function AdminSettingsTab() {
                           value={swapDraft.avxReferencePriceUsd}
                           onChange={(e) => { setSwapDraft((prev) => ({ ...prev, avxReferencePriceUsd: e.target.value })); setSwapMessage(null); }}
                           disabled={swapSaving || swapToggleSaving}
-                          className="w-full rounded-xl border border-white/10 bg-navy-50 pl-7 pr-3 py-2 text-sm tabular-nums text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
+                          className="w-full rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-input)] pl-7 pr-3 py-2 text-sm tabular-nums text-white outline-none focus:border-xvn-teal/60 disabled:opacity-50"
                         />
                       </div>
                       <p className="mt-1 text-[11px] text-gray-500 leading-snug">
@@ -1537,13 +1537,13 @@ function AdminSettingsTab() {
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/5 bg-navy-50/50 px-3 py-2 text-[11px] text-gray-400">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-3 py-2 text-[11px] text-gray-400">
                       <span>Custom fixed rates inactive (1 AVX = {swapDraft.mnxToTonRate || '1'} TON · 1 TON = {swapDraft.tonToMnxRate || '1'} AVX)</span>
                       <button
                         type="button"
                         onClick={() => { setSwapDraft((prev) => ({ ...prev, rateMode: 'fixed' })); setSwapMessage(null); }}
                         disabled={swapSaving || swapToggleSaving}
-                        className="font-semibold text-aurevix-sky hover:underline disabled:opacity-50"
+                        className="font-semibold text-xvn-volt hover:underline disabled:opacity-50"
                       >
                         Switch to Custom Fixed Rates
                       </button>
@@ -1561,7 +1561,7 @@ function AdminSettingsTab() {
                           value={swapDraft.mnxToTonRate}
                           onChange={(e) => { setSwapDraft((prev) => ({ ...prev, mnxToTonRate: e.target.value })); setSwapMessage(null); }}
                           disabled={swapSaving || swapToggleSaving}
-                          className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2 text-sm tabular-nums text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
+                          className="w-full rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-input)] px-3 py-2 text-sm tabular-nums text-white outline-none focus:border-xvn-teal/60 disabled:opacity-50"
                         />
                       </div>
                       <div>
@@ -1571,7 +1571,7 @@ function AdminSettingsTab() {
                             type="button"
                             onClick={handleFillInverseRate}
                             disabled={swapSaving || swapToggleSaving}
-                            className="text-[10px] font-semibold text-aurevix-sky hover:underline disabled:opacity-40"
+                            className="text-[10px] font-semibold text-xvn-volt hover:underline disabled:opacity-40"
                           >
                             Use Inverse (1/x)
                           </button>
@@ -1583,11 +1583,11 @@ function AdminSettingsTab() {
                           value={swapDraft.tonToMnxRate}
                           onChange={(e) => { setSwapDraft((prev) => ({ ...prev, tonToMnxRate: e.target.value })); setSwapMessage(null); }}
                           disabled={swapSaving || swapToggleSaving}
-                          className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2 text-sm tabular-nums text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
+                          className="w-full rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-input)] px-3 py-2 text-sm tabular-nums text-white outline-none focus:border-xvn-teal/60 disabled:opacity-50"
                         />
                       </div>
                     </div>
-                    <div className="rounded-lg border border-white/5 bg-navy-50/50 px-3 py-2 text-[11px] text-gray-400">
+                    <div className="rounded-lg border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-3 py-2 text-[11px] text-gray-400">
                       AVX Reference Price (${swapDraft.avxReferencePriceUsd || '1.00'}) is inactive while Custom Fixed Rates are active.
                     </div>
                   </div>
@@ -1610,8 +1610,8 @@ function AdminSettingsTab() {
                     disabled={swapSaving || swapToggleSaving}
                     className={`min-h-[40px] rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
                       swapDraft.feeType === 'fixed'
-                        ? 'border-aurevix-electric/60 bg-aurevix-electric/15 text-aurevix-sky'
-                        : 'border-white/10 bg-navy-50 text-gray-400 hover:text-gray-200'
+                        ? 'border-xvn-teal/60 bg-xvn-teal/15 text-xvn-volt'
+                        : 'xvn-hairline-border bg-[var(--xvn-surface-inset)] text-gray-400 hover:text-gray-200'
                     }`}
                   >
                     Fixed Amount
@@ -1622,8 +1622,8 @@ function AdminSettingsTab() {
                     disabled={swapSaving || swapToggleSaving}
                     className={`min-h-[40px] rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
                       swapDraft.feeType === 'percentage'
-                        ? 'border-aurevix-electric/60 bg-aurevix-electric/15 text-aurevix-sky'
-                        : 'border-white/10 bg-navy-50 text-gray-400 hover:text-gray-200'
+                        ? 'border-xvn-teal/60 bg-xvn-teal/15 text-xvn-volt'
+                        : 'xvn-hairline-border bg-[var(--xvn-surface-inset)] text-gray-400 hover:text-gray-200'
                     }`}
                   >
                     Percentage (%)
@@ -1641,7 +1641,7 @@ function AdminSettingsTab() {
                         value={swapDraft.swapFeeMnx}
                         onChange={(e) => { setSwapDraft((prev) => ({ ...prev, swapFeeMnx: e.target.value })); setSwapMessage(null); }}
                         disabled={swapSaving || swapToggleSaving}
-                        className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2 text-sm tabular-nums text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
+                        className="w-full rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-input)] px-3 py-2 text-sm tabular-nums text-white outline-none focus:border-xvn-teal/60 disabled:opacity-50"
                       />
                     </div>
                     <div>
@@ -1653,7 +1653,7 @@ function AdminSettingsTab() {
                         value={swapDraft.swapFeeTon}
                         onChange={(e) => { setSwapDraft((prev) => ({ ...prev, swapFeeTon: e.target.value })); setSwapMessage(null); }}
                         disabled={swapSaving || swapToggleSaving}
-                        className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2 text-sm tabular-nums text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
+                        className="w-full rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-input)] px-3 py-2 text-sm tabular-nums text-white outline-none focus:border-xvn-teal/60 disabled:opacity-50"
                       />
                     </div>
                   </div>
@@ -1667,7 +1667,7 @@ function AdminSettingsTab() {
                       value={swapDraft.feePercentage}
                       onChange={(e) => { setSwapDraft((prev) => ({ ...prev, feePercentage: e.target.value })); setSwapMessage(null); }}
                       disabled={swapSaving || swapToggleSaving}
-                      className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2 text-sm tabular-nums text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
+                      className="w-full rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-input)] px-3 py-2 text-sm tabular-nums text-white outline-none focus:border-xvn-teal/60 disabled:opacity-50"
                     />
                   </div>
                 )}
@@ -1686,7 +1686,7 @@ function AdminSettingsTab() {
                       value={swapDraft.minSwapAmount}
                       onChange={(e) => { setSwapDraft((prev) => ({ ...prev, minSwapAmount: e.target.value })); setSwapMessage(null); }}
                       disabled={swapSaving || swapToggleSaving}
-                      className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2 text-sm tabular-nums text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50"
+                      className="w-full rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-input)] px-3 py-2 text-sm tabular-nums text-white outline-none focus:border-xvn-teal/60 disabled:opacity-50"
                     />
                   </div>
                   <div>
@@ -1699,14 +1699,14 @@ function AdminSettingsTab() {
                       value={swapDraft.maxSwapAmount}
                       onChange={(e) => { setSwapDraft((prev) => ({ ...prev, maxSwapAmount: e.target.value })); setSwapMessage(null); }}
                       disabled={swapSaving || swapToggleSaving}
-                      className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2 text-sm tabular-nums text-white outline-none focus:border-aurevix-electric/60 disabled:opacity-50 placeholder:text-gray-600"
+                      className="w-full rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-input)] px-3 py-2 text-sm tabular-nums text-white outline-none focus:border-xvn-teal/60 disabled:opacity-50 placeholder:text-gray-600"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Save / Cancel Bar */}
-              <div className="p-4 bg-navy-50/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+              <div className="p-4 bg-[var(--xvn-surface-inset)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                 <span className="text-[11px] text-gray-400">
                   {isSwapDirty ? 'Unsaved changes to rates, fees, or limits.' : 'All exchange settings match the saved configuration.'}
                 </span>
@@ -1715,7 +1715,7 @@ function AdminSettingsTab() {
                     type="button"
                     onClick={handleCancelSwapSettings}
                     disabled={swapSaving || swapToggleSaving || !isSwapDirty}
-                    className="flex-1 sm:flex-initial min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-navy-50 px-4 py-2 text-xs font-semibold text-gray-300 hover:text-white disabled:opacity-40"
+                    className="flex-1 sm:flex-initial min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-subtle)] px-4 py-2 text-xs font-semibold text-gray-300 hover:text-white disabled:opacity-40"
                   >
                     <X size={14} />
                     Cancel
@@ -1724,7 +1724,7 @@ function AdminSettingsTab() {
                     type="button"
                     onClick={() => void handleSaveSwapSettings()}
                     disabled={swapSaving || swapToggleSaving || !isSwapDirty}
-                    className="flex-1 sm:flex-initial min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-aurevix-electric/45 bg-aurevix-electric/15 px-5 py-2 text-xs font-semibold text-aurevix-sky disabled:opacity-40"
+                    className="flex-1 sm:flex-initial min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-xvn-teal/45 bg-xvn-teal/15 px-5 py-2 text-xs font-semibold text-xvn-volt disabled:opacity-40"
                   >
                     {swapSaving ? <RefreshCw size={14} className="animate-spin" /> : <Save size={14} />}
                     {swapSaving ? 'Saving...' : 'Save'}
@@ -1738,7 +1738,7 @@ function AdminSettingsTab() {
       <SectionHeader title="Telegram Configuration" />
       {message && <div className={`rounded-xl border px-3 py-2 text-xs ${message.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>{message.text}</div>}
 
-      <div className="glass-card rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-2xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">Bot Configuration</h3>
@@ -1770,13 +1770,13 @@ function AdminSettingsTab() {
         <p className="mt-4 rounded-xl border border-yellow-400/20 bg-yellow-400/5 p-3 text-[11px] leading-relaxed text-yellow-200/80">
           To replace the bot, update the deployed backend Telegram token through the secure secret manager, then use Reconnect bot here. The token is intentionally never sent through or saved by the browser.
         </p>
-        <button onClick={() => void reconnectBot()} disabled={reconnecting} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-aurevix-electric/40 bg-aurevix-electric/15 py-3 text-sm font-semibold text-aurevix-sky disabled:opacity-50">
+        <button onClick={() => void reconnectBot()} disabled={reconnecting} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-xvn-teal/40 bg-xvn-teal/15 py-3 text-sm font-semibold text-xvn-volt disabled:opacity-50">
           <RefreshCw size={15} className={reconnecting ? 'animate-spin' : ''} />
           {reconnecting ? 'Reconnecting...' : 'Reconnect and Verify Bot'}
         </button>
       </div>
 
-      <div className="glass-card rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-2xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="text-base font-semibold text-white">Official Channel Configuration</h3>
@@ -1788,7 +1788,7 @@ function AdminSettingsTab() {
         <select
           value={channelVerificationType}
           onChange={(event) => setChannelVerificationType(event.target.value as OfficialChannelVerificationType)}
-          className="mb-3 w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60"
+          className="mb-3 w-full rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-input)] px-3 py-2.5 text-sm text-white outline-none focus:border-xvn-teal/60"
         >
           <option value="channel_join">Channel Join</option>
           <option value="channel_join_request">Channel Join Request</option>
@@ -1796,20 +1796,20 @@ function AdminSettingsTab() {
         {channelVerificationType === 'channel_join' && (
           <>
             <label className="mb-1 block text-[11px] text-gray-500">Channel username</label>
-            <input value={channelUsername} onChange={event => setChannelUsername(event.target.value)} placeholder="XevionNetwork" className="mb-3 w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60" />
+            <input value={channelUsername} onChange={event => setChannelUsername(event.target.value)} placeholder="XevionNetwork" className="mb-3 w-full rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-input)] px-3 py-2.5 text-sm text-white outline-none focus:border-xvn-teal/60" />
           </>
         )}
         <label className="mb-1 block text-[11px] text-gray-500">Channel ID</label>
-        <input value={channelId} onChange={event => setChannelId(event.target.value)} placeholder="-1001234567890" className="w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60" />
+        <input value={channelId} onChange={event => setChannelId(event.target.value)} placeholder="-1001234567890" className="w-full rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-input)] px-3 py-2.5 text-sm text-white outline-none focus:border-xvn-teal/60" />
         <p className="mt-2 text-[11px] text-gray-500 leading-relaxed">
           {channelVerificationType === 'channel_join'
             ? `Action URL updates automatically on save${channelUsername.trim() ? ` to https://t.me/${channelUsername.trim().replace(/^@/, '')}` : ' (cleared when username is empty)'}.`
             : 'Saving automatically generates and updates a Telegram join-request invite link as the task Action URL when the channel changes or mode switches.'}
         </p>
         {officialTask?.action_url && (
-          <div className="mt-2 flex min-w-0 items-center justify-between gap-2 rounded-xl border border-white/10 bg-navy-50/60 px-3 py-2 text-[11px]">
+          <div className="mt-2 flex min-w-0 items-center justify-between gap-2 rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-3 py-2 text-[11px]">
             <span className="text-gray-500 flex-shrink-0">Current Action URL</span>
-            <a href={officialTask.action_url} target="_blank" rel="noopener noreferrer" className="text-aurevix-sky min-w-0 truncate flex items-center gap-1">
+            <a href={officialTask.action_url} target="_blank" rel="noopener noreferrer" className="text-xvn-volt min-w-0 truncate flex items-center gap-1">
               <span className="truncate">{officialTask.action_url}</span> <ExternalLink size={10} className="flex-shrink-0" />
             </a>
           </div>
@@ -1819,7 +1819,7 @@ function AdminSettingsTab() {
           <StatusRow label="Manage channel permission" value={botPermissions?.can_manage_chat ? 'Granted' : 'Not confirmed'} good={Boolean(botPermissions?.can_manage_chat)} />
           <StatusRow label="Invite users permission" value={botPermissions?.can_invite_users ? 'Granted' : 'Not confirmed'} good={Boolean(botPermissions?.can_invite_users)} />
         </div>
-        <button onClick={() => void saveChannel()} disabled={saving || !officialTask} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-aurevix-electric/40 bg-aurevix-electric/15 py-3 text-sm font-semibold text-aurevix-sky disabled:opacity-50">
+        <button onClick={() => void saveChannel()} disabled={saving || !officialTask} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-xvn-teal/40 bg-xvn-teal/15 py-3 text-sm font-semibold text-xvn-volt disabled:opacity-50">
           <Check size={15} />
           {saving ? 'Saving...' : 'Save Official Channel'}
         </button>
@@ -1851,7 +1851,7 @@ function AdminConfirmModal({
 }) {
   return (
     <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={onCancel}>
-      <div className="glass-card rounded-2xl p-5 w-full max-w-sm border border-white/10" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-[var(--xvn-surface)] rounded-2xl p-5 w-full max-w-sm border xvn-hairline-border shadow-xvn" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-base font-bold text-white">{title}</h3>
           <button type="button" onClick={onCancel} disabled={loading} className="text-gray-400 hover:text-white disabled:opacity-50">
@@ -1875,7 +1875,7 @@ function AdminConfirmModal({
             className={`flex-1 py-2.5 rounded-xl border font-semibold text-sm btn-press disabled:opacity-50 ${
               danger
                 ? 'bg-red-500/15 border-red-500/35 text-red-400'
-                : 'bg-aurevix-electric/15 border-aurevix-electric/40 text-aurevix-sky'
+                : 'bg-xvn-teal/15 border-xvn-teal/40 text-xvn-volt'
             }`}
           >
             {loading ? 'Processing...' : confirmLabel}
@@ -1929,7 +1929,7 @@ function OverviewTab({ stats, loading, onStatsRefresh }: { stats: AdminStats | n
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <StatCard icon={Users} label="Total Users" value={String(stats.totalUsers)} color="bg-aurevix-electric" />
+        <StatCard icon={Users} label="Total Users" value={String(stats.totalUsers)} color="bg-xvn-teal" />
         <StatCard icon={ArrowDownToLine} label="Total Deposited" value={formatBalance(stats.totalDeposited)} color="bg-emerald-600" />
         <StatCard icon={ArrowUpFromLine} label="Total Withdrawn" value={formatBalance(stats.totalWithdrawn)} color="bg-sky-600" />
         <StatCard icon={Clock} label="Pending Deposits" value={String(stats.pendingDeposits)} color="bg-amber-600" />
@@ -1953,7 +1953,7 @@ function OverviewTab({ stats, loading, onStatsRefresh }: { stats: AdminStats | n
         ) : (
           <div className="space-y-2">
             {bannedUsers.map((user) => (
-              <div key={user.id} className="glass-card rounded-xl p-4">
+              <div key={user.id} className="xvn-surface-panel rounded-xl p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center justify-center flex-shrink-0">
@@ -2004,7 +2004,7 @@ function StatusBadge({ status }: { status: string }) {
     confirmed: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
     credited: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
     approved: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
-    paid: 'bg-aurevix-electric/15 text-aurevix-sky border-aurevix-electric/30',
+    paid: 'bg-xvn-teal/15 text-xvn-volt border-xvn-teal/30',
     completed: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
     failed: 'bg-red-500/10 text-red-400 border-red-500/20',
     rejected: 'bg-red-500/10 text-red-400 border-red-500/20',
@@ -2034,7 +2034,7 @@ function SectionHeader({ title, count }: { title: string; count?: number }) {
 
 function EmptyState({ message }: { message: string }) {
   return (
-    <div className="glass-card rounded-2xl p-12 text-center">
+    <div className="xvn-surface-panel rounded-2xl p-12 text-center">
       <p className="text-sm text-gray-500">{message}</p>
     </div>
   );
@@ -2109,14 +2109,14 @@ function UsersTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by username, name, or referral code..."
-              className="w-full bg-navy-50 border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none"
+              className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-gray-600 focus:border-xvn-teal/60 focus:outline-none"
             />
           </div>
           <select
             value={sortValue}
             onChange={(e) => setSortValue(e.target.value as (typeof userSortOptions)[number]['value'])}
             aria-label="Sort users"
-            className="w-full sm:w-64 bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
+            className="w-full sm:w-64 bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white focus:border-xvn-teal/60 focus:outline-none"
           >
           {userSortOptions.map((option) => (
             <option key={option.value} value={option.value}>{option.label}</option>
@@ -2133,10 +2133,10 @@ function UsersTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
       ) : (
         <>
           {/* Desktop table */}
-          <div className="hidden md:block overflow-x-auto glass-card rounded-2xl">
+          <div className="hidden md:block overflow-x-auto xvn-surface-panel rounded-2xl">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-white/10 text-gray-500 text-xs">
+                <tr className="border-b xvn-hairline-border text-gray-500 text-xs">
                   <th className="text-left p-3">User</th>
                   <th className="text-left p-3">AVX</th>
                   <th className="text-left p-3">TON</th>
@@ -2150,18 +2150,18 @@ function UsersTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
               </thead>
               <tbody>
                 {users.map(u => (
-                  <tr key={u.id} className="border-b border-white/5 hover:bg-white/5">
+                  <tr key={u.id} className="border-b xvn-hairline-border hover:bg-[var(--xvn-surface-subtle)]">
                     <td className="p-3">
-                      <button type="button" onClick={() => onUserOpen(u.id)} className="text-white font-medium hover:text-aurevix-sky transition-colors text-left">{u.username ? `@${u.username}` : u.first_name || 'Unknown'}</button>
+                      <button type="button" onClick={() => onUserOpen(u.id)} className="text-white font-medium hover:text-xvn-volt transition-colors text-left">{u.username ? `@${u.username}` : u.first_name || 'Unknown'}</button>
                       <p className="text-[10px] text-gray-600">TG: {u.tg_id}</p>
                     </td>
                     <td className="numeric-display whitespace-nowrap p-3 text-emerald-400 font-mono">{formatBalance(u.balance)}</td>
                     <td className="numeric-display whitespace-nowrap p-3 text-white font-mono">{formatBalance(u.ton_balance)}</td>
-                    <td className="numeric-display whitespace-nowrap p-3 text-aurevix-sky font-mono">{formatBalance(u.withdrawable_balance)}</td>
+                    <td className="numeric-display whitespace-nowrap p-3 text-xvn-volt font-mono">{formatBalance(u.withdrawable_balance)}</td>
                     <td className="numeric-display whitespace-nowrap p-3 text-white font-mono">{formatBalance(u.total_deposited)}</td>
                     <td className="p-3">
                       {u.plan_name ? (
-                        <span className="text-xs px-2 py-0.5 rounded bg-aurevix-electric/15 text-aurevix-sky">{u.plan_name}</span>
+                        <span className="text-xs px-2 py-0.5 rounded bg-xvn-teal/15 text-xvn-volt">{u.plan_name}</span>
                       ) : (
                         <span className="text-xs text-gray-600">Free</span>
                       )}
@@ -2169,7 +2169,7 @@ function UsersTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
                     <td className="p-3 text-gray-400">{u.referral_count}</td>
                     <td className="p-3 text-gray-500 text-xs">{formatDateTime(u.created_at)}</td>
                     <td className="p-3">
-                      <button onClick={() => onUserOpen(u.id)} className="text-gray-400 hover:text-aurevix-sky">
+                      <button onClick={() => onUserOpen(u.id)} className="text-gray-400 hover:text-xvn-volt">
                         <Eye size={16} />
                       </button>
                     </td>
@@ -2185,7 +2185,7 @@ function UsersTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
               <button
                 key={u.id}
                 onClick={() => onUserOpen(u.id)}
-                className="w-full glass-card rounded-xl p-3 text-left btn-press"
+                className="w-full xvn-surface-panel rounded-xl p-3 text-left btn-press"
               >
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <span className="text-sm font-medium text-white min-w-0 truncate">{u.username ? `@${u.username}` : u.first_name}</span>
@@ -2206,7 +2206,7 @@ function UsersTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
                 type="button"
                 onClick={() => void loadMore()}
                 disabled={loadingMore}
-                className="rounded-xl border border-white/10 bg-navy-50 px-5 py-2.5 text-sm text-gray-200 transition-colors hover:border-aurevix-electric/50 hover:text-white disabled:opacity-50"
+                className="rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-5 py-2.5 text-sm text-gray-200 transition-colors hover:border-xvn-teal/50 hover:text-white disabled:opacity-50"
               >
                 {loadingMore ? 'Loading...' : 'Load more'}
               </button>
@@ -2241,15 +2241,15 @@ function AdminUserDetailModal({ profileId, onClose }: { profileId: string; onClo
   useEffect(() => loadDetail(), [loadDetail]);
 
   if (loading) {
-    return <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"><div className="glass-card rounded-2xl p-6 text-sm text-gray-400">Loading user details...</div></div>;
+    return <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"><div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-6 text-sm text-gray-400">Loading user details...</div></div>;
   }
   if (!detail) {
     return (
       <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-        <div className="glass-card rounded-2xl p-6 max-w-sm w-full text-sm text-red-400" onClick={(event) => event.stopPropagation()}>
+        <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-6 max-w-sm w-full text-sm text-red-400" onClick={(event) => event.stopPropagation()}>
           <p>{error || 'Could not load user details'}</p>
           <div className="mt-4 flex items-center gap-4">
-            <button type="button" onClick={() => { void loadDetail(); }} className="text-xs font-semibold text-aurevix-sky hover:text-white">
+            <button type="button" onClick={() => { void loadDetail(); }} className="text-xs font-semibold text-xvn-volt hover:text-white">
               Retry
             </button>
             <button type="button" onClick={onClose} className="text-xs text-gray-400 hover:text-white">
@@ -2331,7 +2331,7 @@ function UserDetailModal({ user, detail, onClose, onBanStatusChange, onDetailCha
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="glass-card rounded-2xl p-5 w-full max-w-md max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+      <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-md max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-bold text-white">User Details</h3>
           <button onClick={onClose} className="text-gray-400 hover:text-white"><X size={20} /></button>
@@ -2415,7 +2415,7 @@ function UserDetailModal({ user, detail, onClose, onBanStatusChange, onDetailCha
                         window.setTimeout(() => setWalletCopied(false), 1600);
                       }
                     }}
-                    className="flex-shrink-0 p-1 rounded-md text-aurevix-sky hover:bg-aurevix-electric/10"
+                    className="flex-shrink-0 p-1 rounded-md text-xvn-volt hover:bg-xvn-teal/10"
                     title="Copy wallet address"
                     aria-label="Copy wallet address"
                   >
@@ -2512,15 +2512,15 @@ function FreeWithdrawalOverrideSection({ profileId, override, onOverrideChanged 
   const globalLabel = globalEnabled === null ? 'unknown' : globalEnabled ? 'on' : 'off';
 
   return (
-    <div className="mb-4 rounded-xl border border-aurevix-electric/25 bg-aurevix-electric/5 p-4">
+    <div className="mb-4 rounded-xl border border-xvn-teal/25 bg-xvn-teal/5 p-4">
       <div className="flex items-center gap-2 mb-1">
-        <Wallet size={16} className="text-aurevix-sky" />
+        <Wallet size={16} className="text-xvn-volt" />
         <h4 className="text-sm font-semibold text-white">Free Withdrawal Override</h4>
       </div>
       <p className="text-[10px] text-gray-500 mb-3">
         Overrides the global free-withdrawal setting for this member only. Global is currently {globalLabel}. The minimum withdrawal always applies.
       </p>
-      <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-navy-50 border border-white/10">
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[var(--xvn-surface-inset)] border xvn-hairline-border">
         {FREE_WITHDRAWAL_CHOICES.map((option) => (
           <button
             key={option.value}
@@ -2529,7 +2529,7 @@ function FreeWithdrawalOverrideSection({ profileId, override, onOverrideChanged 
             disabled={saving}
             aria-pressed={choice === option.value}
             className={`py-2 rounded-md text-[11px] font-semibold transition-colors disabled:opacity-50 ${
-              choice === option.value ? 'bg-aurevix-electric/20 text-aurevix-sky' : 'text-gray-400 hover:text-white'
+              choice === option.value ? 'bg-xvn-teal/20 text-xvn-volt' : 'text-gray-400 hover:text-white'
             }`}
           >
             {option.label}
@@ -2600,7 +2600,7 @@ function SpecialSpinAccessSection({ profileId, access, onAccessChanged }: { prof
         <button
           type="button"
           onClick={() => setEnabled((v) => !v)}
-          className={`relative w-11 h-6 rounded-full transition-colors ${enabled ? 'bg-aurevix-electric' : 'bg-gray-600'}`}
+          className={`relative w-11 h-6 rounded-full transition-colors ${enabled ? 'bg-xvn-teal' : 'bg-gray-600'}`}
           aria-label="Toggle special spin access"
         >
           <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${enabled ? 'translate-x-5' : ''}`} />
@@ -2614,7 +2614,7 @@ function SpecialSpinAccessSection({ profileId, access, onAccessChanged }: { prof
           checked={eligible5}
           disabled={!enabled}
           onChange={(e) => setEligible5(e.target.checked)}
-          className="w-4 h-4 accent-aurevix-electric disabled:opacity-40"
+          className="w-4 h-4 accent-xvn-teal disabled:opacity-40"
         />
       </label>
 
@@ -2625,7 +2625,7 @@ function SpecialSpinAccessSection({ profileId, access, onAccessChanged }: { prof
           checked={eligible10}
           disabled={!enabled}
           onChange={(e) => setEligible10(e.target.checked)}
-          className="w-4 h-4 accent-aurevix-electric disabled:opacity-40"
+          className="w-4 h-4 accent-xvn-teal disabled:opacity-40"
         />
       </label>
 
@@ -2636,7 +2636,7 @@ function SpecialSpinAccessSection({ profileId, access, onAccessChanged }: { prof
           checked={eligible25}
           disabled={!enabled}
           onChange={(e) => setEligible25(e.target.checked)}
-          className="w-4 h-4 accent-aurevix-electric disabled:opacity-40"
+          className="w-4 h-4 accent-xvn-teal disabled:opacity-40"
         />
       </label>
 
@@ -2647,7 +2647,7 @@ function SpecialSpinAccessSection({ profileId, access, onAccessChanged }: { prof
           checked={eligible50}
           disabled={!enabled}
           onChange={(e) => setEligible50(e.target.checked)}
-          className="w-4 h-4 accent-aurevix-electric disabled:opacity-40"
+          className="w-4 h-4 accent-xvn-teal disabled:opacity-40"
         />
       </label>
 
@@ -2698,13 +2698,13 @@ function SpecialSpinAccessTab({ onUserOpen }: { onUserOpen: (profileId: string) 
           onClick={() => setOnlyEnabled((v) => !v)}
           className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
             onlyEnabled
-              ? 'bg-aurevix-electric/15 border-aurevix-electric/40 text-aurevix-sky'
+              ? 'bg-xvn-teal/15 border-xvn-teal/40 text-xvn-volt'
               : 'border-white/10 text-gray-400 hover:text-gray-200'
           }`}
         >
           {onlyEnabled ? 'Showing enabled only' : 'Showing all granted'}
         </button>
-        <button onClick={() => void load()} className="ml-auto p-2 rounded-lg glass-card btn-press" title="Refresh">
+        <button onClick={() => void load()} className="ml-auto p-2 rounded-lg xvn-surface-panel btn-press hover:border-xvn-teal/40" title="Refresh">
           <RefreshCw size={14} className={`text-gray-400 ${loading ? 'animate-spin' : ''}`} />
         </button>
       </div>
@@ -2723,14 +2723,14 @@ function SpecialSpinAccessTab({ onUserOpen }: { onUserOpen: (profileId: string) 
               entry.eligible_50 && '50',
             ].filter(Boolean).join(' + ') || 'No tier selected';
             return (
-              <div key={entry.id} className="glass-card rounded-xl p-4">
+              <div key={entry.id} className="xvn-surface-panel rounded-xl p-4">
                 <div className="flex items-start justify-between gap-3">
                   <button type="button" onClick={() => profile && onUserOpen(profile.id)} className="flex items-start gap-3 min-w-0 text-left btn-press">
                     <div className="w-9 h-9 rounded-xl bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-center flex-shrink-0">
                       <Coins size={16} className="text-yellow-400" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-white truncate hover:text-aurevix-sky transition-colors">
+                      <p className="text-sm font-semibold text-white truncate hover:text-xvn-volt transition-colors">
                         {profile ? (profile.username ? `@${profile.username}` : profile.first_name ?? 'Unknown') : 'Unknown user'}
                       </p>
                       <p className="text-[10px] text-gray-500 mt-0.5">TG: {profile?.tg_id ?? '—'}</p>
@@ -2739,7 +2739,7 @@ function SpecialSpinAccessTab({ onUserOpen }: { onUserOpen: (profileId: string) 
                           {entry.enabled ? 'Enabled' : 'Disabled'}
                         </span>
                         <span className="text-[10px] px-2 py-0.5 rounded border bg-yellow-500/10 text-yellow-400 border-yellow-500/20">{tier}</span>
-                        {profile?.plan_name && <span className="text-[10px] px-2 py-0.5 rounded bg-aurevix-electric/15 text-aurevix-sky border border-aurevix-electric/30">{profile.plan_name}</span>}
+                        {profile?.plan_name && <span className="text-[10px] px-2 py-0.5 rounded bg-xvn-teal/15 text-xvn-volt border border-xvn-teal/30">{profile.plan_name}</span>}
                       </div>
                       <p className="text-[10px] text-gray-600 mt-1.5">
                         Granted: {entry.granted_at ? formatDateTime(entry.granted_at) : '—'}
@@ -2796,7 +2796,7 @@ function BonusSpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void
     <div>
       <SectionHeader title="Bonus Spins" count={summary.length} />
       <div className="grid grid-cols-2 gap-3 mb-4">
-        <StatCard icon={Gift} label="Active bonus spins" value={String(totalActive)} color="bg-aurevix-electric" />
+        <StatCard icon={Gift} label="Active bonus spins" value={String(totalActive)} color="bg-xvn-teal" />
         <StatCard icon={Plus} label="Grants (all time)" value={String(totalGrantedAllTime)} color="bg-emerald-600" />
       </div>
 
@@ -2804,20 +2804,20 @@ function BonusSpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void
         <button
           type="button"
           onClick={() => setView('balances')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${view === 'balances' ? 'bg-aurevix-electric/15 border-aurevix-electric/40 text-aurevix-sky' : 'border-white/10 text-gray-400 hover:text-gray-200'}`}
+          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${view === 'balances' ? 'bg-xvn-teal/15 border-xvn-teal/40 text-xvn-volt' : 'border-white/10 text-gray-400 hover:text-gray-200'}`}
         >Members with spins</button>
         <button
           type="button"
           onClick={() => setView('history')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${view === 'history' ? 'bg-aurevix-electric/15 border-aurevix-electric/40 text-aurevix-sky' : 'border-white/10 text-gray-400 hover:text-gray-200'}`}
+          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${view === 'history' ? 'bg-xvn-teal/15 border-xvn-teal/40 text-xvn-volt' : 'border-white/10 text-gray-400 hover:text-gray-200'}`}
         >Grant history</button>
-        <button onClick={() => void load()} className="ml-auto p-2 rounded-lg glass-card btn-press" title="Refresh">
+        <button onClick={() => void load()} className="ml-auto p-2 rounded-lg xvn-surface-panel btn-press hover:border-xvn-teal/40" title="Refresh">
           <RefreshCw size={14} className={`text-gray-400 ${loading ? 'animate-spin' : ''}`} />
         </button>
         <button
           type="button"
           onClick={() => setShowGrantModal(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky text-xs font-semibold btn-press"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt text-xs font-semibold btn-press"
         >
           <Plus size={14} /> Grant spins
         </button>
@@ -2831,18 +2831,18 @@ function BonusSpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void
         ) : (
           <div className="space-y-2">
             {summary.map((u) => (
-              <div key={u.id} className="glass-card rounded-xl p-4">
+              <div key={u.id} className="xvn-surface-panel rounded-xl p-4">
                 <div className="flex items-center justify-between gap-3">
                   <button type="button" onClick={() => onUserOpen(u.id)} className="flex items-start gap-3 min-w-0 text-left btn-press">
-                    <div className="w-9 h-9 rounded-xl bg-aurevix-electric/10 border border-aurevix-electric/25 flex items-center justify-center flex-shrink-0">
-                      <Gift size={16} className="text-aurevix-sky" />
+                    <div className="w-9 h-9 rounded-xl bg-xvn-teal/10 border border-xvn-teal/25 flex items-center justify-center flex-shrink-0">
+                      <Gift size={16} className="text-xvn-volt" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-white truncate hover:text-aurevix-sky transition-colors">
+                      <p className="text-sm font-semibold text-white truncate hover:text-xvn-volt transition-colors">
                         {u.username ? `@${u.username}` : u.first_name ?? 'Unknown'}
                       </p>
                       <p className="text-[10px] text-gray-500 mt-0.5">TG: {u.tg_id}</p>
-                      {u.plan_name && <span className="inline-block mt-1 text-[10px] px-2 py-0.5 rounded bg-aurevix-electric/15 text-aurevix-sky border border-aurevix-electric/30">{u.plan_name}</span>}
+                      {u.plan_name && <span className="inline-block mt-1 text-[10px] px-2 py-0.5 rounded bg-xvn-teal/15 text-xvn-volt border border-xvn-teal/30">{u.plan_name}</span>}
                     </div>
                   </button>
                   <div className="text-right flex-shrink-0">
@@ -2872,7 +2872,7 @@ function BonusSpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void
                   key={f}
                   type="button"
                   onClick={() => setGrantFilter(f)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors capitalize ${grantFilter === f ? 'bg-aurevix-electric/15 border-aurevix-electric/40 text-aurevix-sky' : 'border-white/10 text-gray-400 hover:text-gray-200'}`}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors capitalize ${grantFilter === f ? 'bg-xvn-teal/15 border-xvn-teal/40 text-xvn-volt' : 'border-white/10 text-gray-400 hover:text-gray-200'}`}
                 >
                   {f}{count > 0 && <span className="ml-1 text-gray-500">{count}</span>}
                 </button>
@@ -2884,19 +2884,19 @@ function BonusSpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void
           ) : (
             <div className="space-y-2">
               {filteredGrants.map((g) => (
-            <div key={g.id} className="glass-card rounded-xl p-4">
+            <div key={g.id} className="xvn-surface-panel rounded-xl p-4">
               <div className="flex items-center justify-between gap-3">
                 <button type="button" onClick={() => g.profile && onUserOpen(g.profile.id)} className="flex items-start gap-3 min-w-0 text-left btn-press">
                   <div className={`w-9 h-9 rounded-xl border flex items-center justify-center flex-shrink-0 ${g.is_active && g.status === 'granted' && (!g.expires_at || new Date(g.expires_at).getTime() > now) ? 'bg-emerald-500/10 border-emerald-500/25' : 'bg-gray-500/10 border-gray-500/20'}`}>
                     <Gift size={16} className={g.is_active && g.status === 'granted' && (!g.expires_at || new Date(g.expires_at).getTime() > now) ? 'text-emerald-400' : 'text-gray-400'} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-white truncate hover:text-aurevix-sky transition-colors">
+                    <p className="text-sm font-semibold text-white truncate hover:text-xvn-volt transition-colors">
                       {g.profile ? (g.profile.username ? `@${g.profile.username}` : g.profile.first_name ?? 'Unknown') : 'Unknown'}
                     </p>
                     <p className="text-[10px] text-gray-500 mt-0.5">TG: {g.profile?.tg_id ?? '—'}</p>
                     <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                      <span className="text-[10px] px-2 py-0.5 rounded border bg-aurevix-electric/15 text-aurevix-sky border-aurevix-electric/30">{g.amount} granted</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded border bg-xvn-teal/15 text-xvn-volt border-xvn-teal/30">{g.amount} granted</span>
                       <span className={`text-[10px] px-2 py-0.5 rounded border ${g.remaining > 0 && g.status !== 'expired' && (!g.expires_at || new Date(g.expires_at).getTime() > now) ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-gray-500/10 text-gray-400 border-gray-500/20'}`}>{g.status === 'expired' || (g.expires_at && new Date(g.expires_at).getTime() <= now) ? 0 : g.remaining} left</span>
                       <span className={`text-[10px] px-2 py-0.5 rounded border capitalize ${g.status === 'claimed' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : g.status === 'granted' && (!g.expires_at || new Date(g.expires_at).getTime() > now) ? 'bg-yellow-400/10 text-yellow-400 border-yellow-400/20' : 'bg-gray-500/10 text-gray-400 border-gray-500/20'}`}>{g.expires_at && new Date(g.expires_at).getTime() <= now && g.status === 'granted' ? 'expired' : g.status}</span>
                     </div>
@@ -2944,7 +2944,7 @@ function GrantBatchList({ batches, totalBatches }: { batches: GrantBatchRow[]; t
             <span>{Math.round((doneCount / totalBatches) * 100)}%</span>
           </div>
           <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-            <div className="h-full bg-aurevix-electric transition-all duration-500" style={{ width: `${(doneCount / totalBatches) * 100}%` }} />
+            <div className="h-full bg-xvn-teal transition-all duration-500" style={{ width: `${(doneCount / totalBatches) * 100}%` }} />
           </div>
         </div>
       )}
@@ -2952,7 +2952,7 @@ function GrantBatchList({ batches, totalBatches }: { batches: GrantBatchRow[]; t
         {batches.map((b) => (
           <div key={b.batchNumber} className="flex items-center justify-between text-xs rounded-lg border border-white/10 px-3 py-2">
             <div className="flex items-center gap-2 text-gray-200">
-              {b.status === 'running' && <Loader2 size={14} className="animate-spin text-aurevix-sky" />}
+              {b.status === 'running' && <Loader2 size={14} className="animate-spin text-xvn-volt" />}
               {b.status === 'done' && <Check size={14} className="text-emerald-400" />}
               {b.status === 'failed' && <AlertTriangle size={14} className="text-red-400" />}
               <span>Batch {b.batchNumber}{totalBatches !== null ? ` of ${totalBatches}` : ''}</span>
@@ -3097,7 +3097,7 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={handleClose}>
-      <div className="glass-card rounded-2xl p-5 w-full max-w-md max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-md max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-bold text-white">Grant Bonus Spins</h3>
           <button onClick={handleClose} className="text-gray-400 hover:text-white"><X size={20} /></button>
@@ -3107,14 +3107,14 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
           <button
             type="button"
             onClick={() => setScope('selected')}
-            className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-colors ${scope === 'selected' ? 'bg-aurevix-electric/15 border-aurevix-electric/40 text-aurevix-sky' : 'border-white/10 text-gray-400'}`}
+            className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-colors ${scope === 'selected' ? 'bg-xvn-teal/15 border-xvn-teal/40 text-xvn-volt' : 'border-white/10 text-gray-400'}`}
           >
             <Users2 size={14} className="inline mr-1" /> Specific members
           </button>
           <button
             type="button"
             onClick={() => setScope('all')}
-            className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-colors ${scope === 'all' ? 'bg-aurevix-electric/15 border-aurevix-electric/40 text-aurevix-sky' : 'border-white/10 text-gray-400'}`}
+            className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-colors ${scope === 'all' ? 'bg-xvn-teal/15 border-xvn-teal/40 text-xvn-volt' : 'border-white/10 text-gray-400'}`}
           >
             <Users size={14} className="inline mr-1" /> All members
           </button>
@@ -3133,7 +3133,7 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
           max={1000}
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
-          className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none mb-3"
+          className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white focus:border-xvn-teal/60 focus:outline-none mb-3"
         />
 
         <label className="text-xs text-gray-400 block mb-1">Reason (optional)</label>
@@ -3142,7 +3142,7 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           placeholder="e.g. promo, compensation"
-          className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none mb-3"
+          className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:border-xvn-teal/60 focus:outline-none mb-3"
         />
 
         <div className="grid grid-cols-2 gap-3 mb-3">
@@ -3155,7 +3155,7 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
               value={claimDeadlineHours}
               onChange={(e) => setClaimDeadlineHours(e.target.value)}
               placeholder="None"
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none"
+              className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:border-xvn-teal/60 focus:outline-none"
             />
           </div>
           <div>
@@ -3167,7 +3167,7 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
               value={usageExpiryHours}
               onChange={(e) => setUsageExpiryHours(e.target.value)}
               placeholder="None"
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none"
+              className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:border-xvn-teal/60 focus:outline-none"
             />
           </div>
         </div>
@@ -3182,10 +3182,10 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search members..."
-                className="w-full bg-navy-50 border border-white/10 rounded-xl pl-10 pr-4 py-2 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none"
+                className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl pl-10 pr-4 py-2 text-sm text-white placeholder-gray-600 focus:border-xvn-teal/60 focus:outline-none"
               />
             </div>
-            <div className="max-h-52 overflow-y-auto rounded-xl border border-white/10 bg-navy-50/60">
+            <div className="max-h-52 overflow-y-auto rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)]">
               {loadingUsers ? (
                 <p className="text-center text-xs text-gray-500 py-4">Loading...</p>
               ) : users.length === 0 ? (
@@ -3195,9 +3195,9 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
                   key={u.id}
                   type="button"
                   onClick={() => toggle(u.id)}
-                  className={`w-full flex items-center gap-2 px-3 py-2 text-left border-b border-white/5 last:border-0 transition-colors ${selected.has(u.id) ? 'bg-aurevix-electric/10' : 'hover:bg-white/5'}`}
+                  className={`w-full flex items-center gap-2 px-3 py-2 text-left border-b border-white/5 last:border-0 transition-colors ${selected.has(u.id) ? 'bg-xvn-teal/10' : 'hover:bg-white/5'}`}
                 >
-                  <div className={`w-4 h-4 rounded border flex-shrink-0 flex items-center justify-center ${selected.has(u.id) ? 'bg-aurevix-electric border-aurevix-electric' : 'border-white/20'}`}>
+                  <div className={`w-4 h-4 rounded border flex-shrink-0 flex items-center justify-center ${selected.has(u.id) ? 'bg-xvn-teal border-xvn-teal' : 'border-white/20'}`}>
                     {selected.has(u.id) && <Check size={10} className="text-white text-on-accent" />}
                   </div>
                   <span className="text-xs text-white truncate">{u.username ? `@${u.username}` : u.first_name ?? 'Unknown'}</span>
@@ -3219,7 +3219,7 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
           type="button"
           onClick={completed ? onGranted : handleSubmit}
           disabled={submitting}
-          className="w-full py-3 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm btn-press disabled:opacity-50"
+          className="w-full py-3 rounded-xl bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-semibold text-sm btn-press disabled:opacity-50"
         >
           {submitting
             ? `Granting... ${batches.reduce((sum, b) => sum + b.granted, 0)} granted`
@@ -3287,13 +3287,13 @@ function BonusSpinsSection({ profileId, balance, grants, onChanged }: { profileI
   };
 
   return (
-    <div className="mb-4 rounded-xl border border-aurevix-electric/25 bg-aurevix-electric/5 p-4">
+    <div className="mb-4 rounded-xl border border-xvn-teal/25 bg-xvn-teal/5 p-4">
       <div className="flex items-center gap-2 mb-3">
-        <Gift size={16} className="text-aurevix-sky" />
+        <Gift size={16} className="text-xvn-volt" />
         <h4 className="text-sm font-semibold text-white">Bonus Spins</h4>
         <div className="ml-auto text-right">
           <span className="block numeric-display text-sm font-bold text-emerald-400">{balance} claimed</span>
-          {pendingSpins > 0 && <span className="block text-[10px] font-medium text-aurevix-sky">{pendingSpins} pending claim</span>}
+          {pendingSpins > 0 && <span className="block text-[10px] font-medium text-xvn-volt">{pendingSpins} pending claim</span>}
         </div>
       </div>
       <p className="text-[10px] text-gray-500 mb-3">Pending spins must be claimed by the member from Spin &amp; Win. Claimed spins can then be used there. Spins already used cannot be recovered.</p>
@@ -3329,7 +3329,7 @@ function BonusSpinsSection({ profileId, balance, grants, onChanged }: { profileI
               max={revocableBalance}
               value={revokeAmount}
               onChange={(e) => setRevokeAmount(e.target.value)}
-              className="w-full bg-navy-50 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
+              className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-lg px-3 py-2 text-sm text-white focus:border-xvn-teal/60 focus:outline-none"
             />
           </div>
           <button
@@ -3360,7 +3360,7 @@ function BonusSpinsSection({ profileId, balance, grants, onChanged }: { profileI
 }
 
 function DetailStat({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-xl border border-white/5 bg-navy-50/60 p-3 min-w-0"><p className="text-[10px] text-gray-500 truncate">{label}</p><p className="numeric-display text-sm font-semibold text-white mt-1 break-words">{value}</p></div>;
+  return <div className="rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] p-3 min-w-0"><p className="text-[10px] text-gray-500 truncate">{label}</p><p className="numeric-display text-sm font-semibold text-white mt-1 break-words">{value}</p></div>;
 }
 
 function HistoryList({ title, empty, items }: { title: string; empty: string; items: { id: string; label: string; meta: string }[] }) {
@@ -3466,7 +3466,7 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
             key={f}
             onClick={() => setFilter(f)}
             className={`px-3 py-1 rounded-lg text-xs capitalize transition-all ${
-              filter === f ? 'bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-medium' : 'text-gray-500 border border-transparent'
+              filter === f ? 'bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-medium' : 'text-gray-500 border border-transparent'
             }`}
           >
             {f}
@@ -3481,10 +3481,10 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
       ) : (
         <div className="space-y-2">
           {deposits.map(d => (
-            <div key={d.id} className="glass-card rounded-xl p-3">
+            <div key={d.id} className="xvn-surface-panel rounded-xl p-3">
               <div className="flex items-center justify-between mb-1">
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => d.profile?.id && onUserOpen(d.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors">
+                  <button type="button" onClick={() => d.profile?.id && onUserOpen(d.profile.id)} className="text-sm font-medium text-white hover:text-xvn-volt transition-colors">
                     {d.profile?.username ? `@${d.profile.username}` : d.profile?.first_name ?? 'Unknown'}
                   </button>
                   <StatusBadge status={d.status} />
@@ -3500,7 +3500,7 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
                       <button
                         type="button"
                         onClick={() => void handleCopy(d.on_chain_tx_hash ?? '', `${d.id}:onchain`)}
-                        className="flex-shrink-0 p-1 rounded text-aurevix-sky hover:bg-aurevix-electric/10"
+                        className="flex-shrink-0 p-1 rounded text-xvn-volt hover:bg-xvn-teal/10"
                         title="Copy on-chain transaction hash"
                         aria-label="Copy on-chain transaction hash"
                       >
@@ -3557,14 +3557,14 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
 
       {failDepositId && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setFailDepositId(null)}>
-          <div className="glass-card rounded-2xl p-5 w-full max-w-sm" onClick={e => e.stopPropagation()}>
+          <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-sm" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-bold text-white">Fail Deposit</h3>
               <button onClick={() => setFailDepositId(null)} className="text-gray-400 hover:text-white"><X size={20} /></button>
             </div>
             <p className="text-xs text-gray-400 mb-5">This marks the deposit as <span className="text-red-400 font-semibold">failed</span> without crediting the user. Use this when no payment was received for this submission.</p>
             <div className="flex gap-3">
-              <button onClick={() => setFailDepositId(null)} className="flex-1 py-2.5 rounded-xl border border-white/10 text-gray-400 text-sm">Cancel</button>
+              <button onClick={() => setFailDepositId(null)} className="flex-1 py-2.5 rounded-xl border xvn-hairline-border text-gray-400 text-sm">Cancel</button>
               <button
                 onClick={() => void handleFailDeposit(failDepositId)}
                 disabled={actionLoading === failDepositId}
@@ -3603,7 +3603,7 @@ function ConfirmDepositModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="glass-card rounded-2xl p-5 w-full max-w-sm" onClick={e => e.stopPropagation()}>
+      <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-sm" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-bold text-white">Confirm Deposit</h3>
           <button onClick={onClose} className="text-gray-400 hover:text-white"><X size={20} /></button>
@@ -3628,7 +3628,7 @@ function ConfirmDepositModal({
               value={onChainTxHash}
               onChange={(e) => setOnChainTxHash(e.target.value)}
               placeholder="Paste the actual blockchain TX hash"
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-600 font-mono focus:border-aurevix-electric/60 focus:outline-none transition-colors"
+              className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2 text-xs text-white placeholder-gray-600 font-mono focus:border-xvn-teal/60 focus:outline-none transition-colors"
             />
             <p className="text-[10px] text-gray-600 mt-1">Paste the actual transaction hash from the TON blockchain. The submitted wallet payload is not a blockchain transaction hash.</p>
           </div>
@@ -3724,7 +3724,7 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
             key={f}
             onClick={() => setFilter(f)}
             className={`px-3 py-1 rounded-lg text-xs capitalize transition-all whitespace-nowrap ${
-              filter === f ? 'bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-medium' : 'text-gray-500 border border-transparent'
+              filter === f ? 'bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-medium' : 'text-gray-500 border border-transparent'
             }`}
           >
             {f}
@@ -3739,20 +3739,20 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
       ) : (
         <div className="space-y-2">
           {withdrawals.map(w => (
-            <div key={w.id} className="glass-card rounded-xl p-4">
+            <div key={w.id} className="xvn-surface-panel rounded-xl p-4">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => w.profile?.id && onUserOpen(w.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors">
+                  <button type="button" onClick={() => w.profile?.id && onUserOpen(w.profile.id)} className="text-sm font-medium text-white hover:text-xvn-volt transition-colors">
                     {w.profile?.username ? `@${w.profile.username}` : w.profile?.first_name ?? 'Unknown'}
                   </button>
                   <StatusBadge status={w.status} />
                 </div>
                 <div className="flex items-center gap-1">
-                  <span className="text-sm font-bold text-aurevix-sky">{formatBalance(w.amount)} {w.token}</span>
+                  <span className="text-sm font-bold text-xvn-volt">{formatBalance(w.amount)} {w.token}</span>
                   <button
                     type="button"
                     onClick={() => void handleCopy(formatBalance(w.amount), `${w.id}:amount`)}
-                    className="flex-shrink-0 p-1 rounded text-aurevix-sky hover:bg-aurevix-electric/10"
+                    className="flex-shrink-0 p-1 rounded text-xvn-volt hover:bg-xvn-teal/10"
                     title="Copy withdrawal amount"
                     aria-label="Copy withdrawal amount"
                   >
@@ -3766,7 +3766,7 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
                   <button
                     type="button"
                     onClick={() => void handleCopy(toUserFriendlyAddress(w.wallet_address, false), `${w.id}:wallet`)}
-                    className="flex-shrink-0 p-1 rounded text-aurevix-sky hover:bg-aurevix-electric/10"
+                    className="flex-shrink-0 p-1 rounded text-xvn-volt hover:bg-xvn-teal/10"
                     title="Copy full withdrawal address"
                     aria-label="Copy full withdrawal address"
                   >
@@ -3782,7 +3782,7 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
                     <button
                       type="button"
                       onClick={() => void handleCopy(w.tx_hash ?? '', `${w.id}:tx`)}
-                      className="flex-shrink-0 p-1 rounded text-aurevix-sky hover:bg-aurevix-electric/10"
+                      className="flex-shrink-0 p-1 rounded text-xvn-volt hover:bg-xvn-teal/10"
                       title="Copy full transaction hash"
                       aria-label="Copy full transaction hash"
                     >
@@ -3815,7 +3815,7 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
                   <button
                     onClick={() => setActionModal({ withdrawal: w, action: 'paid' })}
                     disabled={actionLoading === w.id}
-                    className="flex-1 py-1.5 rounded-lg bg-aurevix-electric/15 border border-aurevix-electric/35 text-aurevix-sky text-xs font-medium btn-press disabled:opacity-50"
+                    className="flex-1 py-1.5 rounded-lg bg-xvn-teal/15 border border-xvn-teal/35 text-xvn-volt text-xs font-medium btn-press disabled:opacity-50"
                   >
                     Mark as Paid
                   </button>
@@ -3899,7 +3899,7 @@ function WithdrawalActionModal({
   const actionStyle = action === 'reject'
     ? 'bg-red-500/10 border-red-500/30 text-red-400'
     : action === 'paid'
-      ? 'bg-aurevix-electric/15 border-aurevix-electric/40 text-aurevix-sky'
+      ? 'bg-xvn-teal/15 border-xvn-teal/40 text-xvn-volt'
       : action === 'correct_hash'
         ? 'bg-yellow-500/10 border-yellow-500/20 text-yellow-300'
         : action === 'undo_paid'
@@ -3908,7 +3908,7 @@ function WithdrawalActionModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="glass-card rounded-2xl p-5 w-full max-w-sm" onClick={e => e.stopPropagation()}>
+      <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-sm" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-bold text-white">{actionLabel} Withdrawal</h3>
           <button onClick={onClose} className="text-gray-400 hover:text-white"><X size={20} /></button>
@@ -3934,7 +3934,7 @@ function WithdrawalActionModal({
               value={txHash}
               onChange={(e) => setTxHash(e.target.value)}
               placeholder="Enter TX hash"
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none"
+              className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-xvn-teal/60 focus:outline-none"
             />
           </div>
         )}
@@ -3945,7 +3945,7 @@ function WithdrawalActionModal({
             onChange={(e) => setNote(e.target.value)}
             placeholder="Optional note..."
             rows={2}
-            className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none resize-none"
+            className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-xvn-teal/60 focus:outline-none resize-none"
           />
         </div>
         {error && (
@@ -4019,7 +4019,7 @@ function TransactionsTab({ onUserOpen }: { onUserOpen: (profileId: string) => vo
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search by user, @username, TG ID, type, status, or description..."
-          className="w-full bg-navy-50 border border-white/10 rounded-xl pl-10 pr-9 py-2.5 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none"
+          className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl pl-10 pr-9 py-2.5 text-sm text-white placeholder-gray-600 focus:border-xvn-teal/60 focus:outline-none"
         />
         {search && (
           <button
@@ -4041,7 +4041,7 @@ function TransactionsTab({ onUserOpen }: { onUserOpen: (profileId: string) => vo
         <>
           <div className="space-y-1">
             {transactions.map(tx => (
-              <div key={tx.id} className="glass-card rounded-lg p-3 flex items-center justify-between gap-3">
+              <div key={tx.id} className="xvn-surface-panel rounded-lg p-3 flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className={`text-xs font-semibold capitalize ${getAdminTransactionTypeColor(tx.type)}`}>
@@ -4050,7 +4050,7 @@ function TransactionsTab({ onUserOpen }: { onUserOpen: (profileId: string) => vo
                     <StatusBadge status={tx.status} />
                   </div>
                   <p className="text-[10px] text-gray-500 mt-0.5">
-                    <button type="button" onClick={() => tx.profile?.id && onUserOpen(tx.profile.id)} className="hover:text-aurevix-sky transition-colors">
+                    <button type="button" onClick={() => tx.profile?.id && onUserOpen(tx.profile.id)} className="hover:text-xvn-volt transition-colors">
                       {tx.profile?.username ? `@${tx.profile.username}` : tx.profile?.first_name ?? 'Unknown'}
                     </button>
                     {' · '}
@@ -4082,7 +4082,7 @@ function TransactionsTab({ onUserOpen }: { onUserOpen: (profileId: string) => vo
                 type="button"
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
                 disabled={page === 0 || loading}
-                className="flex items-center gap-1 rounded-xl border border-white/10 bg-navy-50 px-3 py-1.5 text-xs text-gray-200 hover:border-aurevix-electric/50 hover:text-white disabled:opacity-40"
+                className="flex items-center gap-1 rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-3 py-1.5 text-xs text-gray-200 hover:border-xvn-teal/50 hover:text-white disabled:opacity-40"
               >
                 <ChevronLeft size={14} /> Previous
               </button>
@@ -4090,7 +4090,7 @@ function TransactionsTab({ onUserOpen }: { onUserOpen: (profileId: string) => vo
                 type="button"
                 onClick={() => setPage((p) => p + 1)}
                 disabled={!hasMore || loading}
-                className="flex items-center gap-1 rounded-xl border border-white/10 bg-navy-50 px-3 py-1.5 text-xs text-gray-200 hover:border-aurevix-electric/50 hover:text-white disabled:opacity-40"
+                className="flex items-center gap-1 rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-3 py-1.5 text-xs text-gray-200 hover:border-xvn-teal/50 hover:text-white disabled:opacity-40"
               >
                 Next <ChevronRight size={14} />
               </button>
@@ -4441,12 +4441,12 @@ function TasksTab() {
         <button
           type="button"
           onClick={openCreateModal}
-          className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-aurevix-electric/40 bg-aurevix-electric/15 text-aurevix-sky flex items-center gap-1.5 hover:bg-aurevix-electric/25 transition-colors"
+          className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-xvn-teal/40 bg-xvn-teal/15 text-xvn-volt flex items-center gap-1.5 hover:bg-xvn-teal/25 transition-colors"
         >
           <Plus size={14} /> New Task
         </button>
       </div>
-      <div className="grid grid-cols-2 gap-1 p-1 mb-4 rounded-xl bg-navy-50 border border-white/10">
+      <div className="grid grid-cols-2 gap-1 p-1 mb-4 rounded-xl bg-[var(--xvn-surface-inset)] border xvn-hairline-border">
         {([
           { key: 'active', label: 'Active', count: activeTasks.length },
           { key: 'inactive', label: 'Inactive', count: inactiveTasks.length },
@@ -4455,7 +4455,7 @@ function TasksTab() {
               key={tab.key}
               type="button"
               onClick={() => setSection(tab.key)}
-              className={`py-2 rounded-lg text-xs font-semibold transition-colors ${section === tab.key ? 'bg-aurevix-electric/20 text-aurevix-sky' : 'text-gray-400 hover:text-white'}`}
+              className={`py-2 rounded-lg text-xs font-semibold transition-colors ${section === tab.key ? 'bg-xvn-teal/20 text-xvn-volt' : 'text-gray-400 hover:text-white'}`}
             >
               {tab.label} ({tab.count})
             </button>
@@ -4473,14 +4473,14 @@ function TasksTab() {
         ) : (
           <div className="space-y-2">
             {visibleTasks.map(t => (
-              <div key={t.id} className="glass-card rounded-xl p-4">
+              <div key={t.id} className="xvn-surface-panel rounded-xl p-4">
                 <div className="flex items-start justify-between gap-3 mb-2">
                   <div className="flex items-start gap-2 min-w-0">
                     {(() => {
                       const Icon = adminTaskIconMap[t.icon] || CheckSquare;
                       return (
-                        <span className="w-8 h-8 rounded-lg bg-navy-50 border border-aurevix-silver/15 flex-shrink-0 flex items-center justify-center">
-                          <Icon size={16} className="text-aurevix-sky" />
+                        <span className="w-8 h-8 rounded-lg bg-[var(--xvn-surface-inset)] border xvn-hairline-border flex-shrink-0 flex items-center justify-center">
+                          <Icon size={16} className="text-xvn-volt" />
                         </span>
                       );
                     })()}
@@ -4518,7 +4518,7 @@ function TasksTab() {
                     </span>
                   )}
                   {t.action_url && (
-                    <a href={t.action_url} target="_blank" rel="noopener noreferrer" className="text-aurevix-sky flex items-center gap-1">
+                    <a href={t.action_url} target="_blank" rel="noopener noreferrer" className="text-xvn-volt flex items-center gap-1">
                       Link <ExternalLink size={10} />
                     </a>
                   )}
@@ -4534,7 +4534,7 @@ function TasksTab() {
                   <button
                     type="button"
                     onClick={() => openTaskEditor(t)}
-                    className="px-3 py-1 rounded-lg text-xs border border-aurevix-electric/30 bg-aurevix-electric/15 text-aurevix-sky"
+                    className="px-3 py-1 rounded-lg text-xs border border-xvn-teal/30 bg-xvn-teal/15 text-xvn-volt"
                   >
                     Edit
                   </button>
@@ -4554,7 +4554,7 @@ function TasksTab() {
         )}
         {creatingTask && (
           <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setCreatingTask(false)}>
-            <div className="glass-card rounded-2xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
+            <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-base font-bold text-white">Create task</h3>
                 <button onClick={() => setCreatingTask(false)} className="text-gray-400 hover:text-white"><X size={20} /></button>
@@ -4565,7 +4565,7 @@ function TasksTab() {
                 onChange={(event) => { setNewTitle(event.target.value); setCreateError(null); }}
                 maxLength={120}
                 placeholder="Join XEVION Official Channel"
-                className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+                className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-xvn-teal/60 focus:outline-none"
               />
               <label className="text-xs text-gray-400 mb-1 block">Description</label>
               <input
@@ -4573,7 +4573,7 @@ function TasksTab() {
                 onChange={(event) => setNewDescription(event.target.value)}
                 maxLength={300}
                 placeholder="Join our official channel to earn AVX"
-                className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+                className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-xvn-teal/60 focus:outline-none"
               />
               <div className="grid grid-cols-2 gap-3 mb-3">
                 <div>
@@ -4583,7 +4583,7 @@ function TasksTab() {
                     onChange={(event) => { setNewReward(event.target.value); setCreateError(null); }}
                     inputMode="decimal"
                     placeholder="0.5"
-                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
+                    className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white focus:border-xvn-teal/60 focus:outline-none"
                   />
                 </div>
                 <div>
@@ -4591,7 +4591,7 @@ function TasksTab() {
                   <select
                     value={newRewardCurrency}
                     onChange={(event) => { setNewRewardCurrency(getTaskRewardCurrency(event.target.value)); setCreateError(null); }}
-                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
+                    className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white focus:border-xvn-teal/60 focus:outline-none"
                   >
                     <option value="AVX">AVX</option>
                     <option value="TON">TON</option>
@@ -4604,7 +4604,7 @@ function TasksTab() {
                 onChange={(event) => setNewSortOrder(event.target.value)}
                 inputMode="numeric"
                 placeholder="100"
-                className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+                className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-xvn-teal/60 focus:outline-none"
               />
               <div className="grid grid-cols-2 gap-3 mb-3">
                 <div>
@@ -4612,7 +4612,7 @@ function TasksTab() {
                   <select
                     value={newIcon}
                     onChange={(event) => setNewIcon(event.target.value)}
-                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
+                    className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white focus:border-xvn-teal/60 focus:outline-none"
                   >
                     <option value="check-square">Check Square</option>
                     <option value="send">Telegram</option>
@@ -4629,7 +4629,7 @@ function TasksTab() {
                   <select
                     value={newVerificationType}
                     onChange={(event) => { setNewVerificationType(event.target.value); setCreateError(null); }}
-                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
+                    className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white focus:border-xvn-teal/60 focus:outline-none"
                   >
                     <option value="">Link / Standard Claim</option>
                     <option value="channel_join">Channel Join</option>
@@ -4656,7 +4656,7 @@ function TasksTab() {
                     onChange={(event) => { setNewRequirement(event.target.value); setCreateError(null); }}
                     inputMode="numeric"
                     placeholder={newVerificationType === 'swap_count' ? '5' : '3'}
-                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-1 focus:border-aurevix-electric/60 focus:outline-none"
+                    className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-1 focus:border-xvn-teal/60 focus:outline-none"
                   />
                   <p className="text-[10px] text-gray-500 mb-3">
                     {newVerificationType === 'referral_count'
@@ -4674,7 +4674,7 @@ function TasksTab() {
                     value={newChannelId}
                     onChange={(event) => { setNewChannelId(event.target.value); setCreateError(null); }}
                     placeholder="-1001234567890"
-                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+                    className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-xvn-teal/60 focus:outline-none"
                   />
                   {newVerificationType === 'channel_join' && (
                     <>
@@ -4683,7 +4683,7 @@ function TasksTab() {
                         value={newChannelUsername}
                         onChange={(event) => setNewChannelUsername(event.target.value)}
                         placeholder="XevionNetwork"
-                        className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+                        className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-xvn-teal/60 focus:outline-none"
                       />
                     </>
                   )}
@@ -4694,28 +4694,28 @@ function TasksTab() {
                 value={newActionUrl}
                 onChange={(event) => setNewActionUrl(event.target.value)}
                 placeholder={newVerificationType === 'channel_join_request' ? 'Leave empty to auto-create invite link' : 'https://...'}
-                className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+                className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-xvn-teal/60 focus:outline-none"
               />
               <label className="flex items-center gap-2 text-xs text-gray-300 mb-4 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={newIsActive}
                   onChange={(event) => setNewIsActive(event.target.checked)}
-                  className="rounded border-white/20 bg-navy-50"
+                  className="rounded border-white/20 bg-[var(--xvn-surface-input)]"
                 />
                 Active immediately
               </label>
               {createError && <p className="text-xs text-red-300 mb-3">{createError}</p>}
               <div className="flex gap-2">
                 <button onClick={() => setCreatingTask(false)} className="flex-1 py-2.5 rounded-xl bg-gray-500/10 border border-gray-500/20 text-gray-400 font-medium text-sm">Cancel</button>
-                <button onClick={() => void handleCreateTask()} disabled={taskCreating || !newTitle.trim()} className="flex-1 py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm disabled:opacity-50">{taskCreating ? 'Creating...' : 'Create task'}</button>
+                <button onClick={() => void handleCreateTask()} disabled={taskCreating || !newTitle.trim()} className="flex-1 py-2.5 rounded-xl bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-semibold text-sm disabled:opacity-50">{taskCreating ? 'Creating...' : 'Create task'}</button>
               </div>
             </div>
           </div>
         )}
         {editingTask && (
           <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditingTask(null)}>
-            <div className="glass-card rounded-2xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
+            <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-base font-bold text-white">Edit task</h3>
                 <button onClick={() => setEditingTask(null)} className="text-gray-400 hover:text-white"><X size={20} /></button>
@@ -4725,14 +4725,14 @@ function TasksTab() {
                 value={editTitle}
                 onChange={(event) => setEditTitle(event.target.value)}
                 maxLength={120}
-                className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+                className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-xvn-teal/60 focus:outline-none"
               />
               <label className="text-xs text-gray-400 mb-1 block">Description</label>
               <input
                 value={editDescription}
                 onChange={(event) => setEditDescription(event.target.value)}
                 maxLength={300}
-                className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+                className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-xvn-teal/60 focus:outline-none"
               />
               <div className="grid grid-cols-2 gap-3 mb-3">
                 <div>
@@ -4742,7 +4742,7 @@ function TasksTab() {
                     onChange={(event) => { setEditReward(event.target.value); setEditError(null); }}
                     inputMode="decimal"
                     placeholder="0.5"
-                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
+                    className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white focus:border-xvn-teal/60 focus:outline-none"
                   />
                 </div>
                 <div>
@@ -4750,7 +4750,7 @@ function TasksTab() {
                   <select
                     value={editRewardCurrency}
                     onChange={(event) => { setEditRewardCurrency(getTaskRewardCurrency(event.target.value)); setEditError(null); }}
-                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
+                    className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white focus:border-xvn-teal/60 focus:outline-none"
                   >
                     <option value="AVX">AVX</option>
                     <option value="TON">TON</option>
@@ -4763,7 +4763,7 @@ function TasksTab() {
                 onChange={(event) => { setEditSortOrder(event.target.value); setEditError(null); }}
                 inputMode="numeric"
                 placeholder="100"
-                className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-1 focus:border-aurevix-electric/60 focus:outline-none"
+                className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-1 focus:border-xvn-teal/60 focus:outline-none"
               />
               <p className="text-[10px] text-gray-500 mb-3">Applies to future completions only. Past rewards are not changed.</p>
               <div className="grid grid-cols-2 gap-3 mb-3">
@@ -4772,7 +4772,7 @@ function TasksTab() {
                   <select
                     value={editIcon}
                     onChange={(event) => setEditIcon(event.target.value)}
-                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
+                    className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white focus:border-xvn-teal/60 focus:outline-none"
                   >
                     <option value="check-square">Check Square</option>
                     <option value="send">Telegram</option>
@@ -4799,7 +4799,7 @@ function TasksTab() {
                         setEditRequirement('1');
                       }
                     }}
-                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
+                    className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white focus:border-xvn-teal/60 focus:outline-none"
                   >
                     <option value="">Link / Standard Claim</option>
                     <option value="channel_join">Channel Join</option>
@@ -4828,7 +4828,7 @@ function TasksTab() {
                     onChange={(event) => { setEditRequirement(event.target.value); setEditError(null); }}
                     inputMode="numeric"
                     placeholder="3"
-                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-1 focus:border-aurevix-electric/60 focus:outline-none"
+                    className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-1 focus:border-xvn-teal/60 focus:outline-none"
                   />
                   <p className="text-[10px] text-gray-500 mb-3">
                     {editVerificationType === 'referral_count'
@@ -4846,7 +4846,7 @@ function TasksTab() {
                     value={editChannelId}
                     onChange={(event) => { setEditChannelId(event.target.value); setEditError(null); }}
                     placeholder="-1001234567890"
-                    className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+                    className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-xvn-teal/60 focus:outline-none"
                   />
                   {editVerificationType === 'channel_join' && (
                     <>
@@ -4855,7 +4855,7 @@ function TasksTab() {
                         value={editChannelUsername}
                         onChange={(event) => setEditChannelUsername(event.target.value)}
                         placeholder="XevionNetwork"
-                        className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-2 focus:border-aurevix-electric/60 focus:outline-none"
+                        className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-2 focus:border-xvn-teal/60 focus:outline-none"
                       />
                     </>
                   )}
@@ -4869,12 +4869,12 @@ function TasksTab() {
                 value={editActionUrl}
                 onChange={(event) => { setEditActionUrl(event.target.value); setEditError(null); }}
                 placeholder={editVerificationType === 'channel_join_request' ? 'Leave empty to auto-create invite link' : 'https://...'}
-                className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+                className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-xvn-teal/60 focus:outline-none"
               />
               {editError && <p className="text-xs text-red-300 mb-3">{editError}</p>}
               <div className="flex gap-2">
                 <button onClick={() => setEditingTask(null)} className="flex-1 py-2.5 rounded-xl bg-gray-500/10 border border-gray-500/20 text-gray-400 font-medium text-sm">Cancel</button>
-                <button onClick={() => void handleSaveTask()} disabled={taskSaving || !editTitle.trim()} className="flex-1 py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm disabled:opacity-50">{taskSaving ? 'Saving...' : 'Save changes'}</button>
+                <button onClick={() => void handleSaveTask()} disabled={taskSaving || !editTitle.trim()} className="flex-1 py-2.5 rounded-xl bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-semibold text-sm disabled:opacity-50">{taskSaving ? 'Saving...' : 'Save changes'}</button>
               </div>
             </div>
           </div>
@@ -4921,11 +4921,11 @@ function ReferralsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void 
       ) : (
         <div className="space-y-1">
           {referrals.map(r => (
-            <div key={r.id} className="glass-card rounded-lg p-3 flex flex-wrap items-center justify-between gap-2">
+            <div key={r.id} className="xvn-surface-panel rounded-lg p-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm min-w-0">
-                <button type="button" onClick={() => r.referrer?.id && onUserOpen(r.referrer.id)} className="text-white font-medium hover:text-aurevix-sky transition-colors truncate">{name(r.referrer)}</button>
+                <button type="button" onClick={() => r.referrer?.id && onUserOpen(r.referrer.id)} className="text-white font-medium hover:text-xvn-volt transition-colors truncate">{name(r.referrer)}</button>
                 <ChevronRight size={14} className="text-gray-600 shrink-0" />
-                <button type="button" onClick={() => r.referred?.id && onUserOpen(r.referred.id)} className="text-gray-300 hover:text-aurevix-sky transition-colors truncate">{name(r.referred)}</button>
+                <button type="button" onClick={() => r.referred?.id && onUserOpen(r.referred.id)} className="text-gray-300 hover:text-xvn-volt transition-colors truncate">{name(r.referred)}</button>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {r.bonus_paid ? (
@@ -5071,13 +5071,13 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
       <div className="flex gap-2 mb-4">
         <button
           onClick={() => setSubTab('plans')}
-          className={`px-3 py-1 rounded-lg text-xs ${subTab === 'plans' ? 'bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-medium' : 'text-gray-500 border border-transparent'}`}
+          className={`px-3 py-1 rounded-lg text-xs ${subTab === 'plans' ? 'bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-medium' : 'text-gray-500 border border-transparent'}`}
         >
           Plans ({plans.length})
         </button>
         <button
           onClick={() => setSubTab('userPlans')}
-          className={`px-3 py-1 rounded-lg text-xs ${subTab === 'userPlans' ? 'bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-medium' : 'text-gray-500 border border-transparent'}`}
+          className={`px-3 py-1 rounded-lg text-xs ${subTab === 'userPlans' ? 'bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-medium' : 'text-gray-500 border border-transparent'}`}
         >
           User Plans ({userPlans.length})
         </button>
@@ -5097,11 +5097,11 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
             const isToggling = togglingPlanId === p.id;
             const pActive = p.is_active !== false;
             return (
-              <div key={p.id} className="glass-card rounded-xl p-4">
+              <div key={p.id} className="xvn-surface-panel rounded-xl p-4">
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-8 h-8 rounded-lg bg-navy-50 border border-aurevix-silver/15 flex-shrink-0 flex items-center justify-center">
-                      <PlanIcon size={16} className="text-aurevix-sky" />
+                    <span className="w-8 h-8 rounded-lg bg-[var(--xvn-surface-inset)] border xvn-hairline-border flex-shrink-0 flex items-center justify-center">
+                      <PlanIcon size={16} className="text-xvn-volt" />
                     </span>
                     <span className="text-sm font-bold text-white truncate">{p.name}</span>
                   </div>
@@ -5139,7 +5139,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
                   <button
                     type="button"
                     onClick={() => openPlanEditor(p)}
-                    className="px-3 py-1 rounded-lg text-xs border border-aurevix-electric/30 bg-aurevix-electric/15 text-aurevix-sky inline-flex items-center gap-1"
+                    className="px-3 py-1 rounded-lg text-xs border border-xvn-teal/30 bg-xvn-teal/15 text-xvn-volt inline-flex items-center gap-1"
                   >
                     <Edit3 size={12} /> Edit
                   </button>
@@ -5159,9 +5159,9 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
               currentProfilePlanId: up.profile?.plan_id,
             });
             return (
-              <div key={up.id} className="glass-card rounded-lg p-3 flex items-center justify-between gap-3">
+              <div key={up.id} className="xvn-surface-panel rounded-lg p-3 flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <button type="button" onClick={() => up.profile?.id && onUserOpen(up.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors truncate block max-w-full">
+                  <button type="button" onClick={() => up.profile?.id && onUserOpen(up.profile.id)} className="text-sm font-medium text-white hover:text-xvn-volt transition-colors truncate block max-w-full">
                     {up.profile?.username ? `@${up.profile.username}` : up.profile?.first_name ?? 'Unknown'}
                   </button>
                   <p className="text-[10px] text-gray-500 truncate">
@@ -5184,7 +5184,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
 
       {editingPlan && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => !planSaving && setEditingPlan(null)}>
-          <div className="glass-card rounded-2xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
+          <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-bold text-white">Edit Mining Plan</h3>
               <button type="button" onClick={() => !planSaving && setEditingPlan(null)} className="text-gray-400 hover:text-white">
@@ -5192,7 +5192,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
               </button>
             </div>
 
-            <div className="flex items-center justify-between gap-3 rounded-xl bg-navy-50 border border-white/10 px-3 py-2.5 mb-3">
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-[var(--xvn-surface-inset)] border xvn-hairline-border px-3 py-2.5 mb-3">
               <div>
                 <p className="text-xs font-medium text-white">Plan Status</p>
                 <p className="text-[10px] text-gray-500">
@@ -5216,7 +5216,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
               onChange={(event) => { setEditPlanName(event.target.value); setEditPlanError(null); }}
               maxLength={60}
               placeholder="Starter"
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
+              className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-xvn-teal/60 focus:outline-none"
             />
 
             <label className="text-xs text-gray-400 mb-1.5 block">Plan Icon</label>
@@ -5229,7 +5229,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
                     key={option.id}
                     type="button"
                     onClick={() => setEditPlanIcon(option.id)}
-                    className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border text-[10px] transition-colors ${selected ? 'border-aurevix-electric/60 bg-aurevix-electric/15 text-aurevix-sky font-semibold' : 'border-white/10 bg-navy-50 text-gray-400 hover:text-white'}`}
+                    className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border text-[10px] transition-colors ${selected ? 'border-xvn-teal/60 bg-xvn-teal/15 text-xvn-volt font-semibold' : 'xvn-hairline-border bg-[var(--xvn-surface-inset)] text-gray-400 hover:text-white'}`}
                   >
                     <IconComp size={16} />
                     <span className="truncate max-w-full">{option.label}</span>
@@ -5246,7 +5246,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
                   onChange={(event) => { setEditPlanPrice(event.target.value); setEditPlanError(null); }}
                   inputMode="decimal"
                   placeholder="5"
-                  className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
+                  className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white focus:border-xvn-teal/60 focus:outline-none"
                 />
               </div>
               <div>
@@ -5256,7 +5256,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
                   onChange={(event) => { setEditPlanDailyRoi(event.target.value); setEditPlanError(null); }}
                   inputMode="decimal"
                   placeholder="6"
-                  className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:border-aurevix-electric/60 focus:outline-none"
+                  className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white focus:border-xvn-teal/60 focus:outline-none"
                 />
               </div>
             </div>
@@ -5267,7 +5267,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
               onChange={(event) => { setEditPlanDailyRate(event.target.value); setEditPlanError(null); }}
               inputMode="decimal"
               placeholder="0.3"
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-1 focus:border-aurevix-electric/60 focus:outline-none"
+              className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-1 focus:border-xvn-teal/60 focus:outline-none"
             />
             {editPlanDailyRate.trim() !== '' && Number.isFinite(Number(editPlanDailyRate)) && Number(editPlanDailyRate) >= 0 && (
               <p className="text-[10px] text-gray-500 mb-3">
@@ -5290,7 +5290,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
                 type="button"
                 onClick={() => void handleSavePlan()}
                 disabled={planSaving || !editPlanName.trim()}
-                className="flex-1 py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
+                className="flex-1 py-2.5 rounded-xl bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-semibold text-sm disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
               >
                 <Save size={14} /> {planSaving ? 'Saving...' : 'Save'}
               </button>
@@ -5354,12 +5354,12 @@ function TaskCompletionsTab({ onUserOpen }: { onUserOpen: (profileId: string) =>
     <div>
       <SectionHeader title="Task Completion History" count={filtered.length} />
       {completions.length > 0 && (
-        <div className="glass-card rounded-xl p-3 mb-4">
+        <div className="xvn-surface-panel rounded-xl p-3 mb-4">
           <p className="text-xs text-gray-500">Total Rewards Awarded (shown)</p>
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <p className="text-lg font-bold text-emerald-400">{formatBalance(totalAvxRewards)} AVX</p>
             {totalTonRewards > 0 && (
-              <p className="text-lg font-bold text-aurevix-sky">{formatBalance(totalTonRewards)} TON</p>
+              <p className="text-lg font-bold text-xvn-volt">{formatBalance(totalTonRewards)} TON</p>
             )}
           </div>
         </div>
@@ -5371,7 +5371,7 @@ function TaskCompletionsTab({ onUserOpen }: { onUserOpen: (profileId: string) =>
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search loaded completions by user, task, or TG ID..."
-          className="w-full bg-navy-50 border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none"
+          className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-gray-600 focus:border-xvn-teal/60 focus:outline-none"
         />
       </div>
       {loading ? (
@@ -5385,13 +5385,13 @@ function TaskCompletionsTab({ onUserOpen }: { onUserOpen: (profileId: string) =>
               const Icon = adminTaskIconMap[c.task?.icon ?? 'check-square'] ?? CheckSquare;
               const completionCurrency = getCompletionCurrency(c);
               return (
-                <div key={c.id} className="glass-card rounded-lg p-3 flex items-center justify-between gap-3">
+                <div key={c.id} className="xvn-surface-panel rounded-lg p-3 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <div className="w-8 h-8 rounded-lg bg-aurevix-electric/10 flex items-center justify-center flex-shrink-0">
-                      <Icon size={14} className="text-aurevix-sky" />
+                    <div className="w-8 h-8 rounded-lg bg-xvn-teal/10 flex items-center justify-center flex-shrink-0">
+                      <Icon size={14} className="text-xvn-volt" />
                     </div>
                     <div className="min-w-0">
-                      <button type="button" onClick={() => c.profile?.id && onUserOpen(c.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors truncate block">
+                      <button type="button" onClick={() => c.profile?.id && onUserOpen(c.profile.id)} className="text-sm font-medium text-white hover:text-xvn-volt transition-colors truncate block">
                         {c.profile?.username ? `@${c.profile.username}` : c.profile?.first_name ?? 'Unknown'}
                       </button>
                       <p className="text-[10px] text-gray-500 truncate">{c.task?.title ?? 'Unknown task'}</p>
@@ -5407,7 +5407,7 @@ function TaskCompletionsTab({ onUserOpen }: { onUserOpen: (profileId: string) =>
             <button
               onClick={handleLoadMore}
               disabled={loadingMore}
-              className="w-full mt-3 py-2.5 rounded-xl glass-card text-sm text-gray-300 hover:text-aurevix-sky transition-colors btn-press disabled:opacity-50"
+              className="w-full mt-3 py-2.5 rounded-xl xvn-surface-panel text-sm text-gray-300 hover:text-xvn-volt hover:border-xvn-teal/40 transition-colors btn-press disabled:opacity-50"
             >
               {loadingMore ? 'Loading...' : 'Load More'}
             </button>
@@ -5483,7 +5483,7 @@ function SpinsManagementTab() {
         </div>
       )}
 
-      <div className="glass-card rounded-xl p-3 mb-4">
+      <div className="xvn-surface-panel rounded-xl p-3 mb-4">
         <div className="flex items-center justify-between">
           <div>
             <span className="text-xs text-gray-500">Active Slices Probability Total</span>
@@ -5510,7 +5510,7 @@ function SpinsManagementTab() {
           const prob = getProbability(prize);
           const edited = edits[prize.id] !== undefined;
           return (
-            <div key={prize.id} className="glass-card rounded-lg p-3 flex items-center gap-3">
+            <div key={prize.id} className="xvn-surface-panel rounded-lg p-3 flex items-center gap-3">
               <div
                 className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 border border-white/20"
                 style={{ background: `linear-gradient(145deg, ${prize.color} 0%, #101B30 130%)` }}
@@ -5532,8 +5532,8 @@ function SpinsManagementTab() {
                   step="0.01"
                   value={prob}
                   onChange={e => handleChange(prize.id, e.target.value)}
-                  className={`w-20 bg-navy-50 border rounded-lg px-2 py-1.5 text-sm text-white text-right font-mono focus:outline-none transition-colors ${
-                    edited ? 'border-aurevix-electric/60' : 'border-white/10 focus:border-aurevix-electric/60'
+                  className={`w-20 bg-[var(--xvn-surface-input)] border rounded-lg px-2 py-1.5 text-sm text-white text-right font-mono focus:outline-none transition-colors ${
+                    edited ? 'border-xvn-teal/60' : 'xvn-hairline-border focus:border-xvn-teal/60'
                   }`}
                 />
                 <span className="text-xs text-gray-500">%</span>
@@ -5550,7 +5550,7 @@ function SpinsManagementTab() {
           </p>
           <div className="space-y-2">
             {inactivePrizes.map(prize => (
-              <div key={prize.id} className="glass-card rounded-lg p-3 flex items-center gap-3 opacity-65">
+              <div key={prize.id} className="xvn-surface-panel rounded-lg p-3 flex items-center gap-3 opacity-65">
                 <div
                   className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 border border-white/10 grayscale"
                   style={{ background: `linear-gradient(145deg, ${prize.color} 0%, #101B30 130%)` }}
@@ -5577,7 +5577,7 @@ function SpinsManagementTab() {
       <button
         onClick={handleSave}
         disabled={!isValid || !hasChanges || saving}
-        className="w-full mt-4 py-3 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm btn-press disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+        className="w-full mt-4 py-3 rounded-xl bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-semibold text-sm btn-press disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
       >
         {saving ? <RefreshCw size={14} className="animate-spin" /> : <Save size={14} />}
         {saving ? 'Saving...' : 'Save Probabilities'}
@@ -5645,7 +5645,7 @@ function SpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
     <div>
       <SectionHeader title="Spin History" count={total} />
       {(!loading || totalSpinsAllTime > 0) && !error && (
-        <div className="glass-card rounded-xl p-3 mb-4">
+        <div className="xvn-surface-panel rounded-xl p-3 mb-4">
           <p className="text-xs text-gray-500">Total Awarded (All-Time)</p>
           <p className="text-lg font-bold text-emerald-400">{formatBalance(totalAwarded)} AVX</p>
           <p className="text-[10px] text-gray-500 mt-0.5">Across all {totalSpinsAllTime} recorded spins</p>
@@ -5658,7 +5658,7 @@ function SpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search by user, @username, TG ID, status, or prize label..."
-          className="w-full bg-navy-50 border border-white/10 rounded-xl pl-10 pr-9 py-2.5 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none"
+          className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl pl-10 pr-9 py-2.5 text-sm text-white placeholder-gray-600 focus:border-xvn-teal/60 focus:outline-none"
         />
         {search && (
           <button
@@ -5696,10 +5696,10 @@ function SpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
                 : sp.profile?.first_name ?? (sp.profile_id ? `User ${sp.profile_id.slice(0, 8)}` : 'Unknown');
               const profileId = sp.profile?.id ?? sp.profile_id;
               return (
-                <div key={sp.id} className="glass-card rounded-lg p-3 flex items-center justify-between gap-3">
+                <div key={sp.id} className="xvn-surface-panel rounded-lg p-3 flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 min-w-0">
-                      <button type="button" onClick={() => profileId && onUserOpen(profileId)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors truncate block max-w-full">
+                      <button type="button" onClick={() => profileId && onUserOpen(profileId)} className="text-sm font-medium text-white hover:text-xvn-volt transition-colors truncate block max-w-full">
                         {displayName}
                       </button>
                       {sp.is_bonus && (
@@ -5727,7 +5727,7 @@ function SpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
                 type="button"
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
                 disabled={page === 0 || loading}
-                className="flex items-center gap-1 rounded-xl border border-white/10 bg-navy-50 px-3 py-1.5 text-xs text-gray-200 hover:border-aurevix-electric/50 hover:text-white disabled:opacity-40"
+                className="flex items-center gap-1 rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-3 py-1.5 text-xs text-gray-200 hover:border-xvn-teal/50 hover:text-white disabled:opacity-40"
               >
                 <ChevronLeft size={14} /> Previous
               </button>
@@ -5735,7 +5735,7 @@ function SpinsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
                 type="button"
                 onClick={() => setPage((p) => p + 1)}
                 disabled={!hasMore || loading}
-                className="flex items-center gap-1 rounded-xl border border-white/10 bg-navy-50 px-3 py-1.5 text-xs text-gray-200 hover:border-aurevix-electric/50 hover:text-white disabled:opacity-40"
+                className="flex items-center gap-1 rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-3 py-1.5 text-xs text-gray-200 hover:border-xvn-teal/50 hover:text-white disabled:opacity-40"
               >
                 Next <ChevronRight size={14} />
               </button>
@@ -5874,7 +5874,7 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
             key={f}
             onClick={() => setFilter(f)}
             className={`px-3 py-1 rounded-lg text-xs capitalize transition-all whitespace-nowrap ${
-              filter === f ? 'bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-medium' : 'text-gray-500 border border-transparent'
+              filter === f ? 'bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-medium' : 'text-gray-500 border border-transparent'
             }`}
           >
             {f}
@@ -5889,14 +5889,14 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
       ) : (
         <div className="space-y-2">
           {messages.map(msg => (
-            <div key={msg.id} className="glass-card rounded-xl p-4">
+            <div key={msg.id} className="xvn-surface-panel rounded-xl p-4">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-aurevix-electric/10 flex items-center justify-center">
-                    <MessageSquare size={14} className="text-aurevix-sky" />
+                  <div className="w-8 h-8 rounded-lg bg-xvn-teal/10 flex items-center justify-center">
+                    <MessageSquare size={14} className="text-xvn-volt" />
                   </div>
                   <div>
-                    <button type="button" onClick={() => msg.profile?.id && onUserOpen(msg.profile.id)} className="text-sm font-medium text-white hover:text-aurevix-sky transition-colors">
+                    <button type="button" onClick={() => msg.profile?.id && onUserOpen(msg.profile.id)} className="text-sm font-medium text-white hover:text-xvn-volt transition-colors">
                       {msg.profile?.username ? `@${msg.profile.username}` : msg.profile?.first_name ?? 'Unknown'}
                     </button>
                     <p className="text-[10px] text-gray-600">TG: {msg.tg_id}</p>
@@ -5910,7 +5910,7 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
               <p className="text-[10px] text-gray-600">{formatDateTime(msg.created_at)}</p>
 
               {msg.admin_reply && (
-                <div className="mt-3 pt-3 border-t border-white/5">
+                <div className="mt-3 pt-3 border-t xvn-hairline-border">
                   <div className="flex items-center gap-1.5 mb-1">
                     <CornerDownRight size={12} className="text-emerald-400" />
                     <span className="text-[10px] font-semibold text-emerald-400">Admin Reply</span>
@@ -5940,7 +5940,7 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
                         setEditReplyError(null);
                       }}
                       disabled={sending}
-                      className="flex-1 min-w-[100px] py-1.5 rounded-lg bg-aurevix-electric/15 border border-aurevix-electric/35 text-aurevix-sky text-xs font-medium btn-press flex items-center justify-center gap-1 disabled:opacity-50"
+                      className="flex-1 min-w-[100px] py-1.5 rounded-lg bg-xvn-teal/15 border border-xvn-teal/35 text-xvn-volt text-xs font-medium btn-press flex items-center justify-center gap-1 disabled:opacity-50"
                     >
                       <Edit3 size={12} /> Edit
                     </button>
@@ -5961,7 +5961,7 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
 
       {editReplyModal && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => { setEditReplyModal(null); setEditReplyError(null); }}>
-          <div className="glass-card rounded-2xl p-5 w-full max-w-md" onClick={(event) => event.stopPropagation()}>
+          <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-md" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-bold text-white">Edit Support Reply</h3>
               <button onClick={() => { setEditReplyModal(null); setEditReplyError(null); }} className="text-gray-400 hover:text-white"><X size={20} /></button>
@@ -5973,7 +5973,7 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
               maxLength={5000}
               rows={6}
               autoFocus
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none resize-none mb-3"
+              className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-xvn-teal/60 focus:outline-none resize-none mb-3"
             />
             {editReplyError && (
               <div className="mb-3 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-300">
@@ -5982,7 +5982,7 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
             )}
             <div className="flex gap-2">
               <button onClick={() => { setEditReplyModal(null); setEditReplyError(null); }} className="flex-1 py-2.5 rounded-xl bg-gray-500/10 border border-gray-500/20 text-gray-400 font-medium text-sm btn-press">Cancel</button>
-              <button onClick={() => void handleEditReply()} disabled={!editReplyText.trim() || sending} className="flex-1 py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm btn-press disabled:opacity-50">{sending ? 'Saving...' : 'Save Reply'}</button>
+              <button onClick={() => void handleEditReply()} disabled={!editReplyText.trim() || sending} className="flex-1 py-2.5 rounded-xl bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-semibold text-sm btn-press disabled:opacity-50">{sending ? 'Saving...' : 'Save Reply'}</button>
             </div>
           </div>
         </div>
@@ -5990,7 +5990,7 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
 
       {replyModal && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setReplyModal(null)}>
-          <div className="glass-card rounded-2xl p-5 w-full max-w-md" onClick={e => e.stopPropagation()}>
+          <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-md" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-bold text-white">Reply to User</h3>
               <button onClick={() => setReplyModal(null)} className="text-gray-400 hover:text-white"><X size={20} /></button>
@@ -6011,7 +6011,7 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
               placeholder="Type your reply to this user..."
               rows={4}
               autoFocus
-              className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none resize-none mb-3"
+              className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-xvn-teal/60 focus:outline-none resize-none mb-3"
             />
 
             {replyResult && (
@@ -6036,7 +6036,7 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
               <button
                 onClick={handleReply}
                 disabled={!replyText.trim() || sending}
-                className="flex-1 py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm btn-press disabled:opacity-50 flex items-center justify-center gap-2"
+                className="flex-1 py-2.5 rounded-xl bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-semibold text-sm btn-press disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {sending ? 'Sending...' : 'Send Reply'}
               </button>
@@ -6083,7 +6083,7 @@ function NotificationBatchList({
             <span>{percent}%</span>
           </div>
           <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-            <div className="h-full bg-aurevix-electric transition-all duration-500" style={{ width: `${percent}%` }} />
+            <div className="h-full bg-xvn-teal transition-all duration-500" style={{ width: `${percent}%` }} />
           </div>
         </div>
       )}
@@ -6091,7 +6091,7 @@ function NotificationBatchList({
         {batches.map((b) => (
           <div key={b.batchNumber} className="flex items-center justify-between text-xs rounded-lg border border-white/10 px-3 py-2">
             <div className="flex items-center gap-2 text-gray-200">
-              {b.status === 'running' && <Loader2 size={14} className="animate-spin text-aurevix-sky" />}
+              {b.status === 'running' && <Loader2 size={14} className="animate-spin text-xvn-volt" />}
               {b.status === 'done' && <Check size={14} className="text-emerald-400" />}
               {b.status === 'failed' && <AlertTriangle size={14} className="text-red-400" />}
               <span>Batch {b.batchNumber}{totalBatches !== null ? ` of ${totalBatches}` : ''}</span>
@@ -6361,18 +6361,18 @@ function NotificationsAdminTab() {
   return (
     <div className="space-y-6">
       <SectionHeader title="Send Notifications" />
-      <div className="glass-card rounded-2xl p-5">
-        <div className="flex items-center gap-2 mb-4"><Megaphone size={18} className="text-aurevix-sky" /><p className="text-sm font-semibold text-white">New announcement</p></div>
+      <div className="xvn-surface-panel rounded-2xl p-5">
+        <div className="flex items-center gap-2 mb-4"><Megaphone size={18} className="text-xvn-volt" /><p className="text-sm font-semibold text-white">New announcement</p></div>
         <div className="grid sm:grid-cols-2 gap-3 mb-3">
-          <label className="text-xs text-gray-400">Audience<select value={targetType} onChange={(e) => { setTargetType(e.target.value as 'all' | 'specific'); setBatches([]); setTotalBatches(null); }} className="w-full mt-1 bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"><option value="all">All users</option><option value="specific">Specific user</option></select></label>
-          <label className="text-xs text-gray-400">Delivery<select value={deliveryChannel} onChange={(e) => { setDeliveryChannel(e.target.value as 'both' | 'bot' | 'chat'); setBatches([]); setTotalBatches(null); }} className="w-full mt-1 bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"><option value="both">In-app bot and chat</option><option value="bot">In-app bot only</option><option value="chat">Chat only</option></select></label>
+          <label className="text-xs text-gray-400">Audience<select value={targetType} onChange={(e) => { setTargetType(e.target.value as 'all' | 'specific'); setBatches([]); setTotalBatches(null); }} className="w-full mt-1 bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white"><option value="all">All users</option><option value="specific">Specific user</option></select></label>
+          <label className="text-xs text-gray-400">Delivery<select value={deliveryChannel} onChange={(e) => { setDeliveryChannel(e.target.value as 'both' | 'bot' | 'chat'); setBatches([]); setTotalBatches(null); }} className="w-full mt-1 bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white"><option value="both">In-app bot and chat</option><option value="bot">In-app bot only</option><option value="chat">Chat only</option></select></label>
         </div>
-        {targetType === 'specific' && <div className="relative mb-3"><Search size={15} className="absolute left-3 top-3 text-gray-500" /><input value={selectedUser ? `${selectedUser.username ? `@${selectedUser.username}` : selectedUser.first_name ?? 'User'} · ${selectedUser.tg_id}` : search} onChange={(e) => { setSelectedUser(null); setSearch(e.target.value); }} placeholder="Search username, user ID, or Telegram ID" className="w-full bg-navy-50 border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-aurevix-electric/60" />{users.length > 0 && !selectedUser && <div className="absolute z-10 top-full left-0 right-0 mt-1 glass-card rounded-xl p-1">{users.map((user) => <button key={user.id} onClick={() => { setSelectedUser(user); setUsers([]); }} className="w-full text-left rounded-lg px-3 py-2 hover:bg-aurevix-electric/10"><p className="text-sm text-white">{user.username ? `@${user.username}` : user.first_name ?? 'Unknown'}</p><p className="text-[10px] text-gray-500">User ID: {user.id} · Telegram ID: {user.tg_id}</p></button>)}</div>}</div>}
-        {deliveryChannel === 'chat' && <p className="text-xs text-aurevix-sky bg-aurevix-electric/10 border border-aurevix-electric/25 rounded-xl px-3 py-2 mb-3">This announcement will be sent only to Telegram chat and will not appear in the in-app notification center.</p>}
+        {targetType === 'specific' && <div className="relative mb-3"><Search size={15} className="absolute left-3 top-3 text-gray-500" /><input value={selectedUser ? `${selectedUser.username ? `@${selectedUser.username}` : selectedUser.first_name ?? 'User'} · ${selectedUser.tg_id}` : search} onChange={(e) => { setSelectedUser(null); setSearch(e.target.value); }} placeholder="Search username, user ID, or Telegram ID" className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-xvn-teal/60" />{users.length > 0 && !selectedUser && <div className="absolute z-10 top-full left-0 right-0 mt-1 bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-xl p-1">{users.map((user) => <button key={user.id} onClick={() => { setSelectedUser(user); setUsers([]); }} className="w-full text-left rounded-lg px-3 py-2 hover:bg-xvn-teal/10"><p className="text-sm text-white">{user.username ? `@${user.username}` : user.first_name ?? 'Unknown'}</p><p className="text-[10px] text-gray-500">User ID: {user.id} · Telegram ID: {user.tg_id}</p></button>)}</div>}</div>}
+        {deliveryChannel === 'chat' && <p className="text-xs text-xvn-volt bg-xvn-teal/10 border border-xvn-teal/25 rounded-xl px-3 py-2 mb-3">This announcement will be sent only to Telegram chat and will not appear in the in-app notification center.</p>}
         {deliveryChannel === 'bot' && <p className="text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 rounded-xl px-3 py-2 mb-3">This announcement will appear only in users’ in-app bot inboxes.</p>}
-        <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Notification title" className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-aurevix-electric/60 mb-3" />
-        <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={5000} rows={4} placeholder="Write the announcement message" className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-aurevix-electric/60 resize-none mb-3" />
-        {(title.trim() || message.trim()) && <div className="rounded-xl border border-aurevix-electric/25 bg-aurevix-electric/5 p-3 mb-3"><p className="text-[10px] uppercase tracking-wider text-aurevix-sky mb-2">Preview</p><p className="text-sm font-semibold text-white">{title || 'Notification title'}</p><p className="text-xs text-gray-400 mt-1 whitespace-pre-wrap">{message || 'Your message will appear here.'}</p></div>}
+        <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Notification title" className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-xvn-teal/60 mb-3" />
+        <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={5000} rows={4} placeholder="Write the announcement message" className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-xvn-teal/60 resize-none mb-3" />
+        {(title.trim() || message.trim()) && <div className="rounded-xl border border-xvn-teal/25 bg-xvn-teal/5 p-3 mb-3"><p className="text-[10px] uppercase tracking-wider text-xvn-volt mb-2">Preview</p><p className="text-sm font-semibold text-white">{title || 'Notification title'}</p><p className="text-xs text-gray-400 mt-1 whitespace-pre-wrap">{message || 'Your message will appear here.'}</p></div>}
         {batches.length > 0 && <NotificationBatchList batches={batches} totalBatches={totalBatches} deliveryChannel={deliveryChannel} />}
         {notice && (
           <div className={`mb-3 rounded-xl border px-3 py-2 text-xs ${
@@ -6385,10 +6385,10 @@ function NotificationsAdminTab() {
             {notice.message}
           </div>
         )}
-        <button onClick={handleSend} disabled={sending || !title.trim() || !message.trim() || (targetType === 'specific' && !selectedUser)} className="w-full py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm disabled:opacity-50">{sending ? (batches.length > 0 && deliveryChannel !== 'bot' ? `Sending... ${sentSoFar} sent` : 'Sending...') : 'Send notification'}</button>
+        <button onClick={handleSend} disabled={sending || !title.trim() || !message.trim() || (targetType === 'specific' && !selectedUser)} className="w-full py-2.5 rounded-xl bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-semibold text-sm disabled:opacity-50">{sending ? (batches.length > 0 && deliveryChannel !== 'bot' ? `Sending... ${sentSoFar} sent` : 'Sending...') : 'Send notification'}</button>
       </div>
-      <div><SectionHeader title="Notification history" count={campaigns.length} />{historyError && <div className="mb-3 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-300">{historyError}</div>}{loading ? <div className="text-center text-gray-500 py-8">Loading...</div> : !historyError && campaigns.length === 0 ? <EmptyState message="No announcements sent yet" /> : campaigns.length === 0 ? null : <div className="space-y-2">{campaigns.map((campaign) => <div key={campaign.id} className="glass-card rounded-xl p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-semibold text-white">{campaign.title}</p><p className="text-xs text-gray-400 mt-1 whitespace-pre-wrap">{campaign.message}</p></div><StatusBadge status={campaign.status} /></div><div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 text-[10px] text-gray-500"><span>{campaign.target_type === 'all' ? 'All users' : campaign.target_profile?.username ? `@${campaign.target_profile.username}` : 'Specific user'}</span><span className={`font-semibold px-2 py-0.5 rounded border ${campaign.delivery_channel === 'chat' ? 'bg-aurevix-electric/15 text-aurevix-sky border-aurevix-electric/30' : campaign.delivery_channel === 'bot' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'}`}>{campaign.delivery_channel === 'chat' ? 'Chat only' : campaign.delivery_channel === 'bot' ? 'In-app bot only' : 'In-app bot and chat'}</span><span>{campaign.recipient_count} recipient{campaign.recipient_count === 1 ? '' : 's'}</span><span>{formatDateTime(campaign.created_at)}</span><span>Sent by {campaign.sender_label}</span></div>{campaign.status === 'active' && <div className="flex gap-2 mt-3"><button onClick={() => { setEditing(campaign); setEditTitle(campaign.title); setEditMessage(campaign.message); }} className="flex-1 py-1.5 rounded-lg bg-aurevix-electric/15 border border-aurevix-electric/35 text-aurevix-sky text-xs flex items-center justify-center gap-1"><Edit3 size={12} /> Edit</button><button onClick={() => handleRecall(campaign)} className="flex-1 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-center justify-center gap-1"><Trash2 size={12} /> Recall</button></div>}</div>)}</div>}</div>
-      {editing && <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditing(null)}><div className="glass-card rounded-2xl p-5 w-full max-w-md" onClick={(event) => event.stopPropagation()}><div className="flex items-center justify-between mb-4"><h3 className="text-base font-bold text-white">Edit notification</h3><button onClick={() => setEditing(null)} className="text-gray-400"><X size={20} /></button></div><input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} maxLength={120} className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none" /><textarea value={editMessage} onChange={(e) => setEditMessage(e.target.value)} maxLength={5000} rows={5} className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white resize-none mb-4 focus:border-aurevix-electric/60 focus:outline-none" /><button onClick={handleEdit} disabled={sending} className="w-full py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm disabled:opacity-50">Save changes</button></div></div>}
+      <div><SectionHeader title="Notification history" count={campaigns.length} />{historyError && <div className="mb-3 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-300">{historyError}</div>}{loading ? <div className="text-center text-gray-500 py-8">Loading...</div> : !historyError && campaigns.length === 0 ? <EmptyState message="No announcements sent yet" /> : campaigns.length === 0 ? null : <div className="space-y-2">{campaigns.map((campaign) => <div key={campaign.id} className="xvn-surface-panel rounded-xl p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-semibold text-white">{campaign.title}</p><p className="text-xs text-gray-400 mt-1 whitespace-pre-wrap">{campaign.message}</p></div><StatusBadge status={campaign.status} /></div><div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 text-[10px] text-gray-500"><span>{campaign.target_type === 'all' ? 'All users' : campaign.target_profile?.username ? `@${campaign.target_profile.username}` : 'Specific user'}</span><span className={`font-semibold px-2 py-0.5 rounded border ${campaign.delivery_channel === 'chat' ? 'bg-xvn-teal/15 text-xvn-volt border-xvn-teal/30' : campaign.delivery_channel === 'bot' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'}`}>{campaign.delivery_channel === 'chat' ? 'Chat only' : campaign.delivery_channel === 'bot' ? 'In-app bot only' : 'In-app bot and chat'}</span><span>{campaign.recipient_count} recipient{campaign.recipient_count === 1 ? '' : 's'}</span><span>{formatDateTime(campaign.created_at)}</span><span>Sent by {campaign.sender_label}</span></div>{campaign.status === 'active' && <div className="flex gap-2 mt-3"><button onClick={() => { setEditing(campaign); setEditTitle(campaign.title); setEditMessage(campaign.message); }} className="flex-1 py-1.5 rounded-lg bg-xvn-teal/15 border border-xvn-teal/35 text-xvn-volt text-xs flex items-center justify-center gap-1"><Edit3 size={12} /> Edit</button><button onClick={() => handleRecall(campaign)} className="flex-1 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-center justify-center gap-1"><Trash2 size={12} /> Recall</button></div>}</div>)}</div>}</div>
+      {editing && <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditing(null)}><div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-md" onClick={(event) => event.stopPropagation()}><div className="flex items-center justify-between mb-4"><h3 className="text-base font-bold text-white">Edit notification</h3><button onClick={() => setEditing(null)} className="text-gray-400"><X size={20} /></button></div><input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} maxLength={120} className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-xvn-teal/60 focus:outline-none" /><textarea value={editMessage} onChange={(e) => setEditMessage(e.target.value)} maxLength={5000} rows={5} className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white resize-none mb-4 focus:border-xvn-teal/60 focus:outline-none" /><button onClick={handleEdit} disabled={sending} className="w-full py-2.5 rounded-xl bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-semibold text-sm disabled:opacity-50">Save changes</button></div></div>}
       {confirmAction && (
         <AdminConfirmModal
           title={confirmAction.kind === 'send' ? 'Send Notification' : confirmAction.kind === 'edit' ? 'Update Notification' : 'Recall Notification'}

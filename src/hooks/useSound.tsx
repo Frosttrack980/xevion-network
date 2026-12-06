@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 
-const SOUND_KEY = 'aurevix_sound';
+const SOUND_KEY = 'xevion_sound';
 
 type SoundType = 'tap' | 'success' | 'error' | 'reward' | 'spin' | 'coin' | 'notification';
 

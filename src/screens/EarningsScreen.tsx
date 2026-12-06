@@ -46,13 +46,13 @@ const typeIcons: Record<string, typeof Gift> = {
 const typeColors: Record<string, string> = {
   deposit: 'text-emerald-400',
   withdraw: 'text-red-400',
-  mining: 'text-aurevix-sky',
-  referral: 'text-aurevix-electric',
+  mining: 'text-xvn-volt',
+  referral: 'text-xvn-teal',
   daily: 'text-amber-400',
   spin: 'text-violet-400',
   task: 'text-sky-400',
-  plan: 'text-aurevix-silver',
-  swap: 'text-aurevix-sky',
+  plan: 'text-xvn-silver',
+  swap: 'text-xvn-volt',
 };
 
 export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s: Screen) => void; isActive?: boolean }) {
@@ -261,7 +261,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
                   </div>
                 </div>
                 <span className={`shrink-0 self-center whitespace-nowrap text-xs font-bold tabular-nums sm:text-sm ${tx.amount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                  {tx.amount > 0 ? '+' : tx.amount < 0 ? '−' : ''}{formatBalance(Math.abs(tx.amount))}
+                  {tx.amount > 0 ? '+' : tx.amount < 0 ? '−' : ''}{formatBalance(Math.abs(tx.amount))} AVX
                 </span>
               </div>
             );
@@ -290,7 +290,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
                   {tx.status !== 'completed' && (
                     <span className={`text-[10px] font-semibold mt-0.5 inline-block ${
                       tx.status === 'pending' ? 'text-amber-400'
-                      : tx.status === 'approved' ? 'text-aurevix-sky'
+                      : tx.status === 'approved' ? 'text-xvn-volt'
                       : tx.status === 'paid' ? 'text-emerald-400'
                       : tx.status === 'rejected' || tx.status === 'failed' ? 'text-red-400'
                       : 'text-gray-400'
@@ -321,14 +321,14 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
             AVX {t.total_balance}
           </p>
           <p className="font-display text-3xl sm:text-[2.15rem] font-extrabold text-white tabular-nums break-all leading-tight">
-            {formatBalance(liveBalance)} <span className="text-sm font-bold text-aurevix-sky">AVX</span>
+            {formatBalance(liveBalance)} <span className="text-sm font-bold text-xvn-volt">AVX</span>
           </p>
         </div>
         <div className="pt-4 sm:pt-0 sm:pl-6 min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-gray-400 mb-1.5">
             {t.ton_balance}
           </p>
-          <p className="font-display text-3xl sm:text-[2.15rem] font-extrabold text-aurevix-sky tabular-nums break-all leading-tight">
+          <p className="font-display text-3xl sm:text-[2.15rem] font-extrabold text-xvn-volt tabular-nums break-all leading-tight">
             {formatBalance(profile.ton_balance)} <span className="text-sm font-bold text-gray-400">TON</span>
           </p>
         </div>
@@ -348,7 +348,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
         <button
           type="button"
           onClick={() => { haptic('medium'); play('tap'); onNavigate('deposit'); }}
-          className="min-w-0 min-h-[46px] px-3 py-2.5 rounded-xl btn-aurevix-primary font-semibold text-xs btn-press flex items-center justify-center gap-1.5"
+          className="min-w-0 min-h-[46px] px-3 py-2.5 rounded-xl btn-xvn-primary font-semibold text-xs btn-press flex items-center justify-center gap-1.5"
         >
           <ArrowDownLeft size={15} className="shrink-0" />
           <span className="truncate">{copy.vault_fund}</span>
@@ -356,17 +356,17 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
         <button
           type="button"
           onClick={() => { haptic('medium'); play('tap'); onNavigate('swap'); }}
-          className="min-w-0 min-h-[46px] px-3 py-2.5 rounded-xl border border-aurevix-silver/20 hover:border-aurevix-electric/45 font-semibold text-xs text-gray-200 btn-press flex items-center justify-center gap-1.5"
+          className="min-w-0 min-h-[46px] px-3 py-2.5 rounded-xl border border-xvn-silver/20 hover:border-xvn-teal/45 font-semibold text-xs text-gray-200 btn-press flex items-center justify-center gap-1.5"
         >
-          <ArrowLeftRight size={15} className="text-aurevix-sky shrink-0" />
+          <ArrowLeftRight size={15} className="text-xvn-volt shrink-0" />
           <span className="truncate">{copy.vault_convert}</span>
         </button>
         <button
           type="button"
           onClick={() => { haptic('medium'); play('tap'); onNavigate('withdraw'); }}
-          className="min-w-0 min-h-[46px] px-3 py-2.5 rounded-xl border border-aurevix-silver/20 hover:border-aurevix-electric/45 font-semibold text-xs text-gray-200 btn-press flex items-center justify-center gap-1.5"
+          className="min-w-0 min-h-[46px] px-3 py-2.5 rounded-xl border border-xvn-silver/20 hover:border-xvn-teal/45 font-semibold text-xs text-gray-200 btn-press flex items-center justify-center gap-1.5"
         >
-          <ArrowUpFromLine size={15} className="text-aurevix-sky shrink-0" />
+          <ArrowUpFromLine size={15} className="text-xvn-volt shrink-0" />
           <span className="truncate">{copy.vault_transfer}</span>
         </button>
       </div>
@@ -387,12 +387,12 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
               aria-selected={selected}
               onClick={() => { haptic('light'); play('tap'); setActiveTab(tab.id); }}
               className={`relative min-h-[44px] py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
-                selected ? 'text-aurevix-sky' : 'text-gray-400 hover:text-gray-200'
+                selected ? 'text-xvn-volt' : 'text-gray-400 hover:text-gray-200'
               }`}
             >
               {tab.label}
               {selected && (
-                <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-aurevix-electric" />
+                <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-xvn-teal" />
               )}
             </button>
           );
@@ -406,7 +406,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
             <button
               type="button"
               onClick={() => { haptic('light'); play('tap'); setActiveTab('ledger'); }}
-              className="text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric"
+              className="text-xs font-semibold text-xvn-volt hover:text-xvn-teal min-h-[36px] px-1"
             >
               {t.view_all}
             </button>
@@ -440,16 +440,16 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
 
       {activeTab === 'ledger' && (
         <div>
-          <div className="flex gap-2 overflow-x-auto no-scrollbar mb-4 pb-1">
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar mb-4 pb-1">
             {filters.map((f) => (
               <button
                 key={f}
                 type="button"
                 onClick={() => { haptic('light'); play('tap'); setFilter(f); }}
-                className={`min-h-[38px] px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border transition-colors ${
                   filter === f
-                    ? 'bg-aurevix-electric/20 text-aurevix-sky border-aurevix-electric/45'
-                    : 'border-aurevix-silver/15 text-gray-400 hover:text-aurevix-silver'
+                    ? 'bg-xvn-teal/20 text-xvn-volt border-xvn-teal/45'
+                    : 'border-xvn-silver/15 text-gray-400 hover:text-xvn-silver'
                 }`}
               >
                 {translateTransactionType(f, t)}
@@ -478,10 +478,10 @@ function VaultActionRow({
     <button
       type="button"
       onClick={onClick}
-      className="w-full py-4 text-left flex items-center justify-between gap-4 hover:bg-aurevix-electric/[0.04] transition-colors btn-press"
+      className="w-full py-4 text-left flex items-center justify-between gap-4 hover:bg-xvn-teal/[0.04] transition-colors btn-press"
     >
       <div className="flex items-center gap-3.5 min-w-0">
-        <Icon size={20} className="text-aurevix-sky shrink-0" />
+        <Icon size={20} className="text-xvn-volt shrink-0" />
         <div className="min-w-0">
           <p className="font-display text-base font-bold text-white truncate">{title}</p>
           <p className="text-xs text-gray-400 truncate mt-0.5">{description}</p>

@@ -9,7 +9,7 @@ type TGUser = {
   language_code?: string;
 };
 
-const TG_INIT_DATA_CACHE_KEY = 'aurevix_tg_init_data';
+const TG_INIT_DATA_CACHE_KEY = 'xevion_tg_init_data';
 const TG_SDK_INIT_PARAMS_KEY = '__telegram__initParams';
 
 export type TGWebApp = {
@@ -198,7 +198,7 @@ export function getTGUser(): TGUser | null {
   if (isInsideTelegram()) return null;
 
   if (typeof window !== 'undefined') {
-    const stored = sessionStorage.getItem('aurevix_demo_user');
+    const stored = sessionStorage.getItem('xevion_demo_user');
     if (stored) {
       try {
         return JSON.parse(stored) as TGUser;
@@ -212,7 +212,7 @@ export function getTGUser(): TGUser | null {
       last_name: 'User',
       username: 'demouser',
     };
-    sessionStorage.setItem('aurevix_demo_user', JSON.stringify(demoUser));
+    sessionStorage.setItem('xevion_demo_user', JSON.stringify(demoUser));
     return demoUser;
   }
   return null;
@@ -254,7 +254,7 @@ function resolveActiveTelegramThemeColor(): string {
       if (document.documentElement.classList.contains('dark')) return '#080B10';
     }
     if (typeof localStorage !== 'undefined') {
-      const saved = localStorage.getItem('aurevix_theme');
+      const saved = localStorage.getItem('xevion_theme');
       if (saved === 'light') return '#F4F7FA';
       if (saved === 'system' && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
         return window.matchMedia('(prefers-color-scheme: dark)').matches ? '#080B10' : '#F4F7FA';

@@ -17,7 +17,7 @@ import { miningClaimProfilePatch, miningClaimRate, walletMutationProfilePatch, t
 
 const DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
 const DEMO_ACTION_ERROR = 'Open XEVION in Telegram to use this feature.';
-const REFERRAL_KEY = 'aurevix_referral_code';
+const REFERRAL_KEY = 'xevion_referral_code';
 
 const FAST_REQUEST_TIMEOUT_MS = 12_000;
 const AUTH_REQUEST_TIMEOUT_MS = 15_000;
@@ -201,8 +201,8 @@ async function invokePublicCatalog<T extends Record<string, unknown>>(
   );
   return { data: result.data as T | null, error: result.error };
 }
-const DEMO_BALANCES_KEY = 'aurevix_demo_balances_v2';
-const DEMO_SWAP_HISTORY_KEY = 'aurevix_demo_swap_history';
+const DEMO_BALANCES_KEY = 'xevion_demo_balances_v2';
+const DEMO_SWAP_HISTORY_KEY = 'xevion_demo_swap_history';
 
 type DemoBalances = { balance: number; ton_balance: number };
 
@@ -508,14 +508,17 @@ export async function markAllNotificationsRead(): Promise<{ error: string | null
   }
 }
 
-export async function fetchTransactions(
+export async function fetchTransactionsResult(
   profileId: string,
   tgId: number,
   type?: Transaction['type'],
   offset = 0,
   limit = 50,
-): Promise<Transaction[]> {
-  if (isDemoMode() || profileId === DEMO_PROFILE_ID) return [];
+  options: { bypassCache?: boolean } = {},
+): Promise<{ data: Transaction[]; error: string | null }> {
+  if (isDemoMode() || profileId === DEMO_PROFILE_ID) {
+    return { data: [], error: null };
+  }
 
   return userReadCache.run(
     `${profileId}:transactions:${type ?? 'all'}:${offset}:${limit}`,
@@ -527,8 +530,10 @@ export async function fetchTransactions(
         p_limit: limit,
         p_offset: offset,
       });
-      if (error) return [];
-      return (data ?? []).map((row) => {
+      if (error) {
+        return { data: [], error: 'Could not load activity' };
+      }
+      const rows = (data ?? []).map((row) => {
         const value = row as Transaction & {
           out_id?: string;
           out_profile_id?: string;
@@ -554,8 +559,24 @@ export async function fetchTransactions(
           admin_note: value.admin_note ?? value.out_admin_note ?? null,
         };
       });
+      return { data: rows, error: null };
     },
-  ) as Promise<Transaction[]>;
+    {
+      bypassCache: options.bypassCache,
+      shouldCache: (result) => (result as { error: string | null }).error === null,
+    },
+  ) as Promise<{ data: Transaction[]; error: string | null }>;
+}
+
+export async function fetchTransactions(
+  profileId: string,
+  tgId: number,
+  type?: Transaction['type'],
+  offset = 0,
+  limit = 50,
+): Promise<Transaction[]> {
+  const result = await fetchTransactionsResult(profileId, tgId, type, offset, limit);
+  return result.data;
 }
 
 export async function fetchTasksResult(bypassCache = false): Promise<{ data: Task[]; error: string | null }> {

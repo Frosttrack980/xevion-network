@@ -28,7 +28,7 @@ export function selectOfficialChannelTask<T extends ChannelTaskCandidate>(tasks:
 export const ADMIN_TRANSACTION_TYPE_COLORS: Record<string, string> = {
   deposit: 'text-emerald-400',
   withdraw: 'text-red-400',
-  mining: 'text-aurevix-sky',
+  mining: 'text-xvn-volt',
   referral: 'text-blue-400',
   daily: 'text-orange-400',
   spin: 'text-yellow-400',

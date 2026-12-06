@@ -3,7 +3,7 @@ import { useProfile } from '@/hooks/useProfile';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
 import { claimDailyReward, fetchTransactions } from '@/lib/api';
-import { formatBalance, formatDateTime, getAppDateKey } from '@/lib/format';
+import { formatBalance, formatDateTime, getAppDateKey, isSameUtcDay } from '@/lib/format';
 import { translateApiError, translateTransactionDescription } from '@/lib/localizeDynamic';
 import { haptic } from '@/lib/telegram';
 import { Flame, Gift, Check, Calendar, Loader2 } from 'lucide-react';
@@ -45,7 +45,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
   if (!profile) return null;
 
   const today = getAppDateKey();
-  const alreadyClaimed = claimedTodayDate === today || profile.last_daily_claim === today;
+  const alreadyClaimed = isSameUtcDay(claimedTodayDate) || isSameUtcDay(profile.last_daily_claim);
   const currentStreak = profile.daily_streak;
   const displayStreak = currentStreak > 0 ? ((currentStreak - 1) % 7) + 1 : 0;
   const nextRewardIndex = alreadyClaimed ? Math.max(0, displayStreak - 1) : Math.min(6, displayStreak);
@@ -102,7 +102,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left: Streak Stage & 7-Day Escalating Path */}
         <section className="lg:col-span-7 space-y-5 min-w-0">
-          <div className="xvn-stage-spotlight rounded-3xl border xvn-hairline-border p-5 sm:p-6">
+          <div className="xvn-stage-spotlight py-2">
             <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b xvn-hairline-border">
               <div className="flex items-center gap-4">
                 <div className="w-14 h-14 rounded-2xl bg-amber-400/10 border border-amber-400/30 flex items-center justify-center shrink-0">
@@ -117,7 +117,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
               </div>
               <div className="text-right">
                 <p className="text-[11px] uppercase tracking-wider text-gray-500">{copy.rewards_next_unlock}</p>
-                <p className="font-display text-xl font-extrabold text-aurevix-sky tabular-nums">
+                <p className="font-display text-xl font-extrabold text-xvn-volt tabular-nums">
                   +{nextRewardValue.toFixed(2)} AVX
                 </p>
                 {alreadyClaimed && (
@@ -148,7 +148,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
                       isClaimed
                         ? 'border-emerald-400/35 bg-emerald-500/10'
                         : isToday
-                        ? 'border-aurevix-electric/65 bg-aurevix-electric/15 shadow-aurevix'
+                        ? 'border-xvn-teal/65 bg-xvn-teal/15 shadow-xvn'
                         : 'xvn-hairline-border opacity-85'
                     }`}
                   >
@@ -159,11 +159,11 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
                       {isClaimed ? (
                         <Check size={14} className="text-emerald-400 shrink-0" />
                       ) : (
-                        <Gift size={14} className={isToday ? 'text-aurevix-sky shrink-0' : 'text-gray-400 shrink-0'} />
+                        <Gift size={14} className={isToday ? 'text-xvn-volt shrink-0' : 'text-gray-400 shrink-0'} />
                       )}
                     </div>
                     <p className={`font-display text-base font-extrabold tabular-nums ${
-                      isClaimed ? 'text-emerald-400' : isToday ? 'text-aurevix-sky' : 'text-white'
+                      isClaimed ? 'text-emerald-400' : isToday ? 'text-xvn-volt' : 'text-white'
                     }`}>
                       +{reward.toFixed(2)} <span className="text-[11px] font-semibold opacity-80">AVX</span>
                     </p>
@@ -179,8 +179,8 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
             disabled={alreadyClaimed || claiming}
             className={`w-full min-h-[50px] py-3.5 rounded-2xl font-bold text-base btn-press transition-all ${
               alreadyClaimed
-                ? 'border border-aurevix-silver/20 text-gray-500'
-                : 'btn-aurevix-primary'
+                ? 'border border-xvn-silver/20 text-gray-500'
+                : 'btn-xvn-primary'
             }`}
           >
             {claiming ? t.claiming : alreadyClaimed ? t.come_back_tomorrow : t.claim_daily}
@@ -203,7 +203,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
         <aside className="lg:col-span-5 space-y-6 min-w-0">
           <div className="rounded-3xl border xvn-hairline-border p-5">
             <div className="flex items-center gap-2 mb-3">
-              <Calendar size={15} className="text-aurevix-sky" />
+              <Calendar size={15} className="text-xvn-volt" />
               <p className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-300">{t.how_it_works}</p>
             </div>
             <ul className="space-y-2 text-xs text-gray-400 leading-relaxed">
@@ -221,7 +221,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
             </div>
             {historyLoading ? (
               <div className="py-8 flex items-center justify-center text-gray-400 border-y xvn-hairline-border">
-                <Loader2 size={18} className="animate-spin text-aurevix-sky" />
+                <Loader2 size={18} className="animate-spin text-xvn-volt" />
               </div>
             ) : dailyHistory.length === 0 ? (
               <div className="py-8 text-center text-sm text-gray-500 border-y xvn-hairline-border">
@@ -247,7 +247,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
                         </div>
                       </div>
                       <span className="text-sm font-bold text-emerald-400 tabular-nums flex-shrink-0">
-                        +{formatBalance(transaction.amount)}
+                        +{formatBalance(transaction.amount)} AVX
                       </span>
                     </div>
                   ))}
@@ -257,7 +257,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
                     type="button"
                     onClick={() => void handleLoadMore()}
                     disabled={historyLoadingMore}
-                    className="w-full min-h-[44px] rounded-xl border border-aurevix-electric/40 py-2.5 text-sm font-bold text-aurevix-sky transition-colors hover:bg-aurevix-electric/10 disabled:opacity-50"
+                    className="w-full min-h-[44px] rounded-xl border border-xvn-teal/40 py-2.5 text-sm font-bold text-xvn-volt transition-colors hover:bg-xvn-teal/10 disabled:opacity-50"
                   >
                     {historyLoadingMore ? t.rewards_loading : t.rewards_load_more}
                   </button>

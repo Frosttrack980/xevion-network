@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'aurevix.admin.pendingBonusSend';
+const STORAGE_KEY = 'xevion.admin.pendingBonusSend';
 
 export type PendingBonusSend = { key: string; sendId: string };
 

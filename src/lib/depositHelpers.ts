@@ -116,7 +116,7 @@ export type PendingDepositSubmission = {
   createdAt: number;
 };
 
-const PENDING_DEPOSIT_STORAGE_PREFIX = 'aurevix_unacked_deposits_v1:';
+const PENDING_DEPOSIT_STORAGE_PREFIX = 'xevion_unacked_deposits_v1:';
 const PENDING_DEPOSIT_TTL_MS = 24 * 60 * 60 * 1000;
 
 function pendingStorageKey(profileId: string): string {

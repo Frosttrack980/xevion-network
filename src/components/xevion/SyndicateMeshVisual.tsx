@@ -24,8 +24,8 @@ export function SyndicateMeshVisual({ totalNodes, activeNodes }: SyndicateMeshVi
     <div className="relative py-3 flex items-center justify-center">
       <svg viewBox="0 0 300 180" className="w-full max-w-[340px] h-40 overflow-visible" role="img" aria-label="Syndicate mesh topology">
         {/* Subtle concentric mesh rings */}
-        <ellipse cx="150" cy="90" rx="98" ry="60" fill="none" stroke="#94A3B8" strokeOpacity="0.16" strokeWidth="1" strokeDasharray="3 5" />
-        <ellipse cx="150" cy="90" rx="66" ry="42" fill="none" stroke="#14B8A6" strokeOpacity="0.22" strokeWidth="1" />
+        <ellipse cx="150" cy="90" rx="98" ry="60" fill="none" stroke="var(--xvn-slate)" strokeOpacity="0.24" strokeWidth="1" strokeDasharray="3 5" />
+        <ellipse cx="150" cy="90" rx="66" ry="42" fill="none" stroke="var(--xvn-accent)" strokeOpacity="0.28" strokeWidth="1" />
 
         {/* Connection spokes */}
         {nodes.map((n) => (
@@ -35,8 +35,8 @@ export function SyndicateMeshVisual({ totalNodes, activeNodes }: SyndicateMeshVi
             y1="90"
             x2={n.x}
             y2={n.y}
-            stroke={n.isActive ? '#2DD4BF' : n.isLinked ? '#94A3B8' : '#334155'}
-            strokeOpacity={n.isActive ? '0.68' : n.isLinked ? '0.35' : '0.18'}
+            stroke={n.isActive ? 'var(--xvn-accent-text)' : n.isLinked ? 'var(--xvn-slate)' : 'var(--xvn-text-muted)'}
+            strokeOpacity={n.isActive ? '0.72' : n.isLinked ? '0.45' : '0.24'}
             strokeWidth={n.isActive ? '1.6' : '1'}
             strokeDasharray={n.isLinked ? undefined : '3 3'}
           />
@@ -49,23 +49,23 @@ export function SyndicateMeshVisual({ totalNodes, activeNodes }: SyndicateMeshVi
               cx={n.x}
               cy={n.y}
               r={n.isActive ? 6.5 : n.isLinked ? 5 : 3.5}
-              fill={n.isActive ? '#14B8A6' : n.isLinked ? '#1B2433' : '#0F141D'}
-              stroke={n.isActive ? '#5EEAD4' : n.isLinked ? '#94A3B8' : '#475569'}
+              fill={n.isActive ? 'var(--xvn-accent)' : n.isLinked ? 'var(--xvn-surface-inset)' : 'var(--xvn-surface)'}
+              stroke={n.isActive ? 'var(--xvn-highlight)' : n.isLinked ? 'var(--xvn-slate)' : 'var(--xvn-text-muted)'}
               strokeWidth="1.4"
             />
           </g>
         ))}
 
         {/* Central Operator Hub */}
-        <circle cx="150" cy="90" r="22" fill="#0F141D" stroke="#2DD4BF" strokeWidth="2" />
-        <circle cx="150" cy="90" r="14" fill="#14B8A6" fillOpacity="0.22" />
+        <circle cx="150" cy="90" r="22" fill="var(--xvn-surface)" stroke="var(--xvn-accent-text)" strokeWidth="2" />
+        <circle cx="150" cy="90" r="14" fill="var(--xvn-accent)" fillOpacity="0.16" />
         <text
           x="150"
           y="93"
           textAnchor="middle"
           fontSize="10"
           fontWeight="700"
-          fill="#5EEAD4"
+          fill="var(--xvn-accent-text)"
           fontFamily="JetBrains Mono, monospace"
         >
           HUB

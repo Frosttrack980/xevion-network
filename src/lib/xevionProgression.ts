@@ -142,8 +142,7 @@ export const TELEGRAM_BOT_ONBOARDING_BLUEPRINT = {
     'First-run Mini App sync: Telegram initData -> Edge verify-auth -> Command Center Telemetry',
   ],
   pendingBackendIntegrations: [
-    'Server-authoritative XEVION Dice RPC + roll ledger & daily caps',
     'Persistent XP / Rank & Achievement reward claims via Supabase RPC',
-    'Telegram bot copy & webhook migration from AUREVIX to @XevionNetworkBot',
+    'Telegram bot copy & webhook alignment for @XevionNetworkBot',
   ],
 } as const;

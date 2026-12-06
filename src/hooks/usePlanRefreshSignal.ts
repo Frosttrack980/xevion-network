@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-export const PLANS_CHANGED_EVENT = 'aurevix:plans-changed';
+export const PLANS_CHANGED_EVENT = 'xevion:plans-changed';
 
 export function dispatchPlansChangedEvent(): void {
   if (typeof window === 'undefined') return;

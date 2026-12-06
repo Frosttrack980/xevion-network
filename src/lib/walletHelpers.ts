@@ -1,6 +1,6 @@
 import type { ActionConfiguration } from '@tonconnect/ui-react';
 
-export const WALLET_CONNECT_PENDING_KEY = 'aurevix_wallet_connect_pending';
+export const WALLET_CONNECT_PENDING_KEY = 'xevion_wallet_connect_pending';
 export const WALLET_CONNECT_PENDING_TTL_MS = 5 * 60 * 1000;
 
 export function buildTonConnectActionsConfiguration({

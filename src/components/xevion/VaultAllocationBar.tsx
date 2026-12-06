@@ -19,27 +19,32 @@ export function VaultAllocationBar({
 }: VaultAllocationBarProps) {
   const safeAvx = Math.max(0, Number(avxBalance) || 0);
   const safeTon = Math.max(0, Number(tonBalance) || 0);
-  const combinedUnits = safeAvx + safeTon * 10;
-  const avxShare = combinedUnits > 0 ? Math.min(92, Math.max(8, Math.round((safeAvx / combinedUnits) * 100))) : 50;
-  const tonShare = 100 - avxShare;
 
   return (
-    <div className="py-4 border-y xvn-hairline-border">
-      <div className="flex items-center justify-between gap-3 text-[11px] font-mono mb-2">
-        <span className="text-aurevix-sky tabular-nums">AVX {avxShare}%</span>
-        <span className="text-gray-400 tabular-nums">TON {tonShare}%</span>
+    <div className="py-4 border-y xvn-hairline-border space-y-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="rounded-2xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="h-2 w-2 rounded-full bg-xvn-teal shrink-0" aria-hidden="true" />
+            <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-xvn-volt">AVX</span>
+          </div>
+          <span className="font-mono text-xs font-bold text-white tabular-nums truncate">
+            {formatBalance(safeAvx)} AVX
+          </span>
+        </div>
+
+        <div className="rounded-2xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="h-2 w-2 rounded-full bg-sky-400 shrink-0" aria-hidden="true" />
+            <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-sky-400">TON</span>
+          </div>
+          <span className="font-mono text-xs font-bold text-white tabular-nums truncate">
+            {formatBalance(safeTon)} TON
+          </span>
+        </div>
       </div>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-navy-100 flex">
-        <div
-          className="h-full bg-gradient-to-r from-aurevix-electric to-aurevix-sky transition-all duration-500"
-          style={{ width: `${avxShare}%` }}
-        />
-        <div
-          className="h-full bg-sky-400/60 transition-all duration-500"
-          style={{ width: `${tonShare}%` }}
-        />
-      </div>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-400 tabular-nums">
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-400 tabular-nums">
         <span>
           {earnedLabel}:{' '}
           <strong className="text-emerald-400 font-mono">

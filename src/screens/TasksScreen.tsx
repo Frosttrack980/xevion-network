@@ -54,12 +54,11 @@ import {
 } from 'lucide-react';
 import { PageShell } from '@/components/PageShell';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { XevionDiceCard } from '@/components/XevionDiceCard';
 import { computeXevionProgression } from '@/lib/xevionProgression';
 import { getXevionCopy } from '@/lib/xevionCopy';
 import { EvolutionArcGauge } from '@/components/xevion/EvolutionArcGauge';
 
-type ArenaTab = 'missions' | 'dice' | 'evolution';
+type ArenaTab = 'missions' | 'evolution';
 type MissionFilter = 'all' | 'active' | 'done';
 
 const iconMap: Record<string, typeof Check> = {
@@ -387,7 +386,7 @@ export function TasksScreen({
           <button
             type="button"
             onClick={() => { haptic('light'); play('tap'); onNavigate('rewards'); }}
-            className="pr-3 py-2 flex items-center justify-between gap-2 hover:bg-aurevix-electric/[0.04] rounded-l-xl transition-colors btn-press min-h-[54px]"
+            className="pr-3 py-2 flex items-center justify-between gap-2 hover:bg-xvn-teal/[0.04] rounded-l-xl transition-colors btn-press min-h-[54px]"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <Flame size={20} className="text-amber-400 shrink-0" />
@@ -401,13 +400,13 @@ export function TasksScreen({
           <button
             type="button"
             onClick={() => { haptic('light'); play('tap'); onNavigate('spin'); }}
-            className="pl-3 py-2 flex items-center justify-between gap-2 hover:bg-aurevix-electric/[0.04] rounded-r-xl transition-colors btn-press min-h-[54px]"
+            className="pl-3 py-2 flex items-center justify-between gap-2 hover:bg-xvn-teal/[0.04] rounded-r-xl transition-colors btn-press min-h-[54px]"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <Disc3 size={20} className="text-aurevix-sky shrink-0" />
+              <Disc3 size={20} className="text-xvn-volt shrink-0" />
               <div className="min-w-0 text-left">
                 <p className="text-xs sm:text-sm font-bold text-white truncate">{copy.arena_pulse_wheel}</p>
-                <p className="text-[11px] text-aurevix-sky truncate">{t.spin_label}</p>
+                <p className="text-[11px] text-xvn-volt truncate">{t.spin_label}</p>
               </div>
             </div>
             <ChevronRight size={15} className="text-gray-500 shrink-0" />
@@ -419,7 +418,6 @@ export function TasksScreen({
       <nav className="flex items-center gap-6 border-b xvn-hairline-border mb-6 overflow-x-auto no-scrollbar" role="tablist" aria-label={copy.arena_title}>
         {([
           { id: 'missions' as const, label: copy.arena_tab_quests },
-          { id: 'dice' as const, label: copy.arena_tab_dice },
           { id: 'evolution' as const, label: copy.arena_tab_ranks },
         ]).map((tab) => {
           const selected = arenaTab === tab.id;
@@ -431,12 +429,12 @@ export function TasksScreen({
               aria-selected={selected}
               onClick={() => { haptic('light'); play('tap'); setArenaTab(tab.id); }}
               className={`relative min-h-[46px] py-3 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
-                selected ? 'text-aurevix-sky' : 'text-gray-400 hover:text-gray-200'
+                selected ? 'text-xvn-volt' : 'text-gray-400 hover:text-gray-200'
               }`}
             >
               {tab.label}
               {selected && (
-                <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-aurevix-electric" />
+                <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-xvn-teal" />
               )}
             </button>
           );
@@ -445,7 +443,7 @@ export function TasksScreen({
 
       {arenaTab === 'missions' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left on Desktop: Mission Telemetry Summary & Underline Filter */}
+          {/* Left on Desktop: Mission Telemetry Summary & Filter */}
           <aside className="lg:col-span-4 space-y-5">
             <div className="grid grid-cols-2 divide-x xvn-hairline-border rounded-2xl border xvn-hairline-border xvn-stage-spotlight p-4">
               <div className="pr-3 min-w-0">
@@ -471,9 +469,9 @@ export function TasksScreen({
                     key={f.id}
                     type="button"
                     onClick={() => { haptic('light'); play('tap'); setMissionFilter(f.id); }}
-                    className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition-colors btn-press ${
+                    className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition-colors btn-press ${
                       selected
-                        ? 'bg-aurevix-electric/15 text-aurevix-sky border border-aurevix-electric/40'
+                        ? 'bg-xvn-teal/15 text-xvn-volt border border-xvn-teal/40'
                         : 'border xvn-hairline-border text-gray-400 hover:text-white'
                     }`}
                   >
@@ -514,7 +512,7 @@ export function TasksScreen({
                 <button
                   type="button"
                   onClick={() => void loadTasksData()}
-                  className="btn-aurevix-primary px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 btn-press min-h-[44px]"
+                  className="btn-xvn-primary px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 btn-press min-h-[44px]"
                 >
                   <RefreshCw size={14} /> {t.retry}
                 </button>
@@ -523,7 +521,7 @@ export function TasksScreen({
 
             {!loading && !loadError && tasks.length === 0 && (
               <div className="py-10 text-center">
-                <CheckSquare size={26} className="text-aurevix-sky mx-auto mb-3" />
+                <CheckSquare size={26} className="text-xvn-volt mx-auto mb-3" />
                 <p className="text-sm font-semibold text-white mb-1">{t.no_tasks_title}</p>
                 <p className="text-xs text-gray-400">{t.no_tasks_desc}</p>
               </div>
@@ -566,8 +564,8 @@ export function TasksScreen({
                     className={`py-4 flex items-center justify-between gap-3 ${isDone ? 'opacity-80' : ''}`}
                   >
                     <div className="flex items-start gap-3 flex-1 min-w-0">
-                      <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-aurevix-electric/10 border border-aurevix-electric/20 mt-0.5">
-                        <Icon size={19} className="text-aurevix-sky" />
+                      <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-xvn-teal/10 border border-xvn-teal/20 mt-0.5">
+                        <Icon size={19} className="text-xvn-volt" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-semibold text-white break-words">{localizedTask.title}</p>
@@ -588,7 +586,7 @@ export function TasksScreen({
                           <div className="mt-1.5 space-y-1 max-w-[220px]">
                             <div className="h-1 w-full rounded-full bg-navy-100 overflow-hidden">
                               <div
-                                className={`h-full rounded-full transition-all ${reqProgress.met ? 'bg-emerald-400' : 'bg-aurevix-electric'}`}
+                                className={`h-full rounded-full transition-all ${reqProgress.met ? 'bg-emerald-400' : 'bg-xvn-teal'}`}
                                 style={{ width: `${reqPercent}%` }}
                               />
                             </div>
@@ -615,8 +613,8 @@ export function TasksScreen({
                       disabled={isDone || isCompleting || isLocked}
                       className={`min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold btn-press flex items-center gap-1 shrink-0 ${
                         isDone || isLocked
-                          ? 'border border-aurevix-silver/15 text-gray-500 cursor-not-allowed'
-                          : 'btn-aurevix-primary'
+                          ? 'border border-xvn-silver/15 text-gray-500 cursor-not-allowed'
+                          : 'btn-xvn-primary'
                       }`}
                     >
                       {isDone ? (
@@ -646,8 +644,6 @@ export function TasksScreen({
         </div>
       )}
 
-      {arenaTab === 'dice' && <XevionDiceCard />}
-
       {arenaTab === 'evolution' && (
         <div className="space-y-6">
           <div className="xvn-stage-spotlight rounded-3xl border xvn-hairline-border px-5 py-3">
@@ -668,7 +664,7 @@ export function TasksScreen({
                 <h3 className="text-sm font-semibold text-white">{copy.arena_milestones_title}</h3>
                 <p className="text-[11px] text-gray-500">{copy.arena_milestones_sub}</p>
               </div>
-              <span className="text-xs font-mono font-bold text-aurevix-sky tabular-nums">
+              <span className="text-xs font-mono font-bold text-xvn-volt tabular-nums">
                 {progression.unlockedCount}/{progression.milestones.length}
               </span>
             </div>
@@ -683,7 +679,7 @@ export function TasksScreen({
                       className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                         milestone.unlocked
                           ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                          : 'border border-aurevix-silver/15 text-gray-500'
+                          : 'border border-xvn-silver/15 text-gray-500'
                       }`}
                     >
                       {milestone.unlocked ? <Check size={15} /> : <Lock size={14} />}

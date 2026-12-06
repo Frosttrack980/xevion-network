@@ -147,8 +147,8 @@ export function FaqScreen({
 
       {/* Search Bar & Category Filter Rail */}
       <div className="mb-6 space-y-4">
-        <div className="relative flex items-center rounded-2xl border xvn-hairline-border bg-navy-200/40 px-3.5 focus-within:border-aurevix-electric/60 transition-colors">
-          <Search size={17} className="text-aurevix-sky shrink-0 mr-2.5" />
+        <div className="relative flex items-center rounded-2xl border xvn-hairline-border bg-navy-200/40 px-3.5 focus-within:border-xvn-teal/60 transition-colors">
+          <Search size={17} className="text-xvn-volt shrink-0 mr-2.5" />
           <input
             type="search"
             value={query}
@@ -162,7 +162,7 @@ export function FaqScreen({
               type="button"
               onClick={() => { haptic('light'); setQuery(''); }}
               aria-label={copy.faq_clear_search}
-              className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-gray-400 hover:text-white btn-press shrink-0"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-gray-400 hover:text-white btn-press shrink-0"
             >
               <X size={16} />
             </button>
@@ -180,12 +180,12 @@ export function FaqScreen({
                 aria-selected={selected}
                 onClick={() => { haptic('light'); play('tap'); setCategory(tab.id); }}
                 className={`relative min-h-[44px] py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
-                  selected ? 'text-aurevix-sky' : 'text-gray-400 hover:text-gray-200'
+                  selected ? 'text-xvn-volt' : 'text-gray-400 hover:text-gray-200'
                 }`}
               >
                 {tab.label}
                 {selected && (
-                  <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-aurevix-electric" />
+                  <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-xvn-teal" />
                 )}
               </button>
             );
@@ -198,13 +198,13 @@ export function FaqScreen({
         <div className="lg:col-span-8 min-w-0">
           {filteredFaqs.length === 0 ? (
             <div className="py-12 px-4 text-center rounded-3xl border xvn-hairline-border xvn-stage-spotlight">
-              <Search size={26} className="text-aurevix-sky mx-auto mb-3 opacity-80" />
+              <Search size={26} className="text-xvn-volt mx-auto mb-3 opacity-80" />
               <p className="text-sm font-semibold text-white mb-1">{copy.faq_no_results}</p>
               <p className="text-xs text-gray-400 mb-4">{query}</p>
               <button
                 type="button"
                 onClick={() => { haptic('light'); setQuery(''); setCategory('all'); }}
-                className="min-h-[42px] px-4 py-2 rounded-xl border border-aurevix-electric/35 text-xs font-semibold text-aurevix-sky hover:bg-aurevix-electric/10 btn-press"
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-xvn-teal/35 text-xs font-semibold text-xvn-volt hover:bg-xvn-teal/10 btn-press"
               >
                 {copy.faq_clear_search}
               </button>
@@ -214,7 +214,7 @@ export function FaqScreen({
               {filteredFaqs.map((faq) => {
                 const isOpen = expanded === faq.index;
                 return (
-                  <div key={faq.index} className={`transition-colors ${isOpen ? 'bg-aurevix-electric/[0.04]' : ''}`}>
+                  <div key={faq.index} className={`transition-colors ${isOpen ? 'bg-xvn-teal/[0.04]' : ''}`}>
                     <button
                       type="button"
                       onClick={() => {
@@ -224,7 +224,7 @@ export function FaqScreen({
                       }}
                       className="w-full min-h-[54px] py-4 px-2 flex items-start justify-between gap-3 text-left btn-press"
                     >
-                      <span className="font-mono text-xs font-semibold text-aurevix-sky pt-0.5 shrink-0 tabular-nums">
+                      <span className="font-mono text-xs font-semibold text-xvn-volt pt-0.5 shrink-0 tabular-nums">
                         {String(faq.index + 1).padStart(2, '0')}
                       </span>
                       <div className="min-w-0 flex-1">
@@ -235,7 +235,7 @@ export function FaqScreen({
                       </div>
                       <ChevronDown
                         size={17}
-                        className={`flex-shrink-0 transition-transform mt-0.5 ${isOpen ? 'rotate-180 text-aurevix-sky' : 'text-gray-400'}`}
+                        className={`flex-shrink-0 transition-transform mt-0.5 ${isOpen ? 'rotate-180 text-xvn-volt' : 'text-gray-400'}`}
                       />
                     </button>
                     {isOpen && (
@@ -269,10 +269,10 @@ export function FaqScreen({
                       key={link.target}
                       type="button"
                       onClick={() => { haptic('light'); play('tap'); onNavigate(link.target); }}
-                      className="w-full min-h-[44px] py-2.5 flex items-center justify-between gap-2 text-left hover:bg-aurevix-electric/[0.04] btn-press"
+                      className="w-full min-h-[44px] py-2.5 flex items-center justify-between gap-2 text-left hover:bg-xvn-teal/[0.04] btn-press"
                     >
                       <span className="flex items-center gap-2.5 text-xs font-semibold text-gray-200 truncate">
-                        <Icon size={15} className="text-aurevix-sky shrink-0" />
+                        <Icon size={15} className="text-xvn-volt shrink-0" />
                         <span className="truncate">{link.label}</span>
                       </span>
                       <ChevronRight size={14} className="text-gray-500 shrink-0" />
@@ -285,7 +285,7 @@ export function FaqScreen({
               <button
                 type="button"
                 onClick={() => { haptic('light'); play('tap'); onNavigate('support'); }}
-                className="w-full min-h-[46px] py-2.5 px-4 rounded-xl btn-aurevix-primary text-xs font-bold flex items-center justify-center gap-2 btn-press"
+                className="w-full min-h-[46px] py-2.5 px-4 rounded-xl btn-xvn-primary text-xs font-bold flex items-center justify-center gap-2 btn-press"
               >
                 <HeadphonesIcon size={15} />
                 <span>{t.contact_support}</span>

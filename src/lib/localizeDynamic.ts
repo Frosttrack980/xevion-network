@@ -308,6 +308,47 @@ export function translateTransactionDescription(
   return raw;
 }
 
+const LEGACY_NOTIFICATION_PHRASES: Array<[RegExp, string]> = [
+  [/\bWelcome to AUREVIX\b/gi, 'Welcome to XEVION'],
+  [/\bAUREVIX Support Team\b/gi, 'XEVION Support Team'],
+  [/\bAUREVIX Support\b/gi, 'XEVION Support'],
+  [/\bAUREVIX Mini App\b/gi, 'XEVION Mini App'],
+  [/\bAUREVIX Channel\b/gi, 'XEVION Channel'],
+  [/\byour AUREVIX account\b/gi, 'your XEVION account'],
+  [/\bpart of AUREVIX\b/gi, 'part of XEVION'],
+  [/\brewards with AUREVIX\b/gi, 'rewards with XEVION'],
+  [/\bfrom AUREVIX\b/gi, 'from XEVION'],
+];
+
+function applyLegacyPhraseNormalization(text: string): string {
+  let result = text.replace(/\bMintrix\b/gi, 'XEVION').replace(/\bMNX\b/g, 'AVX');
+  for (const [pattern, replacement] of LEGACY_NOTIFICATION_PHRASES) {
+    result = result.replace(pattern, replacement);
+  }
+  return result;
+}
+
+export function normalizeLegacyNotificationTitle(title: string): string {
+  return applyLegacyPhraseNormalization(title.replace(/^📥\s*/, ''));
+}
+
+export function normalizeLegacyNotificationMessage(title: string, message: string): string {
+  const normalized = applyLegacyPhraseNormalization(message);
+  if (normalizeLegacyNotificationTitle(title) !== 'Mining Plan Activated') {
+    return normalized;
+  }
+  const match = normalized.match(
+    /^Your\s+(?:["'“”‘’]([^"'“”‘’]+)["'“”‘’]|(.+?))\s+mining plan is active(?:\.\s*Your TON payment was verified successfully)?\s+and mining has started\.?$/i,
+  );
+  if (match) {
+    const planName = (match[1] ?? match[2] ?? '').trim();
+    if (planName) {
+      return `Your ${planName} mining plan is active and mining has started.`;
+    }
+  }
+  return normalized;
+}
+
 export function translateNotificationTitle(title: string, t: Translations): string {
   const clean = title.trim();
   const lower = clean.toLowerCase();

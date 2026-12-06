@@ -74,25 +74,25 @@ html:not(.light) .text-gray-600 {
 html:not(.light) .text-gray-700 {
   color: #CBD5E1;
 }
-html:not(.light) .text-aurevix-slate {
+html:not(.light) .text-xvn-muted {
   color: #94A3B8;
 }
-html:not(.light) .text-aurevix-silver\/70 {
+html:not(.light) .text-xvn-silver\/70 {
   color: #9CA9BD;
 }
-html:not(.light) .text-aurevix-silver\/75 {
+html:not(.light) .text-xvn-silver\/75 {
   color: #A8B5C7;
 }
-html:not(.light) .text-aurevix-silver\/80 {
+html:not(.light) .text-xvn-silver\/80 {
   color: #CBD5E1;
 }
-html:not(.light) .text-aurevix-electric {
+html:not(.light) .text-xvn-teal {
   color: #2DD4BF;
 }
-html:not(.light) .text-aurevix-sky {
+html:not(.light) .text-xvn-volt {
   color: #5EEAD4;
 }
-html:not(.light) .text-aurevix-sky\/80 {
+html:not(.light) .text-xvn-volt\/80 {
   color: #5EEAD4;
 }
 html:not(.light) .text-red-400 {
@@ -213,7 +213,7 @@ html:not(.light) .border-white\/10 {
 .glow-cyan {
   text-shadow: none;
 }
-.glow-aurevix {
+.glow-xvn {
   text-shadow: 0 0 18px rgba(45, 212, 191, 0.16);
 }
 
@@ -226,18 +226,18 @@ html:not(.light) .border-white\/10 {
 }
 
 /* Primary XEVION CTA surface — crisp solid Teal-Emerald with dark/white contrast */
-.btn-aurevix-primary {
+.btn-xvn-primary {
   background: linear-gradient(135deg, #0D9488 0%, #0F766E 100%);
   color: #FFFFFF !important;
   border: 1px solid rgba(94, 234, 212, 0.36);
   box-shadow: 0 4px 14px rgba(13, 148, 136, 0.26);
   transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, filter 0.18s ease, background 0.18s ease;
 }
-.btn-aurevix-primary:hover:not(:disabled) {
+.btn-xvn-primary:hover:not(:disabled) {
   filter: brightness(1.08);
   box-shadow: 0 6px 18px rgba(20, 184, 166, 0.34);
 }
-.btn-aurevix-primary:disabled {
+.btn-xvn-primary:disabled {
   background: rgba(20, 184, 166, 0.16);
   color: #CBD5E1 !important;
   border-color: rgba(45, 212, 191, 0.24);
@@ -245,7 +245,7 @@ html:not(.light) .border-white\/10 {
   opacity: 1 !important;
   cursor: not-allowed;
 }
-.btn-aurevix-primary * {
+.btn-xvn-primary * {
   color: inherit;
 }
 
@@ -352,17 +352,6 @@ html.light .xvn-divide-hairline > :not([hidden]) ~ :not([hidden]) {
   border-top: 1px solid #CBD6E2;
 }
 
-@keyframes diceTumble {
-  0% { transform: perspective(480px) rotateX(0deg) rotateY(0deg) scale(1); }
-  25% { transform: perspective(480px) rotateX(110deg) rotateY(65deg) scale(0.92); }
-  50% { transform: perspective(480px) rotateX(220deg) rotateY(180deg) scale(1.06); }
-  75% { transform: perspective(480px) rotateX(310deg) rotateY(280deg) scale(0.96); }
-  100% { transform: perspective(480px) rotateX(360deg) rotateY(360deg) scale(1); }
-}
-.xvn-dice-tumble {
-  animation: diceTumble 0.56s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-}
-
 /* Smooth screen transition when toggling visited screen visibility */
 @keyframes screenEnter {
   from {
@@ -385,7 +374,6 @@ html.light .xvn-divide-hairline > :not([hidden]) ~ :not([hidden]) {
   .animate-pulse-slow,
   .animate-glow,
   .animate-loading-sweep,
-  .xvn-dice-tumble,
   .screen-enter {
     animation: none !important;
   }
@@ -522,19 +510,19 @@ html.light .text-white:not(.text-on-accent) {
 html.light .hover\:text-white:hover:not(.text-on-accent) {
   color: #0B121B !important;
 }
-html.light .btn-aurevix-primary,
-html.light .btn-aurevix-primary * {
+html.light .btn-xvn-primary,
+html.light .btn-xvn-primary * {
   color: #FFFFFF !important;
 }
-html.light .btn-aurevix-primary:disabled,
-html.light .btn-aurevix-primary:disabled * {
+html.light .btn-xvn-primary:disabled,
+html.light .btn-xvn-primary:disabled * {
   background: #DCE6EC !important;
   color: #334155 !important;
   border-color: #B6C7D1 !important;
   box-shadow: none !important;
   opacity: 1 !important;
 }
-html.light .btn-aurevix-primary:disabled * {
+html.light .btn-xvn-primary:disabled * {
   background: transparent !important;
   border-color: transparent !important;
 }
@@ -564,24 +552,24 @@ html.light .text-gray-600 {
 html.light .text-gray-700 {
   color: #1E293B !important;
 }
-html.light .text-aurevix-silver,
-html.light .text-aurevix-silver\/70,
-html.light .text-aurevix-silver\/75,
-html.light .text-aurevix-silver\/80,
-html.light .hover\:text-aurevix-silver:hover {
+html.light .text-xvn-silver,
+html.light .text-xvn-silver\/70,
+html.light .text-xvn-silver\/75,
+html.light .text-xvn-silver\/80,
+html.light .hover\:text-xvn-silver:hover {
   color: #334155 !important;
 }
-html.light .text-aurevix-slate {
+html.light .text-xvn-muted {
   color: #475569 !important;
 }
-html.light .text-aurevix-sky,
-html.light .text-aurevix-sky\/80,
-html.light .hover\:text-aurevix-sky:hover {
+html.light .text-xvn-volt,
+html.light .text-xvn-volt\/80,
+html.light .hover\:text-xvn-volt:hover {
   color: #0F766E !important;
 }
-html.light .text-aurevix-electric,
-html.light .text-aurevix-electric\/80,
-html.light .hover\:text-aurevix-electric:hover {
+html.light .text-xvn-teal,
+html.light .text-xvn-teal\/80,
+html.light .hover\:text-xvn-teal:hover {
   color: #0F766E !important;
 }
 html.light .text-neon-green,
@@ -615,6 +603,9 @@ html.light .text-purple-400 {
 }
 html.light .text-pink-400 {
   color: #BE185D !important;
+}
+html.light .text-rose-400 {
+  color: #BE123C !important;
 }
 html.light .text-slate-300 {
   color: #475569 !important;
@@ -682,35 +673,35 @@ html.light .border-white\/10 {
 html.light .border-white\/20 {
   border-color: rgba(11, 18, 27, 0.22) !important;
 }
-html.light .border-aurevix-silver\/10,
-html.light .border-aurevix-silver\/15,
-html.light .border-aurevix-silver\/20,
-html.light .border-aurevix-silver\/25 {
+html.light .border-xvn-silver\/10,
+html.light .border-xvn-silver\/15,
+html.light .border-xvn-silver\/20,
+html.light .border-xvn-silver\/25 {
   border-color: #CBD6E2 !important;
 }
-html.light .hover\:border-aurevix-silver\/35:hover {
+html.light .hover\:border-xvn-silver\/35:hover {
   border-color: #94A3B8 !important;
 }
-html.light .border-aurevix-electric\/20,
-html.light .border-aurevix-electric\/25,
-html.light .border-aurevix-electric\/30,
-html.light .border-aurevix-electric\/35,
-html.light .border-aurevix-electric\/40,
-html.light .border-aurevix-electric\/45,
-html.light .border-aurevix-electric\/50,
-html.light .border-aurevix-electric\/55,
-html.light .border-aurevix-electric\/60,
-html.light .hover\:border-aurevix-electric\/35:hover,
-html.light .hover\:border-aurevix-electric\/40:hover,
-html.light .hover\:border-aurevix-electric\/50:hover {
+html.light .border-xvn-teal\/20,
+html.light .border-xvn-teal\/25,
+html.light .border-xvn-teal\/30,
+html.light .border-xvn-teal\/35,
+html.light .border-xvn-teal\/40,
+html.light .border-xvn-teal\/45,
+html.light .border-xvn-teal\/50,
+html.light .border-xvn-teal\/55,
+html.light .border-xvn-teal\/60,
+html.light .hover\:border-xvn-teal\/35:hover,
+html.light .hover\:border-xvn-teal\/40:hover,
+html.light .hover\:border-xvn-teal\/50:hover {
   border-color: rgba(15, 118, 110, 0.34) !important;
 }
-html.light .border-aurevix-electric {
+html.light .border-xvn-teal {
   border-color: #0F766E !important;
 }
-html.light .border-aurevix-sky\/40,
-html.light .border-aurevix-sky\/60,
-html.light .hover\:border-aurevix-sky:hover {
+html.light .border-xvn-volt\/40,
+html.light .border-xvn-volt\/60,
+html.light .hover\:border-xvn-volt:hover {
   border-color: rgba(15, 118, 110, 0.44) !important;
 }
 html.light .border-gray-500 {
@@ -726,7 +717,7 @@ html.light .border-gray-700\/30,
 html.light .border-gray-700\/50 {
   border-color: rgba(11, 18, 27, 0.16) !important;
 }
-html.light .border-t-aurevix-sky {
+html.light .border-t-xvn-volt {
   border-top-color: #0F766E !important;
 }
 
@@ -856,31 +847,31 @@ html.light ::-webkit-scrollbar-thumb {
 }
 
 /* Light mode: tinted badges, tier icons, alerts & status surfaces */
-html.light .bg-aurevix-electric {
+html.light .bg-xvn-teal {
   background-color: #0F766E !important;
 }
-html.light .bg-aurevix-electric\/5 {
+html.light .bg-xvn-teal\/5 {
   background-color: rgba(15, 118, 110, 0.05) !important;
 }
-html.light .bg-aurevix-electric\/10 {
+html.light .bg-xvn-teal\/10 {
   background-color: rgba(15, 118, 110, 0.08) !important;
 }
-html.light .bg-aurevix-electric\/15 {
+html.light .bg-xvn-teal\/15 {
   background-color: rgba(15, 118, 110, 0.12) !important;
 }
-html.light .bg-aurevix-electric\/20 {
+html.light .bg-xvn-teal\/20 {
   background-color: rgba(15, 118, 110, 0.13) !important;
 }
-html.light .bg-aurevix-electric\/25,
-html.light .hover\:bg-aurevix-electric\/10:hover,
-html.light .hover\:bg-aurevix-electric\/15:hover,
-html.light .hover\:bg-aurevix-electric\/25:hover {
+html.light .bg-xvn-teal\/25,
+html.light .hover\:bg-xvn-teal\/10:hover,
+html.light .hover\:bg-xvn-teal\/15:hover,
+html.light .hover\:bg-xvn-teal\/25:hover {
   background-color: rgba(15, 118, 110, 0.17) !important;
 }
-html.light .bg-aurevix-silver\/10 {
+html.light .bg-xvn-silver\/10 {
   background-color: rgba(51, 65, 85, 0.08) !important;
 }
-html.light .bg-aurevix-silver\/20 {
+html.light .bg-xvn-silver\/20 {
   background-color: rgba(51, 65, 85, 0.14) !important;
 }
 html.light .bg-sky-400\/10 {
@@ -900,6 +891,24 @@ html.light .bg-violet-400\/10 {
 }
 html.light .border-violet-400\/30 {
   border-color: rgba(109, 40, 217, 0.30) !important;
+}
+html.light .bg-rose-400\/10 {
+  background-color: rgba(190, 18, 60, 0.09) !important;
+}
+html.light .border-rose-400\/30 {
+  border-color: rgba(190, 18, 60, 0.30) !important;
+}
+html.light .bg-indigo-400\/10 {
+  background-color: rgba(67, 56, 202, 0.09) !important;
+}
+html.light .border-indigo-400\/30 {
+  border-color: rgba(67, 56, 202, 0.30) !important;
+}
+html.light .bg-amber-300\/10 {
+  background-color: rgba(180, 83, 9, 0.09) !important;
+}
+html.light .border-amber-300\/30 {
+  border-color: rgba(180, 83, 9, 0.30) !important;
 }
 html.light .bg-neon-green\/5 {
   background-color: rgba(4, 120, 87, 0.06) !important;
@@ -1081,15 +1090,15 @@ html.light .bg-black\/75 {
 /* Light mode: soften shadows and glowing effects */
 html.light .glow-green,
 html.light .glow-cyan,
-html.light .glow-aurevix {
+html.light .glow-xvn {
   text-shadow: none !important;
 }
-html.light .shadow-aurevix,
+html.light .shadow-xvn,
 html.light .shadow-neon-cyan,
 html.light .shadow-neon-green {
   box-shadow: 0 2px 8px rgba(15, 118, 110, 0.12) !important;
 }
-html.light .shadow-aurevix-lg,
+html.light .shadow-xvn-lg,
 html.light .shadow-neon-cyan-lg,
 html.light .shadow-neon-green-lg {
   box-shadow: 0 4px 14px rgba(15, 118, 110, 0.15) !important;

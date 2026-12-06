@@ -98,7 +98,7 @@ export function XevionBrandLockup({
           XEVION
         </p>
         {showTagline && (
-          <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.16em] text-aurevix-silver/80 leading-none truncate">
+          <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.16em] text-xvn-silver/80 leading-none truncate">
             {t.brand_tagline}
           </p>
         )}
@@ -106,6 +106,3 @@ export function XevionBrandLockup({
     </div>
   );
 }
-
-export const AurevixLogo = XevionLogo;
-export const AurevixBrandLockup = XevionBrandLockup;

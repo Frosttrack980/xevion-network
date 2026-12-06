@@ -28,14 +28,6 @@ export default {
           800: '#020204',
           900: '#010102',
         },
-        aurevix: {
-          midnight: '#080B10',
-          deep: '#131A25',
-          electric: '#14B8A6',
-          sky: '#2DD4BF',
-          silver: '#CBD5E1',
-          slate: '#8C9AB0',
-        },
         neon: {
           green: '#10B981',
           cyan: '#14B8A6',
@@ -49,8 +41,8 @@ export default {
         mono: ['JetBrains Mono', 'monospace'],
       },
       boxShadow: {
-        'aurevix': '0 4px 18px rgba(20, 184, 166, 0.16)',
-        'aurevix-lg': '0 10px 28px rgba(20, 184, 166, 0.22)',
+        'xvn': '0 4px 18px rgba(20, 184, 166, 0.16)',
+        'xvn-lg': '0 10px 28px rgba(20, 184, 166, 0.22)',
         'silver': '0 4px 16px rgba(203, 213, 225, 0.10)',
         'neon-green': '0 4px 16px rgba(16, 185, 129, 0.18)',
         'neon-cyan': '0 4px 16px rgba(20, 184, 166, 0.18)',

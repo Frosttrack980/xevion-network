@@ -147,7 +147,7 @@ export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}
                 <p className="text-[10px] text-gray-500 leading-tight break-words mt-0.5">{t.total_referrals}</p>
               </div>
               <div className="px-2 min-w-0">
-                <p className="font-display text-xl font-extrabold text-aurevix-sky tabular-nums">{stats.active_referrals}</p>
+                <p className="font-display text-xl font-extrabold text-xvn-volt tabular-nums">{stats.active_referrals}</p>
                 <p className="text-[10px] text-gray-500 leading-tight break-words mt-0.5">{t.active_referrals}</p>
               </div>
               <div className="px-2 min-w-0">
@@ -167,7 +167,7 @@ export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}
               { step: '03', label: copy.ref_how_step3 },
             ].map((item) => (
               <div key={item.step} className="min-w-0 px-1">
-                <p className="text-[10px] font-mono font-bold text-aurevix-sky">{item.step}</p>
+                <p className="text-[10px] font-mono font-bold text-xvn-volt">{item.step}</p>
                 <p className="text-[11px] text-gray-300 leading-snug mt-0.5 break-words">{item.label}</p>
               </div>
             ))}
@@ -191,7 +191,7 @@ export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}
                 type="button"
                 onClick={() => handleCopy()}
                 disabled={!refLink}
-                className="min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl btn-aurevix-primary font-semibold text-sm btn-press flex items-center justify-center gap-2 disabled:opacity-40"
+                className="min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl btn-xvn-primary font-semibold text-sm btn-press flex items-center justify-center gap-2 disabled:opacity-40"
               >
                 {copied ? <Check size={16} className="shrink-0" /> : <Copy size={16} className="shrink-0" />}
                 <span className="truncate">{copied ? t.copied : t.copy}</span>
@@ -200,7 +200,7 @@ export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}
                 type="button"
                 onClick={handleShare}
                 disabled={!refLink}
-                className="min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl border border-aurevix-electric/35 text-aurevix-sky font-semibold text-sm btn-press flex items-center justify-center gap-2 disabled:opacity-40"
+                className="min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl border border-xvn-teal/35 text-xvn-volt font-semibold text-sm btn-press flex items-center justify-center gap-2 disabled:opacity-40"
               >
                 <Share2 size={16} className="shrink-0" /> <span className="truncate">{t.share}</span>
               </button>
@@ -210,19 +210,19 @@ export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}
           {/* Bonus Tier Note & Preserved Wallet Requirement Notice */}
           <div className="space-y-3">
             <div className="flex items-start gap-2.5 py-1">
-              <Gift size={16} className="text-aurevix-sky flex-shrink-0 mt-0.5" />
+              <Gift size={16} className="text-xvn-volt flex-shrink-0 mt-0.5" />
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-aurevix-sky break-words">{t.deposit_bonus}</p>
-                <p className="text-[11px] text-aurevix-silver/80 mt-0.5 break-words">{t.bonus_desc}</p>
+                <p className="text-xs font-semibold text-xvn-volt break-words">{t.deposit_bonus}</p>
+                <p className="text-[11px] text-xvn-silver/80 mt-0.5 break-words">{t.bonus_desc}</p>
               </div>
             </div>
 
             {walletConnectionRequired && (
-              <div className="bg-aurevix-electric/10 border border-aurevix-electric/25 rounded-2xl p-3.5 flex items-start gap-2.5">
-                <Wallet size={16} className="text-aurevix-sky flex-shrink-0 mt-0.5" />
+              <div className="bg-xvn-teal/10 border border-xvn-teal/25 rounded-2xl p-3.5 flex items-start gap-2.5">
+                <Wallet size={16} className="text-xvn-volt flex-shrink-0 mt-0.5" />
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-aurevix-sky break-words">{t.referral_wallet_requirement_title}</p>
-                  <p className="text-[11px] text-aurevix-silver/80 mt-0.5 leading-relaxed break-words">
+                  <p className="text-xs font-semibold text-xvn-volt break-words">{t.referral_wallet_requirement_title}</p>
+                  <p className="text-[11px] text-xvn-silver/80 mt-0.5 leading-relaxed break-words">
                     {t.referral_wallet_requirement_notice}
                   </p>
                 </div>
@@ -244,7 +244,7 @@ export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}
                 <button
                   type="button"
                   onClick={() => void loadReferralData()}
-                  className="mt-3 min-h-[44px] rounded-xl border border-aurevix-electric/35 px-4 py-2 text-xs font-semibold text-aurevix-sky btn-press"
+                  className="mt-3 min-h-[44px] rounded-xl border border-xvn-teal/35 px-4 py-2 text-xs font-semibold text-xvn-volt btn-press"
                 >
                   {t.try_again}
                 </button>
@@ -269,8 +269,8 @@ export function ReferralsScreen({ isActive = true }: { isActive?: boolean } = {}
                   return (
                     <div key={ref.id} className="py-3.5 flex items-center justify-between gap-3 min-w-0">
                       <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div className="w-9 h-9 rounded-lg bg-aurevix-electric/12 border border-aurevix-electric/25 flex items-center justify-center shrink-0">
-                          <Users size={15} className="text-aurevix-sky" />
+                        <div className="w-9 h-9 rounded-lg bg-xvn-teal/12 border border-xvn-teal/25 flex items-center justify-center shrink-0">
+                          <Users size={15} className="text-xvn-volt" />
                         </div>
                         <div className="min-w-0">
                           <p className="text-sm font-medium text-white truncate">{name}</p>

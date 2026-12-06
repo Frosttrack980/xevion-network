@@ -165,7 +165,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
           onClick={onToggle}
           disabled={disabled}
           className={`relative w-12 h-7 rounded-full transition-colors btn-press flex-shrink-0 ${
-            enabled ? 'bg-aurevix-electric border border-aurevix-sky/60' : 'bg-gray-600 border border-gray-500'
+            enabled ? 'bg-xvn-teal border border-xvn-volt/60' : 'bg-gray-600 border border-gray-500'
           }`}
         >
           <span
@@ -188,21 +188,21 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
           icon: Crown,
           label: t.membership_status,
           value: activePlanName ? t.paid_member : t.free_member,
-          color: 'text-aurevix-sky',
+          color: 'text-xvn-volt',
         },
       ],
     },
     {
       title: t.preferences,
       items: [
-        { icon: Bell, label: t.notifications, toggleKind: 'notif', color: 'text-aurevix-electric' },
-        { icon: Volume2, label: t.sound_effects, toggleKind: 'sound', color: 'text-aurevix-sky' },
+        { icon: Bell, label: t.notifications, toggleKind: 'notif', color: 'text-xvn-teal' },
+        { icon: Volume2, label: t.sound_effects, toggleKind: 'sound', color: 'text-xvn-volt' },
         {
           icon: ThemeIcon,
           label: t.appearance,
           value: themeLabels[themeMode],
           action: () => { haptic('light'); play('tap'); setShowThemePicker(true); },
-          color: 'text-aurevix-sky',
+          color: 'text-xvn-volt',
         },
         {
           icon: Globe,
@@ -234,7 +234,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
         {/* Left: Operator Identity Dossier + Wallet Custody + Channel */}
         <aside className="lg:col-span-5 space-y-5 min-w-0">
           <div className="xvn-stage-spotlight rounded-3xl border xvn-hairline-border p-5 flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-aurevix-deep to-aurevix-midnight border border-aurevix-electric/40 flex items-center justify-center overflow-hidden shrink-0">
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-xvn-teal to-xvn-slate border border-xvn-teal/40 flex items-center justify-center overflow-hidden shrink-0">
               {profile.photo_url ? (
                 <img src={profile.photo_url} alt="avatar" className="w-full h-full object-cover" />
               ) : (
@@ -246,7 +246,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
             <div className="flex-1 min-w-0">
               <p className="font-display text-lg font-bold text-white truncate">{profile.first_name} {profile.last_name || ''}</p>
               <p className="text-sm text-gray-400 truncate">{profile.username ? `@${profile.username}` : `ID: ${tgUser?.id}`}</p>
-              <p className="text-xs text-aurevix-sky mt-1">{t.member_since} {new Date(profile.created_at).toLocaleDateString(getLocaleTag(lang))}</p>
+              <p className="text-xs text-xvn-volt mt-1">{t.member_since} {new Date(profile.created_at).toLocaleDateString(getLocaleTag(lang))}</p>
             </div>
           </div>
 
@@ -257,12 +257,12 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                   <Wallet size={14} className="text-emerald-400 shrink-0" />
                   <p className="text-sm font-medium text-white">{t.wallet_connected}</p>
                 </div>
-                <p className="text-[11px] text-aurevix-sky font-mono mt-0.5">{walletAddress?.slice(0, 8)}...{walletAddress?.slice(-6)}</p>
+                <p className="text-[11px] text-xvn-volt font-mono mt-0.5">{walletAddress?.slice(0, 8)}...{walletAddress?.slice(-6)}</p>
               </div>
               <button
                 type="button"
                 onClick={() => { haptic('medium'); play('tap'); disconnect(); }}
-                className="min-h-[40px] px-3 py-1.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 font-medium text-xs btn-press flex items-center gap-1.5"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 font-medium text-xs btn-press flex items-center gap-1.5"
               >
                 <Unlink size={14} /> {t.disconnect_wallet}
               </button>
@@ -272,7 +272,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
           <div className="rounded-3xl border xvn-hairline-border p-5 flex flex-col items-center gap-1.5 text-center">
             <XevionLogo size={46} />
             <p className="font-display text-sm font-bold gradient-text mt-1">XEVION</p>
-            <p className="text-[10px] uppercase tracking-[0.16em] text-aurevix-silver/70">{t.brand_tagline}</p>
+            <p className="text-[10px] uppercase tracking-[0.16em] text-xvn-silver/70">{t.brand_tagline}</p>
             <p className="text-[10px] text-gray-600 mb-3">{t.version} 1.0.0 · {officialChannelHandle}</p>
             <button
               type="button"
@@ -283,9 +283,9 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                 openTelegramLink(officialChannelUrl);
               }}
               disabled={!officialChannelUrl}
-              className="w-full min-h-[44px] py-2.5 rounded-xl border border-aurevix-silver/20 text-sm font-semibold text-gray-200 hover:border-aurevix-electric/40 btn-press flex items-center justify-center gap-2 disabled:opacity-50"
+              className="w-full min-h-[44px] py-2.5 rounded-xl border border-xvn-silver/20 text-sm font-semibold text-gray-200 hover:border-xvn-teal/40 btn-press flex items-center justify-center gap-2 disabled:opacity-50"
             >
-              <Send size={15} className="text-aurevix-sky" /> {t.join_channel}
+              <Send size={15} className="text-xvn-volt" /> {t.join_channel}
             </button>
           </div>
         </aside>
@@ -300,7 +300,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                   if (item.toggleKind === 'notif') {
                     return (
                       <div key={item.label}>
-                        {renderToggle(item.icon, item.label, notifEnabled, toggleNotifications, notifLoading, item.color || 'text-aurevix-electric')}
+                        {renderToggle(item.icon, item.label, notifEnabled, toggleNotifications, notifLoading, item.color || 'text-xvn-teal')}
                         {notifError && (
                           <p className="pb-2 text-[11px] text-red-400">{notifError}</p>
                         )}
@@ -308,13 +308,13 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                     );
                   }
                   if (item.toggleKind === 'sound') {
-                    return renderToggle(item.icon, item.label, soundEnabled, toggleSound, false, item.color || 'text-aurevix-sky');
+                    return renderToggle(item.icon, item.label, soundEnabled, toggleSound, false, item.color || 'text-xvn-volt');
                   }
                   const Icon = item.icon;
                   const rowContent = (
                     <>
                       <div className="flex items-center gap-3 min-w-0 flex-1 text-left">
-                        <Icon size={17} className={`${item.color || 'text-aurevix-sky'} shrink-0`} />
+                        <Icon size={17} className={`${item.color || 'text-xvn-volt'} shrink-0`} />
                         <span className="text-sm font-medium text-gray-200 break-words">{item.label}</span>
                       </div>
                       <div className="flex items-center justify-end gap-2 min-w-0 max-w-[55%] shrink-0">
@@ -324,7 +324,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                     </>
                   );
                   const rowClassName = `w-full min-h-[50px] py-3.5 flex items-center justify-between gap-3 ${
-                    item.action ? 'btn-press hover:bg-aurevix-electric/[0.04] transition-colors' : ''
+                    item.action ? 'btn-press hover:bg-xvn-teal/[0.04] transition-colors' : ''
                   }`;
 
                   return item.action ? (
@@ -350,7 +350,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={() => setShowLangPicker(false)}
           />
-          <div className="relative w-full max-w-lg max-h-[82vh] flex flex-col bg-navy-200 rounded-t-3xl sm:rounded-3xl p-6 animate-slide-up border border-aurevix-silver/20">
+          <div className="relative w-full max-w-lg max-h-[82vh] flex flex-col bg-navy-200 rounded-t-3xl sm:rounded-3xl p-6 animate-slide-up border border-xvn-silver/20">
             <div className="flex items-center justify-between gap-3 mb-4 shrink-0">
               <h2 className="text-lg font-bold text-white min-w-0">{t.select_language}</h2>
               <button
@@ -376,10 +376,10 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                       setLang(l.code as LangCode);
                       setTimeout(() => setShowLangPicker(false), 150);
                     }}
-                    className={`w-full flex items-center justify-between gap-3 p-3.5 rounded-2xl border transition-all btn-press ${
+                    className={`w-full min-h-[54px] flex items-center justify-between gap-3 p-3.5 rounded-2xl border transition-all btn-press ${
                       isSelected
-                        ? 'bg-aurevix-electric/15 border-aurevix-electric/50'
-                        : 'border-aurevix-silver/15 hover:border-aurevix-silver/35'
+                        ? 'bg-xvn-teal/15 border-xvn-teal/50'
+                        : 'border-xvn-silver/15 hover:border-xvn-silver/35'
                     }`}
                   >
                     <div className="flex items-center gap-3.5 min-w-0 flex-1">
@@ -389,7 +389,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                         <p className="text-xs text-gray-500 truncate">{l.label}</p>
                       </div>
                     </div>
-                    {isSelected && <Check size={18} className="text-aurevix-sky shrink-0" />}
+                    {isSelected && <Check size={18} className="text-xvn-volt shrink-0" />}
                   </button>
                 );
               })}
@@ -405,7 +405,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={() => setShowThemePicker(false)}
           />
-          <div className="relative w-full max-w-lg bg-navy-200 rounded-t-3xl sm:rounded-3xl p-6 animate-slide-up border border-aurevix-silver/20">
+          <div className="relative w-full max-w-lg bg-navy-200 rounded-t-3xl sm:rounded-3xl p-6 animate-slide-up border border-xvn-silver/20">
             <div className="flex items-center justify-between gap-3 mb-5">
               <h2 className="text-lg font-bold text-white min-w-0">{t.select_theme}</h2>
               <button
@@ -432,17 +432,17 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                       setThemeMode(m);
                       setTimeout(() => setShowThemePicker(false), 150);
                     }}
-                    className={`w-full flex items-center justify-between gap-3 p-4 rounded-2xl border transition-all btn-press ${
+                    className={`w-full min-h-[54px] flex items-center justify-between gap-3 p-4 rounded-2xl border transition-all btn-press ${
                       isSelected
-                        ? 'bg-aurevix-electric/15 border-aurevix-electric/50'
-                        : 'border-aurevix-silver/15 hover:border-aurevix-silver/35'
+                        ? 'bg-xvn-teal/15 border-xvn-teal/50'
+                        : 'border-xvn-silver/15 hover:border-xvn-silver/35'
                     }`}
                   >
                     <div className="flex items-center gap-4 min-w-0 flex-1">
-                      <MIcon size={20} className={`${isSelected ? 'text-aurevix-sky' : 'text-gray-400'} shrink-0`} />
+                      <MIcon size={20} className={`${isSelected ? 'text-xvn-volt' : 'text-gray-400'} shrink-0`} />
                       <p className="text-sm font-semibold text-white truncate">{themeLabels[m]}</p>
                     </div>
-                    {isSelected && <Check size={18} className="text-aurevix-sky shrink-0" />}
+                    {isSelected && <Check size={18} className="text-xvn-volt shrink-0" />}
                   </button>
                 );
               })}

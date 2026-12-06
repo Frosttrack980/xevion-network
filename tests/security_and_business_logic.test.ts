@@ -111,6 +111,7 @@ import {
   getPlanCardColors,
   hourlyRateToDaily,
   PLAN_ICON_OPTIONS,
+  resolveComputeNodeIcon,
   resolvePlanIconId,
 } from '../src/lib/planIcons.ts';
 import { getPlanDescription, getPlanName } from '../src/lib/planNames.ts';
@@ -138,6 +139,7 @@ import {
   savePendingDepositSubmission,
   shouldClearPendingDepositRecovery,
 } from '../src/lib/depositHelpers.ts';
+import { getXevionCopy } from '../src/lib/xevionCopy.ts';
 import {
   countEligibleTaskProgressClient,
   formatPlanPrice,
@@ -161,6 +163,7 @@ import {
   getAppDateKey,
   getClientTimeZone,
   getLocaleTag,
+  isSameUtcDay,
   isValidIanaTimeZone,
   parseBonusSpinDeadline,
   timeUntilTomorrow,
@@ -168,6 +171,8 @@ import {
 import { formatFaqMiningPlansAnswer } from '../src/lib/faqHelpers.ts';
 import {
   formatCountdownLocalized,
+  normalizeLegacyNotificationMessage,
+  normalizeLegacyNotificationTitle,
   translateApiError,
   translateNotificationMessage,
   translateNotificationTitle,
@@ -3836,7 +3841,7 @@ describe('Real-time Mining Plan status & updates sync', () => {
     const path = await import('node:path');
 
     const hookSrc = fs.readFileSync(path.join(process.cwd(), 'src/hooks/usePlanRefreshSignal.ts'), 'utf8');
-    expect(hookSrc).toContain("export const PLANS_CHANGED_EVENT = 'aurevix:plans-changed';");
+    expect(hookSrc).toContain("export const PLANS_CHANGED_EVENT = 'xevion:plans-changed';");
     expect(hookSrc).toContain('export function dispatchPlansChangedEvent');
     expect(hookSrc).toContain("window.addEventListener('focus', handleResume)");
     expect(hookSrc).toContain("window.addEventListener('pageshow', handleResume)");
@@ -5422,8 +5427,8 @@ describe('Referral Wallet Connection Requirement (OFF vs ON, first-time wallet t
     expect(referralsScreenSrc).toContain('t.referral_wallet_requirement_title');
     expect(referralsScreenSrc).toContain('t.referral_wallet_requirement_notice');
     expect(referralsScreenSrc).toContain('{walletConnectionRequired && (');
-    expect(referralsScreenSrc).toContain('<Wallet size={16} className="text-aurevix-sky flex-shrink-0 mt-0.5" />');
-    expect(referralsScreenSrc).toContain('text-aurevix-silver/80 mt-0.5 leading-relaxed break-words');
+    expect(referralsScreenSrc).toContain('<Wallet size={16} className="text-xvn-volt flex-shrink-0 mt-0.5" />');
+    expect(referralsScreenSrc).toContain('text-xvn-silver/80 mt-0.5 leading-relaxed break-words');
     expect(referralsScreenSrc).not.toContain('bg-amber-500/10 border border-amber-500/25');
 
     const tasksScreenSrc = fs.readFileSync(
@@ -5712,20 +5717,20 @@ describe('12-Language AUREVIX i18n System & Dynamic Localization', () => {
     const referralsScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/ReferralsScreen.tsx'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(process.cwd(), 'src/index.css'), 'utf8');
 
-    expect(referralsScreenSrc).toContain('bg-aurevix-electric/10 border border-aurevix-electric/25 rounded-2xl p-3.5');
-    expect(swapScreenSrc).toContain('bg-aurevix-electric/10 border border-aurevix-electric/25 rounded-2xl p-3.5');
+    expect(referralsScreenSrc).toContain('bg-xvn-teal/10 border border-xvn-teal/25 rounded-2xl p-3.5');
+    expect(swapScreenSrc).toContain('bg-xvn-teal/10 border border-xvn-teal/25 rounded-2xl p-3.5');
     expect(swapScreenSrc).toContain('gap-2.5');
-    expect(swapScreenSrc).toContain('<AlertCircle size={16} className="text-aurevix-sky flex-shrink-0 mt-0.5" />');
-    expect(swapScreenSrc).toContain('<p className="text-xs font-semibold text-aurevix-sky break-words">{t.swap_disabled_title}</p>');
-    expect(swapScreenSrc).toContain('<p className="text-[11px] text-aurevix-silver/80 mt-0.5 leading-relaxed break-words">{t.swap_disabled_notice}</p>');
+    expect(swapScreenSrc).toContain('<AlertCircle size={16} className="text-xvn-volt flex-shrink-0 mt-0.5" />');
+    expect(swapScreenSrc).toContain('<p className="text-xs font-semibold text-xvn-volt break-words">{t.swap_disabled_title}</p>');
+    expect(swapScreenSrc).toContain('<p className="text-[11px] text-xvn-silver/80 mt-0.5 leading-relaxed break-words">{t.swap_disabled_notice}</p>');
     expect(swapScreenSrc.indexOf('{t.swap_disabled_title}')).toBeLessThan(swapScreenSrc.lastIndexOf('{t.swap_disabled_notice}'));
 
-    expect(cssSrc).toContain('html:not(.light) .text-aurevix-sky');
-    expect(cssSrc).toContain('html:not(.light) .text-aurevix-silver\\/80');
-    expect(cssSrc).toContain('html.light .bg-aurevix-electric\\/10');
-    expect(cssSrc).toContain('html.light .border-aurevix-electric\\/25');
-    expect(cssSrc).toContain('html.light .text-aurevix-sky');
-    expect(cssSrc).toContain('html.light .text-aurevix-silver\\/80');
+    expect(cssSrc).toContain('html:not(.light) .text-xvn-volt');
+    expect(cssSrc).toContain('html:not(.light) .text-xvn-silver\\/80');
+    expect(cssSrc).toContain('html.light .bg-xvn-teal\\/10');
+    expect(cssSrc).toContain('html.light .border-xvn-teal\\/25');
+    expect(cssSrc).toContain('html.light .text-xvn-volt');
+    expect(cssSrc).toContain('html.light .text-xvn-silver\\/80');
 
     expect(translations.en.swap_disabled_title).toBe('Swap Coming Soon');
     expect(translations.en.swap_disabled_notice).toBe('Swaps are temporarily unavailable. Coming soon!');
@@ -6074,7 +6079,7 @@ describe('Final production-readiness audit invariants', () => {
     );
 
     expect(notificationsScreenSrc).toContain('notification-item-read');
-    expect(notificationsScreenSrc).toContain('glass-card-cyan border-aurevix-electric/35');
+    expect(notificationsScreenSrc).toContain('glass-card-cyan border-xvn-teal/35');
     expect(notificationsScreenSrc).toContain('getClientTimeZone() ?? profile?.timezone ?? null');
     expect(cssSrc).toContain('html.light .notification-item');
     expect(cssSrc).toContain('html.light .notification-item-read .notification-message');
@@ -7400,5 +7405,211 @@ describe('Final bot and admin dashboard audit fixes', () => {
     expect(adminScreenSrc).toContain('historyError');
     expect(adminScreenSrc).not.toContain("if (filter === 'all' || filter === 'pending') await retryAdminPendingDeposits();");
   });
+
+  test('XEVION network removes all Dice code/assets and provides native 12-language copy without legacy branding', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    expect(fs.existsSync(path.join(process.cwd(), 'src/components/XevionDiceCard.tsx'))).toBe(false);
+
+    const diceFilesToCheck = [
+      'src/screens/TasksScreen.tsx',
+      'src/screens/DashboardScreen.tsx',
+      'src/lib/xevionCopy.ts',
+      'src/lib/xevionProgression.ts',
+      'src/index.css',
+      'index.html',
+    ];
+    for (const relPath of diceFilesToCheck) {
+      const content = fs.readFileSync(path.join(process.cwd(), relPath), 'utf8').toLowerCase();
+      expect(content).not.toContain('xeviondicecard');
+      expect(content).not.toContain('dicetumble');
+      expect(content).not.toContain('arena_tab_dice');
+      expect(content).not.toMatch(/\bdice\b/);
+    }
+
+    const publicFiles = fs.readdirSync(path.join(process.cwd(), 'public'));
+    for (const fileName of publicFiles) {
+      expect(fileName.toLowerCase()).not.toContain('aurevix');
+    }
+
+    const enCopy = getXevionCopy('en');
+    const enKeys = Object.keys(enCopy).sort();
+    const expectedCodes = languages.map((item) => item.code);
+    expect(expectedCodes.length).toBe(12);
+    for (const code of expectedCodes) {
+      const pack = getXevionCopy(code);
+      expect(Object.keys(pack).sort()).toEqual(enKeys);
+      expect(pack.cmd_kicker.trim().length).toBeGreaterThan(2);
+      expect(pack.arena_title.trim().length).toBeGreaterThan(2);
+      expect(pack.vault_fund.trim().length).toBeGreaterThan(2);
+      if (code !== 'en') {
+        expect(pack.cmd_kicker).not.toBe(enCopy.cmd_kicker);
+        expect(pack.vault_fund).not.toBe(enCopy.vault_fund);
+      }
+    }
+  });
 });
+
+describe('XEVION frontend finalization and acceptance regression tests', () => {
+  test('undefined xvn-deep and xvn-carbon gradient tokens are eliminated from SettingsScreen, SwapScreen, and entire src/', () => {
+    const collectFiles = (dir: string): string[] => {
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      const results: string[] = [];
+      for (const entry of entries) {
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          results.push(...collectFiles(fullPath));
+        } else if (/\.(ts|tsx|css|html)$/.test(entry.name)) {
+          results.push(fullPath);
+        }
+      }
+      return results;
+    };
+
+    const settingsSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/SettingsScreen.tsx'), 'utf8');
+    const swapSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/SwapScreen.tsx'), 'utf8');
+
+    expect(settingsSrc).not.toContain('xvn-deep');
+    expect(settingsSrc).not.toContain('xvn-carbon');
+    expect(swapSrc).not.toContain('xvn-deep');
+    expect(swapSrc).not.toContain('xvn-carbon');
+
+    for (const filePath of collectFiles(path.join(process.cwd(), 'src'))) {
+      const content = fs.readFileSync(filePath, 'utf8');
+      expect(content).not.toContain('xvn-deep');
+      expect(content).not.toContain('xvn-carbon');
+    }
+  });
+
+  test('VaultAllocationBar renders independent AVX and TON asset balances without arbitrary 10:1 TON conversion weighting', () => {
+    const vaultSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/xevion/VaultAllocationBar.tsx'),
+      'utf8',
+    );
+
+    expect(vaultSrc).not.toContain('safeTon * 10');
+    expect(vaultSrc).not.toMatch(/\*\s*10\b/);
+    expect(vaultSrc).toContain('AVX');
+    expect(vaultSrc).toContain('TON');
+    expect(vaultSrc).toContain('formatBalance(safeAvx)');
+    expect(vaultSrc).toContain('formatBalance(safeTon)');
+  });
+
+  test('isSameUtcDay handles YYYY-MM-DD, ISO timestamps across UTC midnight/offsets, invalid dates, and Spin/Rewards usage', () => {
+    const nowUtc = new Date('2026-12-06T00:30:00.000Z');
+
+    expect(isSameUtcDay('2026-12-06', nowUtc)).toBe(true);
+    expect(isSameUtcDay('2026-12-05', nowUtc)).toBe(false);
+    expect(isSameUtcDay('2026-12-06T00:00:01Z', nowUtc)).toBe(true);
+    expect(isSameUtcDay('2026-12-05T23:59:59Z', nowUtc)).toBe(false);
+    // 2026-12-05T22:30:00-03:00 equals 2026-12-06T01:30:00Z -> same UTC day
+    expect(isSameUtcDay('2026-12-05T22:30:00-03:00', nowUtc)).toBe(true);
+    // 2026-12-06T01:30:00+04:00 equals 2026-12-05T21:30:00Z -> previous UTC day
+    expect(isSameUtcDay('2026-12-06T01:30:00+04:00', nowUtc)).toBe(false);
+    // Invalid calendar dates and empty/null inputs must return false cleanly
+    expect(isSameUtcDay('2026-02-30', nowUtc)).toBe(false);
+    expect(isSameUtcDay('not-a-date', nowUtc)).toBe(false);
+    expect(isSameUtcDay('', nowUtc)).toBe(false);
+    expect(isSameUtcDay(null, nowUtc)).toBe(false);
+    expect(isSameUtcDay(undefined, nowUtc)).toBe(false);
+
+    const spinSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/SpinScreen.tsx'), 'utf8');
+    const rewardsSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/RewardsScreen.tsx'), 'utf8');
+    expect(spinSrc).toContain('isSameUtcDay(profile.last_spin_at)');
+    expect(rewardsSrc).toContain('isSameUtcDay(claimedTodayDate)');
+    expect(rewardsSrc).toContain('isSameUtcDay(profile.last_daily_claim)');
+  });
+
+  test('NotificationsScreen opens detailNotification sheet on mobile taps and normalizes legacy AUREVIX/MNX strings safely', () => {
+    const notificationsSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/screens/NotificationsScreen.tsx'),
+      'utf8',
+    );
+    const clickIdx = notificationsSrc.indexOf('const handleNotificationClick');
+    const clickSlice = notificationsSrc.slice(clickIdx, clickIdx + 600);
+
+    expect(clickIdx).toBeGreaterThan(-1);
+    expect(clickSlice).toContain('setDetailNotification(notification)');
+    expect(clickSlice).not.toContain('window.innerWidth < 1024');
+
+    expect(normalizeLegacyNotificationTitle('📥 Welcome to AUREVIX!')).toBe('Welcome to XEVION!');
+    expect(
+      normalizeLegacyNotificationMessage(
+        'Welcome to AUREVIX!',
+        'Start earning MNX rewards with AUREVIX on Mintrix.',
+      ),
+    ).toBe('Start earning AVX rewards with XEVION on XEVION.');
+    expect(
+      normalizeLegacyNotificationMessage(
+        'Mining Plan Activated',
+        "Your 'Gold' mining plan is active. Your TON payment was verified successfully and mining has started.",
+      ),
+    ).toBe('Your Gold mining plan is active and mining has started.');
+    expect(
+      normalizeLegacyNotificationMessage('System Update', 'Arbitrary custom admin announcement without legacy tags.'),
+    ).toBe('Arbitrary custom admin announcement without legacy tags.');
+  });
+
+  test('MiningScreen displays TON/AVX units, UTC cycle ticker, and resolveComputeNodeIcon distinguishes default tiers while honoring custom Admin icons', () => {
+    const miningSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/MiningScreen.tsx'), 'utf8');
+    expect(miningSrc).toContain('{plan.price} TON');
+    expect(miningSrc).toContain('{t.avx_per_daily}');
+    expect(miningSrc).toContain('useInterval(');
+    expect(miningSrc).toContain('setUtcNowMs(Date.now())');
+
+    const defaultPlanNames = [
+      'Free Plan',
+      'Starter',
+      'Bronze',
+      'Silver',
+      'Gold',
+      'Platinum',
+      'Diamond',
+      'Emerald',
+      'Ruby',
+      'Whale',
+    ];
+    const resolvedIcons = defaultPlanNames.map((name, idx) =>
+      resolveComputeNodeIcon(null, name, idx),
+    );
+    expect(new Set(resolvedIcons).size).toBe(10);
+
+    // Custom admin override away from tier default icon must take precedence
+    const customOverride = resolveComputeNodeIcon('coins', 'Free Plan', 0);
+    const defaultFree = resolveComputeNodeIcon(null, 'Free Plan', 0);
+    expect(customOverride).not.toBe(defaultFree);
+  });
+
+  test('DashboardScreen fetches transactions via fetchTransactionsResult and handles loading, error+retry, empty, and list states', () => {
+    const dashboardSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/DashboardScreen.tsx'), 'utf8');
+    expect(dashboardSrc).toContain('fetchTransactionsResult(');
+    expect(dashboardSrc).toContain('txLoading');
+    expect(dashboardSrc).toContain('txError');
+    expect(dashboardSrc).toContain('t.retry');
+    expect(dashboardSrc).toContain('t.no_transactions');
+    expect(dashboardSrc).toContain('recentTx.map(');
+  });
+
+  test('AdminScreen and AdminReferralHistory use XEVION design system tokens with zero glass-card or bg-navy- leftovers', () => {
+    const adminSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+    const adminRefSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/AdminReferralHistory.tsx'),
+      'utf8',
+    );
+
+    expect(adminSrc).toContain('xvn-surface-panel');
+    expect(adminSrc).toContain('xvn-hairline-border');
+    expect(adminSrc).toContain('--xvn-surface');
+    expect(adminSrc).not.toContain('glass-card');
+    expect(adminSrc).not.toContain('bg-navy-');
+
+    expect(adminRefSrc).toContain('xvn-surface-panel');
+    expect(adminRefSrc).toContain('xvn-hairline-border');
+    expect(adminRefSrc).not.toContain('glass-card');
+    expect(adminRefSrc).not.toContain('bg-navy-');
+  });
+});
+
+
 

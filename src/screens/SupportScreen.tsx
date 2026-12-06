@@ -131,10 +131,10 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
               openTelegramLink(url);
             }}
             disabled={!getOfficialChannelUrl()}
-            className="w-full p-3.5 rounded-2xl border xvn-hairline-border flex items-center gap-3 btn-press hover:bg-aurevix-electric/[0.04] disabled:opacity-50"
+            className="w-full p-3.5 rounded-2xl border xvn-hairline-border flex items-center gap-3 btn-press hover:bg-xvn-teal/[0.04] disabled:opacity-50"
           >
-            <div className="w-10 h-10 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/25 flex items-center justify-center shrink-0">
-              <Send size={18} className="text-aurevix-sky" />
+            <div className="w-10 h-10 rounded-xl bg-xvn-teal/15 border border-xvn-teal/25 flex items-center justify-center shrink-0">
+              <Send size={18} className="text-xvn-volt" />
             </div>
             <div className="flex-1 min-w-0 text-left">
               <p className="text-sm font-semibold text-white truncate">{t.official_channel}</p>
@@ -144,21 +144,21 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
           </button>
 
           <div className="rounded-3xl border xvn-hairline-border xvn-stage-spotlight p-5">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-aurevix-sky mb-3">{t.send_a_message}</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-xvn-volt mb-3">{t.send_a_message}</h2>
             <div className="space-y-3 mb-4">
               <input
                 type="text"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder={t.subject_optional}
-                className="w-full min-h-[44px] rounded-xl border xvn-hairline-border bg-navy-200/40 px-3.5 text-sm text-white outline-none focus:border-aurevix-electric/60"
+                className="w-full min-h-[44px] rounded-xl border xvn-hairline-border bg-navy-200/40 px-3.5 text-sm text-white outline-none focus:border-xvn-teal/60"
               />
               <textarea
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder={t.describe_issue}
                 rows={4}
-                className="w-full rounded-xl border xvn-hairline-border bg-navy-200/40 p-3.5 text-sm text-white outline-none resize-none focus:border-aurevix-electric/60"
+                className="w-full rounded-xl border xvn-hairline-border bg-navy-200/40 p-3.5 text-sm text-white outline-none resize-none focus:border-xvn-teal/60"
               />
             </div>
 
@@ -176,7 +176,7 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
               type="button"
               onClick={handleSend}
               disabled={!message.trim() || sending}
-              className="w-full min-h-[48px] py-3 rounded-2xl font-bold text-sm btn-press btn-aurevix-primary disabled:opacity-50 flex items-center justify-center gap-2"
+              className="w-full min-h-[48px] py-3 rounded-2xl font-bold text-sm btn-press btn-xvn-primary disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
               <span>{sending ? t.sending : t.send_message}</span>
@@ -188,7 +188,7 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
         <section className="lg:col-span-7 lg:order-1 min-w-0">
           <div className="flex items-center justify-between gap-2 mb-3">
             <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400 flex items-center gap-2">
-              <MessageSquare size={14} className="text-aurevix-sky" />
+              <MessageSquare size={14} className="text-xvn-volt" />
               <span>{copy.support_timeline_title}</span>
             </h2>
             {history.length > 0 && (
@@ -197,13 +197,13 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
           </div>
 
           {loadingHistory ? (
-            <div className="py-12 rounded-3xl border xvn-hairline-border flex flex-col items-center justify-center gap-2 text-aurevix-sky">
+            <div className="py-12 rounded-3xl border xvn-hairline-border flex flex-col items-center justify-center gap-2 text-xvn-volt">
               <Loader2 size={22} className="animate-spin" />
               <p className="text-xs text-gray-400">{t.loading_dots}</p>
             </div>
           ) : history.length === 0 ? (
             <div className="py-12 px-5 rounded-3xl border xvn-hairline-border text-center xvn-stage-spotlight">
-              <HeadphonesIcon size={28} className="text-aurevix-sky mx-auto mb-3 opacity-80" />
+              <HeadphonesIcon size={28} className="text-xvn-volt mx-auto mb-3 opacity-80" />
               <p className="text-sm font-semibold text-white mb-1">{copy.support_empty_title}</p>
               <p className="text-xs text-gray-400 max-w-xs mx-auto leading-relaxed">{copy.support_empty_desc}</p>
             </div>
@@ -215,13 +215,13 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
                   ref={msg.id === focusMessageId ? focusedMessageRef : undefined}
                   className={`rounded-3xl border p-4 sm:p-5 space-y-3 transition-colors ${
                     msg.id === focusMessageId
-                      ? 'border-aurevix-electric/60 bg-aurevix-electric/[0.06]'
+                      ? 'border-xvn-teal/60 bg-xvn-teal/[0.06]'
                       : 'xvn-hairline-border bg-navy-200/40'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-aurevix-sky block mb-0.5">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-xvn-volt block mb-0.5">
                         {copy.support_you_label}
                       </span>
                       <p className="text-sm font-bold text-white break-words">
@@ -239,19 +239,19 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
                     </span>
                   </div>
 
-                  {/* Operator Bubble */}
-                  <div className="rounded-2xl border xvn-hairline-border bg-navy-300/60 p-3.5">
+                  {/* Operator Message (hairline-separated, no nested border box) */}
+                  <div className="border-t xvn-hairline-border pt-3">
                     <p className="text-xs sm:text-sm text-gray-200 break-words [overflow-wrap:anywhere] leading-relaxed">
                       {msg.message}
                     </p>
-                    <p className="text-[10px] text-gray-500 mt-2">{formatDateTime(msg.created_at, lang)}</p>
+                    <p className="text-[10px] text-gray-500 mt-1.5">{formatDateTime(msg.created_at, lang)}</p>
                   </div>
 
-                  {/* Official Support Reply Bubble */}
+                  {/* Official Support Reply */}
                   {msg.admin_reply && (
-                    <div className="rounded-2xl border border-aurevix-electric/35 bg-aurevix-electric/10 p-3.5 ml-3 sm:ml-6">
+                    <div className="border-l-2 border-xvn-teal/60 bg-xvn-teal/[0.07] rounded-r-2xl px-3.5 py-3 ml-2 sm:ml-4">
                       <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <span className="text-[11px] font-bold text-aurevix-sky">{t.support_reply}</span>
+                        <span className="text-[11px] font-bold text-xvn-volt">{t.support_reply}</span>
                         {msg.replied_at && (
                           <span className="text-[10px] text-gray-400">{formatDateTime(msg.replied_at, lang)}</span>
                         )}
@@ -273,8 +273,8 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowConfirm(false)}>
           <div className="glass-card-cyan rounded-2xl p-5 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl bg-aurevix-electric/15 flex items-center justify-center">
-                <AlertCircle size={20} className="text-aurevix-sky" />
+              <div className="w-10 h-10 rounded-xl bg-xvn-teal/15 flex items-center justify-center">
+                <AlertCircle size={20} className="text-xvn-volt" />
               </div>
               <h3 className="text-base font-bold text-white">{t.confirm_send}</h3>
             </div>
@@ -297,7 +297,7 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
                 type="button"
                 onClick={handleConfirmSend}
                 disabled={sending}
-                className="flex-1 min-h-[44px] py-2.5 rounded-xl btn-aurevix-primary font-semibold text-sm btn-press disabled:opacity-50 flex items-center justify-center gap-2"
+                className="flex-1 min-h-[44px] py-2.5 rounded-xl btn-xvn-primary font-semibold text-sm btn-press disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
                 {sending ? t.sending : t.confirm}

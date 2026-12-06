@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'aurevix.admin.pendingNotificationSend';
+const STORAGE_KEY = 'xevion.admin.pendingNotificationSend';
 
 export type PendingNotificationSend = {
   key: string;

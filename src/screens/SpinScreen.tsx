@@ -5,7 +5,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
 import { processSpin, fetchSpinHistory, fetchTotalSpinCount, fetchSpinPrizesResult, fetchClaimableBonusGrants, claimBonusSpinGrant, expireBonusSpins, type BonusSpinClaimState } from '@/lib/api';
 import { haptic } from '@/lib/telegram';
-import { getAppDateKey, getLocaleTag } from '@/lib/format';
+import { getLocaleTag, isSameUtcDay } from '@/lib/format';
 import { formatCountdownLocalized, translateApiError } from '@/lib/localizeDynamic';
 import { AlertCircle, CheckCircle2, Clock3, Gift, LoaderCircle, Sparkles, Timer } from 'lucide-react';
 import type { SpinHistory, SpinPrize } from '@/lib/supabase';
@@ -14,8 +14,8 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { getXevionCopy } from '@/lib/xevionCopy';
 
 const WHEEL_COLORS = [
-  '#0D9488', '#F59E0B', '#0F766E', '#6366F1', '#14B8A6',
-  '#0284C7', '#10B981', '#D97706', '#0EA5E9', '#475569',
+  '#0F766E', '#B45309', '#115E59', '#1E3A5F', '#0E7490',
+  '#0369A1', '#047857', '#92400E', '#1D4ED8', '#334155',
 ];
 
 const HISTORY_PAGE_SIZE = 5;
@@ -156,8 +156,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
 
   if (!profile) return null;
 
-  const today = getAppDateKey();
-  const alreadySpun = profile.last_spin_at === today;
+  const alreadySpun = isSameUtcDay(profile.last_spin_at);
   const bonusSpins = profile.bonus_spins ?? 0;
   const canSpin = !alreadySpun || bonusSpins > 0;
   const segmentAngle = 360 / wheelSegments.length;
@@ -247,7 +246,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
         onBack={onBack}
         rightSlot={
           <div className="flex items-center gap-3 text-xs font-mono">
-            <span className="text-gray-400">{t.total_spins} <strong className="text-aurevix-sky tabular-nums">{totalSpins}</strong></span>
+            <span className="text-gray-400">{t.total_spins} <strong className="text-xvn-volt tabular-nums">{totalSpins}</strong></span>
             {bonusSpins > 0 && (
               <span className="text-gray-400">· {t.bonus_spins} <strong className="text-emerald-400 tabular-nums">{bonusSpins}</strong></span>
             )}
@@ -259,12 +258,12 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
         {/* Left: Rotary Pedestal Stage & Spin CTA */}
         <div className="lg:col-span-7 flex flex-col items-center min-w-0">
           {bonusClaim && bonusClaim.claimable.length > 0 && (
-            <div className="w-full mb-5 rounded-2xl border border-amber-400/40 bg-amber-400/5 p-4">
+            <div className="w-full mb-5 rounded-2xl border border-amber-400/35 bg-amber-400/5 p-4">
               <div className="flex items-center gap-2 mb-2">
                 <Sparkles size={16} className="text-amber-400" />
                 <h3 className="text-sm font-bold text-white">{t.claim_bonus}</h3>
               </div>
-              <div className="space-y-2">
+              <div className="divide-y divide-amber-400/15">
                 {bonusClaim.claimable.map((grant) => {
                   const deadlineMs = grant.claim_deadline ? new Date(grant.claim_deadline).getTime() - now : null;
                   const urgent = deadlineMs !== null && deadlineMs < 3600000;
@@ -274,7 +273,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
                       type="button"
                       onClick={() => void handleClaimBonus(grant.id)}
                       disabled={claimingGrantId === grant.id}
-                      className="w-full min-h-[44px] flex items-center justify-between gap-3 rounded-xl border border-amber-400/25 bg-navy-100/70 px-3 py-2.5 text-left btn-press disabled:opacity-50"
+                      className="w-full min-h-[44px] flex items-center justify-between gap-3 py-2.5 text-left btn-press disabled:opacity-50"
                     >
                       <div className="min-w-0">
                         <p className="numeric-display text-sm font-bold text-amber-400">+{grant.amount} {t.bonus_spins_unit}</p>
@@ -307,42 +306,42 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
           {/* Spotlight Wheel Stage */}
           <div className="w-full xvn-stage-spotlight xvn-telemetry-grid rounded-3xl border xvn-hairline-border py-8 px-4 flex flex-col items-center mb-5">
             <div className="relative w-[min(82vw,340px)] aspect-square">
-              <div className="absolute inset-0 rounded-full border-2 border-aurevix-electric shadow-aurevix-lg bg-navy-300 p-1.5">
+              <div className="absolute inset-0 rounded-full border-2 border-xvn-teal shadow-xvn-lg bg-[var(--xvn-surface)] p-1.5">
                 <div
                   className="wheel-transition w-full h-full rounded-full"
                   style={{ transform: `rotate(${rotation}deg)` }}
                 >
                   <svg viewBox="0 0 100 100" className="w-full h-full" role="img" aria-label={t.spin_wheel_aria}>
-                    <circle cx="50" cy="50" r="48" fill="#080B10" />
+                    <circle cx="50" cy="50" r="48" fill="var(--xvn-surface-inset)" />
                     {wheelSegments.map((prize, index) => {
                       const middleAngle = index * segmentAngle + segmentAngle / 2;
                       const [labelX, labelY] = polarPoint(50, 50, 30, middleAngle);
                       return (
                         <g key={prize.id}>
-                          <path d={segmentPath(index, wheelSegments.length)} fill={WHEEL_COLORS[index] ?? prize.color} stroke="#080B10" strokeWidth="0.8" />
-                          <text x={labelX} y={labelY} textAnchor="middle" dominantBaseline="middle" fontSize="4.2" fontWeight="800" fill="white" stroke="#080B10" strokeWidth="0.35" paintOrder="stroke">
+                          <path d={segmentPath(index, wheelSegments.length)} fill={WHEEL_COLORS[index] ?? prize.color} stroke="var(--xvn-surface)" strokeWidth="0.8" />
+                          <text x={labelX} y={labelY} textAnchor="middle" dominantBaseline="middle" fontSize="4.2" fontWeight="800" fill="#FFFFFF" stroke="rgba(8, 11, 16, 0.72)" strokeWidth="0.35" paintOrder="stroke">
                             {formatWheelValue(prize.prize_value)}
                           </text>
                         </g>
                       );
                     })}
-                    <circle cx="50" cy="50" r="46.5" fill="none" stroke="#CBD5E1" strokeWidth="0.8" opacity="0.85" />
+                    <circle cx="50" cy="50" r="46.5" fill="none" stroke="var(--xvn-border-strong)" strokeWidth="0.8" opacity="0.9" />
                   </svg>
                 </div>
               </div>
 
               <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-20">
-                <div className="w-0 h-0 border-l-[15px] border-r-[15px] border-t-[26px] border-l-transparent border-r-transparent border-t-aurevix-sky" />
+                <div className="w-0 h-0 border-l-[15px] border-r-[15px] border-t-[26px] border-l-transparent border-r-transparent border-t-xvn-volt" />
               </div>
 
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 w-24 h-24 rounded-full spin-wheel-hub shadow-aurevix flex items-center justify-center">
+              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 w-24 h-24 rounded-full spin-wheel-hub shadow-xvn flex items-center justify-center">
                 <span className="font-display text-sm font-extrabold tracking-wider text-on-accent">{t.spin_label}</span>
               </div>
             </div>
           </div>
 
           {result !== null && (
-            <div className="w-full rounded-2xl p-4 sm:p-5 mb-5 text-center border border-aurevix-electric/50 bg-emerald-500/10 animate-bounce-in">
+            <div className="w-full rounded-2xl p-4 sm:p-5 mb-5 text-center border border-xvn-teal/50 bg-emerald-500/10 animate-bounce-in">
               <div className="flex items-center justify-center gap-3">
                 <Gift size={32} className="text-emerald-400 flex-shrink-0" />
                 <div>
@@ -359,8 +358,8 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
             disabled={!canSpin || spinning}
             className={`w-full min-h-[50px] py-3.5 rounded-2xl font-extrabold text-base btn-press transition-all flex items-center justify-center ${
               !canSpin || spinning
-                ? 'border border-aurevix-silver/20 text-gray-500'
-                : 'btn-aurevix-primary'
+                ? 'border border-xvn-silver/20 text-gray-500'
+                : 'btn-xvn-primary'
             }`}
           >
             {spinning ? t.spinning : !canSpin ? t.come_back_tomorrow : alreadySpun && bonusSpins > 0 ? t.spin_now_bonus.replace('{count}', String(bonusSpins)) : t.spin_now}
@@ -378,7 +377,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
                 <div
                   key={prize.id}
                   className="possible-prize-card min-w-0 overflow-hidden rounded-lg px-1 py-2 sm:rounded-xl sm:px-2.5 sm:py-2.5 text-center border border-white/20 shadow-lg"
-                  style={{ background: `linear-gradient(145deg, ${WHEEL_COLORS[index]} 0%, #080B10 125%)` }}
+                  style={{ background: `linear-gradient(145deg, ${WHEEL_COLORS[index]} 0%, #0F172A 130%)` }}
                   aria-label={formatPrizeLabel(prize.prize_value)}
                 >
                   <p className="numeric-display text-[10px] sm:text-xs leading-tight font-extrabold" style={{ color: '#FFFFFF', textShadow: '0 1px 2px rgba(8, 11, 16, 0.85)' }}>
@@ -398,7 +397,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
 
             {historyLoading && history.length === 0 && (
               <div className="flex items-center justify-center gap-2 py-6 text-sm text-gray-300 border-y xvn-hairline-border">
-                <LoaderCircle size={18} className="animate-spin text-aurevix-sky" />
+                <LoaderCircle size={18} className="animate-spin text-xvn-volt" />
                 {t.loading_history}
               </div>
             )}
@@ -434,7 +433,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
                         </div>
                       </div>
                       <span className={`flex flex-shrink-0 items-center gap-1 text-[11px] font-bold ${
-                        spin.reward_status === 'credited' ? 'text-aurevix-sky' : spin.reward_status === 'pending' ? 'text-amber-400' : 'text-red-400'
+                        spin.reward_status === 'credited' ? 'text-xvn-volt' : spin.reward_status === 'pending' ? 'text-amber-400' : 'text-red-400'
                       }`}>
                         {spin.reward_status === 'credited' ? <CheckCircle2 size={15} /> : spin.reward_status === 'failed' ? <AlertCircle size={15} /> : <Clock3 size={15} />}
                         {spin.reward_status === 'credited' ? t.credited : spin.reward_status === 'pending' ? t.pending : t.failed}
@@ -448,7 +447,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
                     type="button"
                     onClick={loadMoreHistory}
                     disabled={historyLoading}
-                    className="w-full min-h-[44px] rounded-xl border border-aurevix-electric/40 py-2.5 text-sm font-bold text-aurevix-sky transition-colors hover:bg-aurevix-electric/10 disabled:opacity-50"
+                    className="w-full min-h-[44px] rounded-xl border border-xvn-teal/40 py-2.5 text-sm font-bold text-xvn-volt transition-colors hover:bg-xvn-teal/10 disabled:opacity-50"
                   >
                     {historyLoading ? t.loading_dots : t.load_more}
                   </button>

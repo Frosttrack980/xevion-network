@@ -225,7 +225,7 @@ function AppContent() {
 
   const screenFallback = (
     <div className="min-h-[40vh] flex items-center justify-center">
-      <div className="h-6 w-6 rounded-full border-2 border-aurevix-sky/30 border-t-aurevix-sky animate-spin" />
+      <div className="h-6 w-6 rounded-full border-2 border-xvn-volt/30 border-t-xvn-volt animate-spin" />
     </div>
   );
 
@@ -252,7 +252,7 @@ function AppContent() {
     return (
       <Suspense fallback={
         <div className="min-h-screen bg-gradient-animated flex items-center justify-center">
-          <div className="h-8 w-8 rounded-full border-2 border-aurevix-sky/30 border-t-aurevix-sky animate-spin" />
+          <div className="h-8 w-8 rounded-full border-2 border-xvn-volt/30 border-t-xvn-volt animate-spin" />
         </div>
       }>
         <AdminScreen onExit={exitAdmin} />
@@ -268,12 +268,12 @@ function AppContent() {
         </div>
         <div className="text-center">
           <p className="font-display text-xl font-bold tracking-tight gradient-text">XEVION</p>
-          <p className="mt-1 text-[11px] uppercase tracking-[0.16em] text-aurevix-silver/75">
+          <p className="mt-1 text-[11px] uppercase tracking-[0.16em] text-xvn-silver/75">
             {t.brand_tagline}
           </p>
         </div>
         <div className="relative h-1 w-28 overflow-hidden rounded-sm bg-navy-100">
-          <div className="h-full w-1/2 rounded-sm bg-gradient-to-r from-aurevix-electric via-aurevix-sky to-aurevix-electric animate-loading-sweep" />
+          <div className="h-full w-1/2 rounded-sm bg-gradient-to-r from-xvn-teal via-xvn-volt to-xvn-teal animate-loading-sweep" />
         </div>
       </div>
     );
@@ -299,7 +299,7 @@ function AppContent() {
           <button
             type="button"
             onClick={() => void refresh()}
-            className="btn-aurevix-primary rounded-xl px-5 py-2.5 text-sm font-semibold"
+            className="btn-xvn-primary rounded-xl px-5 py-2.5 text-sm font-semibold"
           >
             {t.try_again}
           </button>
@@ -307,7 +307,7 @@ function AppContent() {
           <button
             type="button"
             onClick={() => openTelegramLink(botUrl)}
-            className="btn-aurevix-primary rounded-xl px-5 py-2.5 text-sm font-semibold"
+            className="btn-xvn-primary rounded-xl px-5 py-2.5 text-sm font-semibold"
           >
             {t.open_bot.replace('{bot}', botHandle)}
           </button>
@@ -322,9 +322,9 @@ function AppContent() {
       <DesktopSidebar current={screen} onNavigate={navigate} />
       <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain no-scrollbar lg:pl-64">
         {!inTelegram && (
-          <div className="bg-aurevix-electric/10 border-b border-aurevix-electric/20 px-4 py-2 flex items-center gap-2 justify-center">
-            <Info size={14} className="text-aurevix-sky flex-shrink-0" />
-            <p className="text-[11px] font-medium text-aurevix-silver">{t.demo_mode_banner}</p>
+          <div className="bg-xvn-teal/10 border-b border-xvn-teal/20 px-4 py-2 flex items-center gap-2 justify-center">
+            <Info size={14} className="text-xvn-volt flex-shrink-0" />
+            <p className="text-[11px] font-medium text-xvn-silver">{t.demo_mode_banner}</p>
           </div>
         )}
       {renderVisitedScreen('dashboard', <DashboardScreen onNavigate={navigate} isActive={screen === 'dashboard'} />)}

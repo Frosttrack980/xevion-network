@@ -56,9 +56,9 @@ export function EvolutionArcGauge({
           </defs>
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-          <Shield size={18} className="text-aurevix-electric mb-1" />
+          <Shield size={18} className="text-xvn-teal mb-1" />
           <span className="font-mono text-base font-bold text-white tabular-nums">{clamped}%</span>
-          <span className="font-mono text-[10px] text-aurevix-sky uppercase tracking-wider">{levelLabel}</span>
+          <span className="font-mono text-[10px] text-xvn-volt uppercase tracking-wider">{levelLabel}</span>
         </div>
       </div>
 
@@ -67,12 +67,12 @@ export function EvolutionArcGauge({
         <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
           {rankName}
         </h2>
-        <p className="mt-1 font-mono text-sm font-bold text-aurevix-sky tabular-nums">
+        <p className="mt-1 font-mono text-sm font-bold text-xvn-volt tabular-nums">
           {xp.toLocaleString()} XP
         </p>
         <div className="mt-3 flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-1 text-xs text-gray-400 tabular-nums">
           <span>{nextRankHint}</span>
-          <span className="font-mono text-aurevix-sky">{milestonesSummary}</span>
+          <span className="font-mono text-xvn-volt">{milestonesSummary}</span>
         </div>
       </div>
     </div>

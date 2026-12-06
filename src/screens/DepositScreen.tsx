@@ -4,8 +4,8 @@ import { useProfile } from '@/hooks/useProfile';
 import { useWallet } from '@/hooks/useWallet';
 import { usePlanRefreshSignal } from '@/hooks/usePlanRefreshSignal';
 import { useLanguage } from '@/hooks/useLanguage';
-import { getPlanName } from '@/lib/planNames';
-import { getPlanCardColors, resolvePlanIcon } from '@/lib/planIcons';
+import { getNodeTierCode, getNodeTierName } from '@/lib/planNames';
+import { getPlanCardColors, resolveComputeNodeIcon, resolvePlanIcon } from '@/lib/planIcons';
 import { useSound } from '@/hooks/useSound';
 import {
   fetchInvestmentPlansResult,
@@ -396,12 +396,12 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
             {t.deposit_confirmed_desc.replace('{amount}', formatBalance(amountNum))}
           </p>
           {selectedPlan && (
-            <p className="text-xs text-aurevix-sky mb-4">{t.plan_now_active.replace('{plan}', getPlanName(selectedPlan.name, lang))}</p>
+            <p className="text-xs text-xvn-volt mb-4">{t.plan_now_active.replace('{plan}', getNodeTierName(selectedPlan.name, lang))}</p>
           )}
           <button
             type="button"
             onClick={() => { setDepositStatus('idle'); setAmount(''); setSelectedPlan(null); onBack(); }}
-            className="w-full py-3 rounded-xl btn-aurevix-primary font-bold btn-press"
+            className="w-full min-h-[44px] py-3 rounded-xl btn-xvn-primary font-bold btn-press"
           >
             {t.done}
           </button>
@@ -455,7 +455,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
               item.done
                 ? 'border-emerald-500/35 bg-emerald-500/10'
                 : item.active
-                ? 'border-aurevix-electric/50 bg-aurevix-electric/10'
+                ? 'border-xvn-teal/50 bg-xvn-teal/10'
                 : 'xvn-hairline-border opacity-75'
             }`}
           >
@@ -464,7 +464,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
                 item.done
                   ? 'bg-emerald-500 text-white'
                   : item.active
-                  ? 'bg-aurevix-electric text-white'
+                  ? 'bg-xvn-teal text-white'
                   : 'border xvn-hairline-border text-gray-400'
               }`}>
                 {item.done ? <Check size={11} /> : item.step}
@@ -483,7 +483,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
             <div className="min-w-0 flex-1">
               <p className="text-[11px] uppercase tracking-wider text-gray-500">{t.current_balance}</p>
               <p className="font-display numeric-display balance-value text-2xl sm:text-3xl font-extrabold text-white break-words mt-0.5">
-                {formatBalance(displayBalance)} <span className="text-sm text-aurevix-sky whitespace-nowrap">AVX</span>
+                {formatBalance(displayBalance)} <span className="text-sm text-xvn-volt whitespace-nowrap">AVX</span>
               </p>
               <div className="flex items-center gap-1.5 mt-1 min-w-0">
                 <Activity size={12} className="text-emerald-400 shrink-0" />
@@ -502,7 +502,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
             <button
               type="button"
               onClick={() => { haptic('medium'); connect(); }}
-              className="w-full min-h-[48px] py-3 rounded-xl mb-5 btn-aurevix-primary font-semibold text-sm btn-press flex items-center justify-center gap-2"
+              className="w-full min-h-[48px] py-3 rounded-xl mb-5 btn-xvn-primary font-semibold text-sm btn-press flex items-center justify-center gap-2"
             >
               <Wallet size={18} className="shrink-0" />
               {t.connect_wallet_deposit}
@@ -517,7 +517,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
                 <button
                   type="button"
                   onClick={() => void handleCopyWallet()}
-                  className="flex items-center gap-1.5 text-[11px] text-aurevix-sky font-mono btn-press shrink-0"
+                  className="flex items-center gap-1.5 min-h-[36px] text-[11px] text-xvn-volt font-mono btn-press shrink-0"
                   title={walletCopied ? t.copied : t.copy}
                 >
                   <span>{walletAddress?.slice(0, 8)}...{walletAddress?.slice(-6)}</span>
@@ -531,7 +531,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
                     <button
                       type="button"
                       onClick={() => { haptic('medium'); connect(); }}
-                      className="py-2 rounded-lg btn-aurevix-primary font-semibold text-xs btn-press flex items-center justify-center gap-1.5"
+                      className="min-h-[44px] py-2 rounded-lg btn-xvn-primary font-semibold text-xs btn-press flex items-center justify-center gap-1.5"
                     >
                       <Wallet size={14} /> {t.reconnect_wallet}
                     </button>
@@ -567,18 +567,18 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
             <button
               type="button"
               onClick={() => { haptic('light'); setMode('plans'); setSelectedPlan(null); setAmount(''); }}
-              className={`relative min-h-[44px] py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap ${mode === 'plans' ? 'text-aurevix-sky' : 'text-gray-400 hover:text-gray-200'}`}
+              className={`relative min-h-[44px] py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap ${mode === 'plans' ? 'text-xvn-volt' : 'text-gray-400 hover:text-gray-200'}`}
             >
               {t.mining_plans_tab}
-              {mode === 'plans' && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-aurevix-electric" />}
+              {mode === 'plans' && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-xvn-teal" />}
             </button>
             <button
               type="button"
               onClick={() => { haptic('light'); setMode('custom'); setSelectedPlan(null); setAmount(''); }}
-              className={`relative min-h-[44px] py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap ${mode === 'custom' ? 'text-aurevix-sky' : 'text-gray-400 hover:text-gray-200'}`}
+              className={`relative min-h-[44px] py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap ${mode === 'custom' ? 'text-xvn-volt' : 'text-gray-400 hover:text-gray-200'}`}
             >
               {t.custom_amount_tab}
-              {mode === 'custom' && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-aurevix-electric" />}
+              {mode === 'custom' && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-xvn-teal" />}
             </button>
           </nav>
 
@@ -586,7 +586,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
             <div className="mb-5">
               {plansLoading && (
                 <div className="py-10 text-center border-y xvn-hairline-border">
-                  <Loader2 size={22} className="text-aurevix-sky animate-spin mx-auto mb-2" />
+                  <Loader2 size={22} className="text-xvn-volt animate-spin mx-auto mb-2" />
                   <p className="text-sm text-gray-400">{t.loading_plans}</p>
                 </div>
               )}
@@ -598,7 +598,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
                   <button
                     type="button"
                     onClick={() => void loadPlans()}
-                    className="btn-aurevix-primary px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 btn-press"
+                    className="btn-xvn-primary min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 btn-press"
                   >
                     <RefreshCw size={14} /> {t.retry}
                   </button>
@@ -607,13 +607,13 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
 
               {!plansLoading && !plansError && plans.length === 0 && (
                 <div className="py-10 text-center border-y xvn-hairline-border">
-                  <Pickaxe size={24} className="text-aurevix-sky mx-auto mb-3" />
+                  <Pickaxe size={24} className="text-xvn-volt mx-auto mb-3" />
                   <p className="text-sm font-semibold text-white mb-1">{t.no_plans_title}</p>
                   <p className="text-xs text-gray-400 mb-4">{t.no_plans_desc}</p>
                   <button
                     type="button"
                     onClick={() => void loadPlans()}
-                    className="px-4 py-2 rounded-xl border border-aurevix-silver/20 text-xs font-semibold text-aurevix-sky hover:border-aurevix-electric/40 inline-flex items-center gap-1.5 btn-press"
+                    className="min-h-[44px] px-4 py-2 rounded-xl border border-xvn-silver/20 text-xs font-semibold text-xvn-volt hover:border-xvn-teal/40 inline-flex items-center gap-1.5 btn-press"
                   >
                     <RefreshCw size={14} /> {t.retry}
                   </button>
@@ -623,8 +623,10 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
               {plans.length > 0 && (
                 <div className="xvn-divide-hairline border-y xvn-hairline-border">
                   {plans.map((plan) => {
-                    const Icon = resolvePlanIcon(plan.icon, plan.name, plan.sort_order);
+                    const baseIcon = resolvePlanIcon(plan.icon, plan.name, plan.sort_order);
+                    const Icon = resolveComputeNodeIcon(plan.icon, plan.name, plan.sort_order, baseIcon);
                     const colors = getPlanCardColors(plan.name);
+                    const tierCode = getNodeTierCode(plan.name, plan.sort_order);
                     const isCurrent = profile.plan_id === plan.id;
                     const isSelected = selectedPlan?.id === plan.id;
                     const currentPlan = plans.find((p) => p.id === profile.plan_id)
@@ -637,31 +639,36 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
                         type="button"
                         onClick={() => handleSelectPlan(plan)}
                         disabled={isCurrent || isLowerOrEqualTier}
-                        className={`w-full py-3.5 px-2.5 flex items-center justify-between gap-2 btn-press text-left transition-colors ${
-                          isSelected ? 'bg-aurevix-electric/15 rounded-2xl'
+                        className={`w-full min-h-[60px] py-3.5 px-2.5 flex items-center justify-between gap-2 btn-press text-left transition-colors ${
+                          isSelected ? 'bg-xvn-teal/15 rounded-2xl'
                           : isCurrent ? 'opacity-85'
                           : isLowerOrEqualTier ? 'opacity-70'
-                          : 'hover:bg-aurevix-electric/[0.04]'
+                          : 'hover:bg-xvn-teal/[0.04]'
                         }`}
                       >
                         <div className="flex items-center gap-3 flex-1 min-w-0">
-                          <div className={`w-10 h-10 rounded-xl ${colors.bg} flex items-center justify-center flex-shrink-0`}>
+                          <div className={`w-10 h-10 rounded-xl border ${colors.border} ${colors.bg} flex items-center justify-center flex-shrink-0`}>
                             <Icon size={18} className={colors.text} />
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <p className="text-sm font-semibold text-white truncate">{getPlanName(plan.name, lang)}</p>
+                              {tierCode && (
+                                <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-[var(--xvn-surface-inset)] border xvn-hairline-border text-xvn-volt shrink-0">
+                                  {tierCode}
+                                </span>
+                              )}
+                              <p className="text-sm font-semibold text-white truncate">{getNodeTierName(plan.name, lang)}</p>
                               {isCurrent && <span className="text-[10px] text-emerald-400 font-bold flex items-center gap-0.5 shrink-0"><Check size={10} /> {t.active}</span>}
                               {isLowerOrEqualTier && <span className="text-[10px] text-gray-500 font-bold shrink-0">{t.locked}</span>}
                             </div>
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
-                              <span className="numeric-display text-[10px] text-aurevix-sky">{formatMiningRate(plan.mining_rate)} {t.avx_per_hr}</span>
+                              <span className="numeric-display text-[10px] text-xvn-volt">{formatMiningRate(plan.mining_rate)} {t.avx_per_hr}</span>
                               <span className="text-[10px] text-amber-400">{plan.daily_roi}% {t.daily_roi}</span>
                             </div>
                           </div>
                         </div>
                         <div className="text-right flex-shrink-0">
-                          <p className="numeric-display text-sm font-bold text-aurevix-sky whitespace-nowrap">{plan.price} TON</p>
+                          <p className="numeric-display text-sm font-bold text-xvn-volt whitespace-nowrap">{plan.price} TON</p>
                         </div>
                       </button>
                     );
@@ -682,14 +689,14 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
                     placeholder="0.00"
                     className="min-w-0 flex-1 bg-transparent pr-2 font-display text-3xl font-extrabold text-white outline-none placeholder:text-gray-600 tabular-nums"
                   />
-                  <span className="shrink-0 pl-1 pr-1 text-sm font-bold text-aurevix-sky">TON</span>
+                  <span className="shrink-0 pl-1 pr-1 text-sm font-bold text-xvn-volt">TON</span>
                 </div>
               </div>
               <p className="text-[11px] text-gray-500 mb-3">{t.minimum_deposit.replace('{amount}', String(MIN_CUSTOM_DEPOSIT))}</p>
               <div className="grid grid-cols-4 gap-2">
                 {[5, 10, 50, 100].map((amt) => (
                   <button key={amt} type="button" onClick={() => { haptic('light'); setAmount(String(amt)); }}
-                    className="min-h-[44px] py-2 rounded-xl border border-aurevix-silver/20 text-xs font-semibold text-gray-300 hover:border-aurevix-electric/45 btn-press">{amt} TON
+                    className="min-h-[44px] py-2 rounded-xl border border-xvn-silver/20 text-xs font-semibold text-gray-300 hover:border-xvn-teal/45 btn-press">{amt} TON
                   </button>
                 ))}
               </div>
@@ -707,7 +714,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
             type="button"
             onClick={handleDeposit}
             disabled={submitting || !connected || amountNum <= 0 || (mode === 'plans' && !selectedPlan) || (mode === 'custom' && amountNum < MIN_CUSTOM_DEPOSIT)}
-            className="w-full min-h-[50px] py-4 rounded-2xl font-bold text-base btn-press btn-aurevix-primary disabled:opacity-50 mb-3"
+            className="w-full min-h-[50px] py-4 rounded-2xl font-bold text-base btn-press btn-xvn-primary disabled:opacity-50 mb-3"
           >
             {submitting ? (
               <span className="flex items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /> {t.sending_transaction}</span>
@@ -730,8 +737,8 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
           {/* Receiving TON Endpoint & QR Presenter */}
           <div className="rounded-3xl border xvn-hairline-border p-5 xvn-stage-spotlight">
             <div className="flex items-center gap-2 mb-3">
-              <QrCode size={16} className="text-aurevix-sky shrink-0" />
-              <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-aurevix-sky">
+              <QrCode size={16} className="text-xvn-volt shrink-0" />
+              <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-xvn-volt">
                 {copy.dep_address_title}
               </h2>
             </div>
@@ -739,16 +746,16 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
             {receivingAddress ? (
               <div className="space-y-3">
                 {qrDataUrl && (
-                  <div className="bg-white p-2.5 rounded-2xl w-fit mx-auto border border-aurevix-silver/20">
+                  <div className="bg-white p-2.5 rounded-2xl w-fit mx-auto shadow-sm">
                     <img src={qrDataUrl} alt={copy.dep_address_title} className="w-36 h-36 block" />
                   </div>
                 )}
-                <div className="rounded-xl border xvn-hairline-border bg-navy-300/60 px-3 py-2.5 flex items-center justify-between gap-2">
+                <div className="border-y xvn-hairline-border py-2.5 flex items-center justify-between gap-2">
                   <span className="font-mono text-[11px] text-white break-all">{receivingAddress}</span>
                   <button
                     type="button"
                     onClick={() => void handleCopyReceiving()}
-                    className="p-2 rounded-lg text-aurevix-sky hover:bg-aurevix-electric/10 shrink-0 btn-press"
+                    className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-xvn-volt hover:bg-xvn-teal/10 shrink-0 btn-press"
                     aria-label={t.copy}
                   >
                     {receivingAddressCopied ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
@@ -765,7 +772,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
           {amountNum > 0 && (
             <div className="rounded-3xl border xvn-hairline-border p-5">
               <div className="xvn-divide-hairline">
-                {selectedPlan && <div className="py-2 flex justify-between gap-3 text-xs"><span className="text-gray-500 shrink-0">{t.plan}</span><span className="text-white text-right break-words font-semibold">{getPlanName(selectedPlan.name, lang)}</span></div>}
+                {selectedPlan && <div className="py-2 flex justify-between gap-3 text-xs"><span className="text-gray-500 shrink-0">{t.plan}</span><span className="text-white text-right break-words font-semibold">{getNodeTierName(selectedPlan.name, lang)}</span></div>}
                 <div className="py-2 flex justify-between gap-3 text-xs"><span className="text-gray-500 shrink-0">{t.amount}</span><span className="text-white text-right tabular-nums font-semibold">{formatBalance(amountNum)} TON</span></div>
                 <div className="py-2 flex justify-between gap-3 text-xs"><span className="text-gray-500 shrink-0">{t.network}</span><span className="text-white text-right">{t.ton_blockchain}</span></div>
                 <div className="py-2 flex justify-between gap-3 text-xs"><span className="text-gray-500 shrink-0">{t.verification}</span><span className="text-emerald-400 text-right">{t.on_chain_auto}</span></div>
@@ -778,7 +785,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400 mb-2">{t.deposit_history}</p>
             {historyLoading && history.length === 0 ? (
               <div className="py-6 text-center border-y xvn-hairline-border">
-                <Loader2 size={18} className="text-aurevix-sky animate-spin mx-auto mb-1.5" />
+                <Loader2 size={18} className="text-xvn-volt animate-spin mx-auto mb-1.5" />
                 <p className="text-xs text-gray-500">{t.loading}</p>
               </div>
             ) : historyError && history.length === 0 ? (
@@ -788,7 +795,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
                 <button
                   type="button"
                   onClick={() => void loadHistory(false, true)}
-                  className="btn-aurevix-primary px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 btn-press"
+                  className="btn-xvn-primary min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 btn-press"
                 >
                   <RefreshCw size={12} /> {t.retry}
                 </button>

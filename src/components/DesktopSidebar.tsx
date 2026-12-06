@@ -13,6 +13,7 @@ import {
   HelpCircle,
   HeadphonesIcon,
   Settings,
+  ChevronRight,
 } from 'lucide-react';
 import { haptic } from '@/lib/telegram';
 import { useLanguage } from '@/hooks/useLanguage';
@@ -76,16 +77,16 @@ export function DesktopSidebar({
         aria-current={active ? 'page' : undefined}
         className={`flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2 text-left text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150 ${
           active
-            ? 'bg-aurevix-electric/15 text-aurevix-sky font-semibold'
-            : 'text-gray-400 hover:bg-white/[0.04] hover:text-gray-200'
+            ? 'bg-xvn-teal/15 text-xvn-volt font-semibold border border-xvn-teal/25'
+            : 'text-gray-400 hover:bg-white/[0.04] hover:text-gray-200 border border-transparent'
         }`}
       >
         <span className="flex items-center gap-3 min-w-0">
-          <Icon size={17} strokeWidth={active ? 2.2 : 1.75} className={active ? 'text-aurevix-electric shrink-0' : 'shrink-0'} />
+          <Icon size={17} strokeWidth={active ? 2.2 : 1.75} className={active ? 'text-xvn-teal shrink-0' : 'shrink-0'} />
           <span className="truncate">{item.label}</span>
         </span>
         {active && (
-          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-aurevix-electric shrink-0" />
+          <ChevronRight size={14} className="text-xvn-volt shrink-0" />
         )}
       </button>
     );
