@@ -25,7 +25,7 @@ Deno.serve(async (req: Request) => {
 
     const update = await req.json().catch(() => null) as {
       message?: {
-        chat?: { id?: number };
+        chat?: { id?: number; type?: string };
         text?: string;
       };
       chat_join_request?: {
@@ -103,16 +103,49 @@ Deno.serve(async (req: Request) => {
       return response({ ok: true });
     }
     const chatId = update.message?.chat?.id;
-    const messageParts = update.message?.text?.trim().split(/\s+/) ?? [];
+    const chatType = update.message?.chat?.type;
+    const trimmedText = update.message?.text?.trim() ?? '';
+    const messageParts = trimmedText ? trimmedText.split(/\s+/) : [];
     const command = messageParts[0]?.split('@', 1)[0].toLowerCase();
     const referralPayload = messageParts[1]?.match(/^ref_[A-Za-z0-9_-]{1,64}$/)?.[0];
 
-    if (!chatId || (command !== '/start' && command !== '/restart')) {
+    if (!chatId) {
       return response({ ok: true });
     }
 
     const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
     const appUrl = getAppUrl();
+
+    if (command !== '/start' && command !== '/restart') {
+      const isPrivateChat = chatType === 'private' || (!chatType && chatId > 0);
+      if (!isPrivateChat || !trimmedText || !botToken || !appUrl) {
+        return response({ ok: true });
+      }
+      try {
+        await fetchWithTimeout(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: chatId,
+            text: [
+              '👋 <b>Welcome to AUREVIX</b>',
+              '',
+              'Tap below to open the AUREVIX Mini App for mining, rewards, tasks, and Support.',
+            ].join('\n'),
+            parse_mode: 'HTML',
+            reply_markup: {
+              inline_keyboard: [[
+                { text: 'Open AUREVIX', web_app: { url: new URL(`${appUrl}/`).toString() } },
+              ]],
+            },
+          }),
+        }, 8000);
+      } catch (fallbackErr) {
+        console.error('Telegram fallback reply failed:', fallbackErr);
+      }
+      return response({ ok: true });
+    }
+
     if (!botToken || !appUrl) {
       console.error('Telegram welcome message could not be sent: bot token or APP_URL unavailable');
       return response({ error: 'Telegram service unavailable' }, 500);

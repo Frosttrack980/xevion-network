@@ -180,14 +180,12 @@ Deno.serve(async (req: Request) => {
       const replyMarkup = supportReplyInlineKeyboard();
       const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
       if (botToken) {
-        const telegramApiUrl = `https://api.telegram.org/bot${botToken}/${message.telegram_message_id ? 'editMessageText' : 'sendMessage'}`;
-
-        try {
-          const tgResponse = await fetchWithTimeout(telegramApiUrl, {
+        const sendTelegramMessage = async (method: 'sendMessage' | 'editMessageText') => {
+          const tgResponse = await fetchWithTimeout(`https://api.telegram.org/bot${botToken}/${method}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              ...(message.telegram_message_id
+              ...(method === 'editMessageText' && message.telegram_message_id
                 ? { chat_id: message.tg_id, message_id: message.telegram_message_id }
                 : { chat_id: message.tg_id }),
               text: supportReplyTelegramText(),
@@ -195,13 +193,49 @@ Deno.serve(async (req: Request) => {
               ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
             }),
           }, 8000);
+          return await tgResponse.json().catch(() => null) as {
+            ok?: boolean;
+            description?: string;
+            result?: { message_id?: unknown };
+          } | null;
+        };
 
-          const tgData = await tgResponse.json().catch(() => null);
-          if (tgData?.ok) {
-            telegramSent = true;
-            telegramMessageId = typeof tgData.result?.message_id === 'number' ? tgData.result.message_id : message.telegram_message_id ?? null;
+        try {
+          if (message.telegram_message_id) {
+            const editData = await sendTelegramMessage('editMessageText');
+            const editDescription = typeof editData?.description === 'string' ? editData.description.toLowerCase() : '';
+            const messageWasUnchanged = editDescription.includes('message is not modified');
+            const canFallbackToSend = !editData?.ok && !messageWasUnchanged && (
+              editDescription.includes('message to edit not found') ||
+              editDescription.includes('message_id_invalid') ||
+              editDescription.includes("message can't be edited") ||
+              editDescription.includes('message is too old')
+            );
+
+            if (editData?.ok || messageWasUnchanged) {
+              telegramSent = true;
+              telegramMessageId = typeof editData?.result?.message_id === 'number'
+                ? editData.result.message_id
+                : message.telegram_message_id;
+            } else if (canFallbackToSend) {
+              const sendData = await sendTelegramMessage('sendMessage');
+              if (sendData?.ok) {
+                telegramSent = true;
+                telegramMessageId = typeof sendData.result?.message_id === 'number' ? sendData.result.message_id : null;
+              } else {
+                telegramWarning = `Telegram send failed: ${sendData?.description || 'Unknown error'}. Reply saved in-app only.`;
+              }
+            } else {
+              telegramWarning = `Telegram send failed: ${editData?.description || 'Unknown error'}. Reply saved in-app only.`;
+            }
           } else {
-            telegramWarning = `Telegram send failed: ${tgData?.description || 'Unknown error'}. Reply saved in-app only.`;
+            const sendData = await sendTelegramMessage('sendMessage');
+            if (sendData?.ok) {
+              telegramSent = true;
+              telegramMessageId = typeof sendData.result?.message_id === 'number' ? sendData.result.message_id : null;
+            } else {
+              telegramWarning = `Telegram send failed: ${sendData?.description || 'Unknown error'}. Reply saved in-app only.`;
+            }
           }
         } catch (tgErr) {
           telegramWarning = `Telegram send failed: ${tgErr instanceof Error ? tgErr.message : 'Request timed out'}. Reply saved in-app only.`;
@@ -287,7 +321,7 @@ Deno.serve(async (req: Request) => {
 
         const { data: message, error: fetchError } = await supabase
           .from('support_messages')
-          .select('telegram_message_id, tg_id')
+          .select('telegram_message_id, tg_id, profile_id')
           .eq('id', messageId)
           .maybeSingle();
         if (fetchError || !message) return jsonResponse({ error: 'Support message not found' }, 404);
@@ -323,6 +357,9 @@ Deno.serve(async (req: Request) => {
 
         const { error } = await supabase.from('support_messages').update({ admin_reply: normalizedReplyText, replied_at: new Date().toISOString(), status: 'answered' }).eq('id', messageId);
         if (error) return jsonResponse({ error: 'Reply could not be edited' }, 500);
+        await broadcastSupportEvent(supabase, message.profile_id, 'support:replied', {
+          support_message_id: messageId,
+        });
         return jsonResponse({ success: true, warning: telegramWarning });
       }
 

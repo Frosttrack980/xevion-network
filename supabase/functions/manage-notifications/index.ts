@@ -28,7 +28,7 @@ import {
 
 const allowedTypes = new Set(['info', 'success', 'reward', 'support']);
 
-type NotificationRecipient = { id: string; tg_id: number | null };
+type NotificationRecipient = { id: string; tg_id: number | null; notifications_enabled?: boolean | null };
 type ExistingNotificationRow = { id: string; profile_id: string; telegram_message_id: number | null };
 
 type AnnouncementBody = {
@@ -393,6 +393,55 @@ async function ensureBatchNotificationRows(
   return { existingRows: [], newlyInsertedCount: 0, error: 'Could not deliver notification' };
 }
 
+async function fetchAllCampaignNotificationsForTelegram(
+  supabase: ServiceClient,
+  campaignId: string,
+  onlyActive: boolean,
+): Promise<Array<{ id: string; profile_id: string; telegram_message_id: number | null }>> {
+  const PAGE_SIZE = 1000;
+  const rows: Array<{ id: string; profile_id: string; telegram_message_id: number | null }> = [];
+  let offset = 0;
+  while (true) {
+    let query = supabase
+      .from('notifications')
+      .select('id, profile_id, telegram_message_id')
+      .eq('campaign_id', campaignId)
+      .not('telegram_message_id', 'is', null);
+    if (onlyActive) {
+      query = query.is('recalled_at', null);
+    }
+    const { data, error } = await query
+      .order('id', { ascending: true })
+      .range(offset, offset + PAGE_SIZE - 1);
+    if (error) throw error;
+    const batch = (data ?? []) as Array<{ id: string; profile_id: string; telegram_message_id: number | null }>;
+    rows.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
+    offset += PAGE_SIZE;
+  }
+  return rows;
+}
+
+async function fetchProfileTgIdsMap(
+  supabase: ServiceClient,
+  profileIds: readonly string[],
+): Promise<Map<string, number | null>> {
+  const uniqueIds = [...new Set(profileIds.filter(Boolean))];
+  const map = new Map<string, number | null>();
+  for (let i = 0; i < uniqueIds.length; i += 200) {
+    const chunk = uniqueIds.slice(i, i + 200);
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, tg_id')
+      .in('id', chunk);
+    if (error) throw error;
+    for (const profile of data ?? []) {
+      map.set(profile.id as string, (profile.tg_id as number | null) ?? null);
+    }
+  }
+  return map;
+}
+
 async function sendAnnouncementTelegramMessages(
   supabase: ServiceClient,
   announcement: Pick<ValidatedAnnouncement, 'title' | 'message'>,
@@ -413,7 +462,7 @@ async function sendAnnouncementTelegramMessages(
     const chunkStartedAt = Date.now();
     const chunk = deliveries.slice(i, i + NOTIFICATION_TELEGRAM_PACE_SIZE);
     await runWithConcurrency(chunk, NOTIFICATION_TELEGRAM_CONCURRENCY, async ({ recipient, notificationId }) => {
-      if (!recipient.tg_id) return;
+      if (!recipient.tg_id || recipient.notifications_enabled === false) return;
       const post = () => fetchWithTimeout(telegramApiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -517,21 +566,27 @@ async function sendAnnouncementTelegramMessages(
           if (typeof count === 'number') totalRecipientsEstimate = count;
         }
 
-        let query = supabase
-          .from('profiles')
-          .select('id, tg_id')
-          .order('id', { ascending: true })
-          .limit(NOTIFICATION_BATCH_SIZE + 1);
-        if (afterId !== null) {
-          query = query.gt('id', afterId);
+        const runBatchProfileQuery = async (includeNotifPref: boolean) => {
+          let query = supabase
+            .from('profiles')
+            .select(includeNotifPref ? 'id, tg_id, notifications_enabled' : 'id, tg_id')
+            .order('id', { ascending: true })
+            .limit(NOTIFICATION_BATCH_SIZE + 1);
+          if (afterId !== null) {
+            query = query.gt('id', afterId);
+          }
+          return await query;
+        };
+        let batchProfilesRes = await runBatchProfileQuery(true);
+        if (batchProfilesRes.error?.code === '42703') {
+          batchProfilesRes = await runBatchProfileQuery(false);
         }
-        const { data: fetchedProfiles, error: profilesError } = await query;
-        if (profilesError) {
+        if (batchProfilesRes.error) {
           return response({ error: 'Could not load recipients' }, 500);
         }
 
         const { rows: recipients, hasMore, nextCursor } = sliceKeysetBatchPage(
-          (fetchedProfiles ?? []) as NotificationRecipient[],
+          (batchProfilesRes.data ?? []) as NotificationRecipient[],
           NOTIFICATION_BATCH_SIZE,
         );
 
@@ -572,6 +627,9 @@ async function sendAnnouncementTelegramMessages(
           existingRows,
           announcement.deliveryChannel,
         );
+        const enabledTelegramRecipients = telegramRecipientsToSend.filter(
+          (delivery) => delivery.recipient.notifications_enabled !== false,
+        );
 
         let telegramSentCount = 0;
         let telegramFailureCount = 0;
@@ -582,14 +640,14 @@ async function sendAnnouncementTelegramMessages(
           const telegramResult = await sendAnnouncementTelegramMessages(
             supabase,
             announcement,
-            telegramRecipientsToSend,
+            enabledTelegramRecipients,
             botToken,
             appUrl,
           );
           telegramSentCount = telegramResult.telegramSentCount;
           telegramFailureCount = telegramResult.telegramFailureCount;
         } else if (announcement.deliveryChannel !== 'bot') {
-          telegramFailureCount = telegramRecipientsToSend.length;
+          telegramFailureCount = enabledTelegramRecipients.length;
         }
 
         const { count: totalCampaignRecipientCount } = await supabase
@@ -624,18 +682,35 @@ async function sendAnnouncementTelegramMessages(
 
       let recipients: NotificationRecipient[] = [];
       if (announcement.targetType === 'specific') {
-        const { data: target } = await supabase.from('profiles').select('id, tg_id').eq('id', announcement.targetProfileId).maybeSingle();
-        if (!target) return response({ error: 'Target user not found' }, 404);
-        recipients = [target];
+        let targetRes = await supabase
+          .from('profiles')
+          .select('id, tg_id, notifications_enabled')
+          .eq('id', announcement.targetProfileId)
+          .maybeSingle();
+        if (targetRes.error?.code === '42703') {
+          targetRes = await supabase
+            .from('profiles')
+            .select('id, tg_id')
+            .eq('id', announcement.targetProfileId)
+            .maybeSingle();
+        }
+        if (targetRes.error) return response({ error: 'Could not load recipient' }, 500);
+        if (!targetRes.data) return response({ error: 'Target user not found' }, 404);
+        recipients = [targetRes.data as NotificationRecipient];
       } else {
         const PAGE_SIZE = 1000;
         let offset = 0;
+        let includeNotifPref = true;
         while (true) {
           const { data: profiles, error } = await supabase
             .from('profiles')
-            .select('id, tg_id')
+            .select(includeNotifPref ? 'id, tg_id, notifications_enabled' : 'id, tg_id')
             .order('id', { ascending: true })
             .range(offset, offset + PAGE_SIZE - 1);
+          if (error?.code === '42703' && includeNotifPref) {
+            includeNotifPref = false;
+            continue;
+          }
           if (error) return response({ error: 'Could not load recipients' }, 500);
           const batch = (profiles ?? []) as NotificationRecipient[];
           recipients.push(...batch);
@@ -689,7 +764,7 @@ async function sendAnnouncementTelegramMessages(
       const appUrl = getAppUrl();
       if (announcement.deliveryChannel !== 'bot' && botToken) {
         const eligibleDeliveries = recipients
-          .filter((recipient) => Boolean(recipient.tg_id))
+          .filter((recipient) => Boolean(recipient.tg_id) && recipient.notifications_enabled !== false)
           .map((recipient) => ({
             recipient,
             notificationId: notificationIdByProfileId.get(recipient.id),
@@ -704,7 +779,9 @@ async function sendAnnouncementTelegramMessages(
         telegramSentCount = telegramResult.telegramSentCount;
         telegramFailureCount = telegramResult.telegramFailureCount;
       } else if (announcement.deliveryChannel !== 'bot') {
-        telegramFailureCount = recipients.filter((recipient) => Boolean(recipient.tg_id)).length;
+        telegramFailureCount = recipients.filter(
+          (recipient) => Boolean(recipient.tg_id) && recipient.notifications_enabled !== false,
+        ).length;
       }
 
       await supabase.from('notification_audit_log').insert({ campaign_id: campaign.id, action: 'sent', actor_label: 'Admin', new_title: announcement.title, new_message: announcement.message });
@@ -727,22 +804,17 @@ async function sendAnnouncementTelegramMessages(
       if (req.method === 'DELETE') {
         if (campaign.status === 'recalled') return response({ success: true });
 
-        const { data: campaignNotifications } = await supabase
-          .from('notifications')
-          .select('id, profile_id, telegram_message_id')
-          .eq('campaign_id', campaignId)
-          .not('telegram_message_id', 'is', null);
-        const profileIds = (campaignNotifications ?? []).map((notification) => notification.profile_id);
-        const { data: profiles } = profileIds.length > 0
-          ? await supabase.from('profiles').select('id, tg_id').in('id', profileIds)
-          : { data: [] };
-        const telegramRecipients = new Map((profiles ?? []).map((profile) => [profile.id, profile.tg_id]));
+        const campaignNotifications = await fetchAllCampaignNotificationsForTelegram(supabase, campaignId, false);
+        const telegramRecipients = await fetchProfileTgIdsMap(
+          supabase,
+          campaignNotifications.map((notification) => notification.profile_id),
+        );
         let telegramDeletedCount = 0;
         let telegramFailureCount = 0;
         const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
         if (botToken) {
           const telegramApiUrl = `https://api.telegram.org/bot${botToken}/deleteMessage`;
-          await runWithConcurrency(campaignNotifications ?? [], 10, async (notification) => {
+          await runWithConcurrency(campaignNotifications, 10, async (notification) => {
             const tgId = telegramRecipients.get(notification.profile_id);
             if (!tgId || !notification.telegram_message_id) return;
             try {
@@ -759,7 +831,7 @@ async function sendAnnouncementTelegramMessages(
             }
           });
         } else {
-          telegramFailureCount = campaignNotifications?.length ?? 0;
+          telegramFailureCount = campaignNotifications.length;
         }
 
         const { error } = await supabase.from('notification_campaigns').update({ status: 'recalled', updated_at: new Date().toISOString() }).eq('id', campaignId);
@@ -776,24 +848,18 @@ async function sendAnnouncementTelegramMessages(
       if (error) return response({ error: 'Could not edit notification' }, 500);
       await supabase.from('notifications').update({ title, message }).eq('campaign_id', campaignId).is('recalled_at', null);
 
-      const { data: campaignNotifications } = await supabase
-        .from('notifications')
-        .select('profile_id, telegram_message_id')
-        .eq('campaign_id', campaignId)
-        .not('telegram_message_id', 'is', null)
-        .is('recalled_at', null);
-      const profileIds = (campaignNotifications ?? []).map((notification) => notification.profile_id);
-      const { data: profiles } = profileIds.length > 0
-        ? await supabase.from('profiles').select('id, tg_id').in('id', profileIds)
-        : { data: [] };
-      const telegramRecipients = new Map((profiles ?? []).map((profile) => [profile.id, profile.tg_id]));
+      const campaignNotifications = await fetchAllCampaignNotificationsForTelegram(supabase, campaignId, true);
+      const telegramRecipients = await fetchProfileTgIdsMap(
+        supabase,
+        campaignNotifications.map((notification) => notification.profile_id),
+      );
       let telegramUpdatedCount = 0;
       let telegramFailureCount = 0;
       const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
       const appUrl = getAppUrl();
       if (botToken) {
         const telegramApiUrl = `https://api.telegram.org/bot${botToken}/editMessageText`;
-        await runWithConcurrency(campaignNotifications ?? [], 10, async (notification) => {
+        await runWithConcurrency(campaignNotifications, 10, async (notification) => {
           const tgId = telegramRecipients.get(notification.profile_id);
           if (!tgId || !notification.telegram_message_id) return;
           try {
@@ -815,14 +881,15 @@ async function sendAnnouncementTelegramMessages(
               }),
             }, 8000);
             const telegramData = await telegramResponse.json().catch(() => null);
-            if (telegramData?.ok) telegramUpdatedCount += 1;
+            const telegramDescription = typeof telegramData?.description === 'string' ? telegramData.description.toLowerCase() : '';
+            if (telegramData?.ok || telegramDescription.includes('message is not modified')) telegramUpdatedCount += 1;
             else telegramFailureCount += 1;
           } catch {
             telegramFailureCount += 1;
           }
         });
       } else {
-        telegramFailureCount = campaignNotifications?.length ?? 0;
+        telegramFailureCount = campaignNotifications.length;
       }
 
       await supabase.from('notification_audit_log').insert({ campaign_id: campaignId, action: 'edited', actor_label: 'Admin', old_title: campaign.title, old_message: campaign.message, new_title: title, new_message: message });

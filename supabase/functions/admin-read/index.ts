@@ -69,6 +69,26 @@ async function sumPaginatedPaidWithdrawals(supabase: ReturnType<typeof createCli
   return totalWithdrawn;
 }
 
+async function sumPaginatedBonusSpinGrants(supabase: ReturnType<typeof createClient>): Promise<number> {
+  let offset = 0;
+  let totalGranted = 0;
+  while (true) {
+    const { data, error } = await supabase
+      .from('bonus_spin_grants')
+      .select('amount')
+      .order('id', { ascending: true })
+      .range(offset, offset + STATS_PAGE_SIZE - 1);
+    if (error) throw error;
+    const rows = data ?? [];
+    for (const row of rows) {
+      totalGranted += Number(row.amount || 0);
+    }
+    if (rows.length < STATS_PAGE_SIZE) break;
+    offset += STATS_PAGE_SIZE;
+  }
+  return totalGranted;
+}
+
 async function sumPaginatedSpinHistoryTotals(supabase: ReturnType<typeof createClient>) {
   let offset = 0;
   let totalAwarded = 0;
@@ -279,7 +299,7 @@ Deno.serve(async (req: Request) => {
       ] = await Promise.all([
         supabase.from('profiles').select('id', { count: 'exact', head: true }),
         supabase.from('deposit_verifications').select('id', { count: 'exact', head: true }).in('status', ['pending', 'review']),
-        supabase.from('withdrawal_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+        supabase.from('withdrawal_requests').select('id', { count: 'exact', head: true }).in('status', ['pending', 'approved']),
         supabase.from('user_plans').select('id', { count: 'exact', head: true }).eq('is_active', true),
         walletRequirement.required
           ? countQualifiedReferrals(supabase).then((count) => ({ count, error: null }))
@@ -369,15 +389,16 @@ Deno.serve(async (req: Request) => {
     }
 
     if (resource === 'bonus-spin-grants') {
-      const [{ data: grants, error }, { data: allGrantAmounts, error: totalsError }] = await Promise.all([
+      const [grantsResult, totalGrantedAllTime] = await Promise.all([
         supabase
           .from('bonus_spin_grants')
           .select('id, profile_id, amount, remaining, reason, granted_by, granted_at, is_active, status, claim_deadline, usage_expiry_seconds, claimed_at, expires_at, used_count, profile:profiles!profile_id(id, username, first_name, tg_id, bonus_spins, plan_id)')
           .order('granted_at', { ascending: false })
           .limit(200),
-        supabase.from('bonus_spin_grants').select('amount').limit(100000),
+        sumPaginatedBonusSpinGrants(supabase),
       ]);
-      if (error || totalsError) return response({ error: 'Could not load bonus spin grants' }, 500);
+      const { data: grants, error } = grantsResult;
+      if (error) return response({ error: 'Could not load bonus spin grants' }, 500);
       const planIds = [...new Set((grants ?? []).map((row: BonusGrantRow) => row.profile?.plan_id).filter(Boolean))] as string[];
       const { data: plans } = planIds.length
         ? await supabase.from('investment_plans').select('id, name').in('id', planIds)
@@ -390,7 +411,7 @@ Deno.serve(async (req: Request) => {
             ? { ...row.profile, plan_name: row.profile.plan_id ? planMap[row.profile.plan_id] ?? null : null }
             : null,
         })),
-        totalGrantedAllTime: (allGrantAmounts ?? []).reduce((sum, row) => sum + Number(row.amount ?? 0), 0),
+        totalGrantedAllTime,
       });
     }
 

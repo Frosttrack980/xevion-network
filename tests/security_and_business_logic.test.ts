@@ -7323,3 +7323,82 @@ describe('Bonus Spins Telegram timezone tracking, old-message updates, ownership
     expect(miningRateAwaitIdx).toBeGreaterThan(syncScheduleIdx);
   });
 });
+
+describe('Final bot and admin dashboard audit fixes', () => {
+  test('reply-support broadcasts support:replied on edit_reply and falls back to sendMessage when editMessageText cannot edit', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const replySupportSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/reply-support/index.ts'),
+      'utf8',
+    );
+
+    expect(replySupportSrc).toContain(".select('telegram_message_id, tg_id, profile_id')");
+    expect(replySupportSrc).toContain("editDescription.includes('message to edit not found')");
+    expect(replySupportSrc).toContain("editDescription.includes('message is not modified')");
+    expect(replySupportSrc).toContain("sendTelegramMessage('sendMessage')");
+    const editReplyStart = replySupportSrc.indexOf("if (action === 'edit_reply')");
+    const editReplyBroadcastIdx = replySupportSrc.indexOf("broadcastSupportEvent(supabase, message.profile_id, 'support:replied'", editReplyStart);
+    expect(editReplyStart).toBeGreaterThan(-1);
+    expect(editReplyBroadcastIdx).toBeGreaterThan(editReplyStart);
+  });
+
+  test('manage-notifications respects notifications_enabled on Telegram sends and paginates PATCH/DELETE lookups', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const manageNotificationsSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/manage-notifications/index.ts'),
+      'utf8',
+    );
+
+    expect(manageNotificationsSrc).toContain('notifications_enabled !== false');
+    expect(manageNotificationsSrc).toContain('recipient.notifications_enabled === false');
+    expect(manageNotificationsSrc).toContain('fetchAllCampaignNotificationsForTelegram');
+    expect(manageNotificationsSrc).toContain('fetchProfileTgIdsMap');
+    expect(manageNotificationsSrc).toContain("telegramDescription.includes('message is not modified')");
+  });
+
+  test('telegram-webhook replies with Open AUREVIX button in private chats for unrecognized commands/messages', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const webhookSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/telegram-webhook/index.ts'),
+      'utf8',
+    );
+
+    expect(webhookSrc).toContain("const isPrivateChat = chatType === 'private' || (!chatType && chatId > 0);");
+    expect(webhookSrc).toContain("if (!isPrivateChat || !trimmedText || !botToken || !appUrl)");
+    expect(webhookSrc).toContain("Tap below to open the AUREVIX Mini App for mining, rewards, tasks, and Support.");
+  });
+
+  test('admin-read counts pending and approved withdrawals in stats and paginates bonus-spin-grants all-time totals', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const adminReadSrc = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/functions/admin-read/index.ts'),
+      'utf8',
+    );
+
+    expect(adminReadSrc).toContain(".in('status', ['pending', 'approved'])");
+    expect(adminReadSrc).toContain('sumPaginatedBonusSpinGrants(supabase)');
+    expect(adminReadSrc).not.toContain(".from('bonus_spin_grants').select('amount').limit(100000)");
+  });
+
+  test('adminApi and AdminScreen surface load errors, show edit-reply errors in modal, and run deposit retries non-blocking', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const adminApiSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/adminApi.ts'), 'utf8');
+    const adminScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/AdminScreen.tsx'), 'utf8');
+
+    expect(adminApiSrc).toContain('fetchAdminDepositsResult');
+    expect(adminApiSrc).toContain('fetchAdminWithdrawalsResult');
+    expect(adminApiSrc).toContain('fetchAdminSupportMessagesResult');
+    expect(adminScreenSrc).toContain('fetchAdminDepositsResult(filter)');
+    expect(adminScreenSrc).toContain('fetchAdminWithdrawalsResult(filter)');
+    expect(adminScreenSrc).toContain('fetchAdminSupportMessagesResult(filter)');
+    expect(adminScreenSrc).toContain('editReplyError');
+    expect(adminScreenSrc).toContain('historyError');
+    expect(adminScreenSrc).not.toContain("if (filter === 'all' || filter === 'pending') await retryAdminPendingDeposits();");
+  });
+});
+

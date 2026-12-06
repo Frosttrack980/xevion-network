@@ -9,9 +9,9 @@ import {
 } from 'lucide-react';
 import {
   getAdminSecret, setAdminSecret, clearAdminSecret, configureTelegramBot, fetchTelegramStatus,
-  fetchAdminStats, fetchAdminUsers, fetchAdminUsersPage, fetchAdminUserDetailResult, fetchAdminDeposits, retryAdminPendingDeposits,
+  fetchAdminStats, fetchAdminUsers, fetchAdminUsersPage, fetchAdminUserDetailResult, fetchAdminDepositsResult, retryAdminPendingDeposits,
   confirmAdminDeposit, failAdminDeposit,
-  fetchAdminWithdrawals, fetchAdminTransactionsPage, fetchAdminTasks, fetchAdminTasksResult, createAdminTask, updateAdminTask,
+  fetchAdminWithdrawalsResult, fetchAdminTransactionsPage, fetchAdminTasks, fetchAdminTasksResult, createAdminTask, updateAdminTask,
   fetchAdminReferrals, fetchAdminPlans, fetchAdminUserPlans, updateAdminPlan,
   fetchAdminSpinHistoryPage, fetchAdminSpinPrizes, updateAdminSpinProbabilities,
   processWithdrawalAction, setUserBanStatus, verifyAdminSecret,
@@ -20,7 +20,7 @@ import {
   sendBonusSpins, revokeBonusSpins, fetchBonusSpinGrants, fetchBonusSpinUsersSummary,
   type BonusSpinGrant, type BonusSpinUserSummary, type BonusSpinGrantsForUser,
   fetchBannedUsers, type BannedUser,
-  fetchAdminSupportMessages, replyToSupportMessage, editSupportMessageReply, deleteSupportMessageReply,
+  fetchAdminSupportMessagesResult, replyToSupportMessage, editSupportMessageReply, deleteSupportMessageReply,
   fetchDepositSettings, updateDepositSettings, validateTonAddress, fetchDepositAddressAuditLog,
   fetchWithdrawalSettings, updateFreeWithdrawal, updateShowNextPlanUpgradeRequirement, updateTaskCompletionRequirement, updateTaskUpgradeRequirement, updateMinimumWithdrawal, updateUserFreeWithdrawalOverride,
   fetchReferralSettings, updateReferralWalletConnectionRequirement,
@@ -3383,15 +3383,35 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
   const [depositNotice, setDepositNotice] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const loadVersionRef = useRef(0);
+
+  const load = useCallback(async (runBackgroundRetry = true) => {
+    const version = ++loadVersionRef.current;
     setLoading(true);
-    if (filter === 'all' || filter === 'pending') await retryAdminPendingDeposits();
-    const data = await fetchAdminDeposits(filter);
-    setDeposits(data);
+    setDepositNotice(null);
+    const result = await fetchAdminDepositsResult(filter);
+    if (loadVersionRef.current !== version) return;
+    if (result.error) {
+      setDeposits([]);
+      setDepositNotice({ type: 'error', message: result.error });
+    } else {
+      setDeposits(result.deposits);
+    }
     setLoading(false);
+
+    if (runBackgroundRetry && !result.error && (filter === 'all' || filter === 'pending')) {
+      void retryAdminPendingDeposits().then(async ({ error: retryError, results }) => {
+        if (loadVersionRef.current !== version || retryError) return;
+        const anyUpdated = (results ?? []).some((row) => row.status !== 'pending');
+        if (!anyUpdated) return;
+        const latest = await fetchAdminDepositsResult(filter);
+        if (loadVersionRef.current !== version || latest.error) return;
+        setDeposits(latest.deposits);
+      });
+    }
   }, [filter]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(true); }, [load]);
 
   const handleCopy = async (value: string, field: string) => {
     if (!value) return;
@@ -3644,8 +3664,14 @@ function WithdrawalsTab({ onUserOpen }: { onUserOpen: (profileId: string) => voi
 
   const load = useCallback(async () => {
     setLoading(true);
-    const data = await fetchAdminWithdrawals(filter);
-    setWithdrawals(data);
+    setWithdrawalNotice(null);
+    const result = await fetchAdminWithdrawalsResult(filter);
+    if (result.error) {
+      setWithdrawals([]);
+      setWithdrawalNotice({ type: 'error', message: result.error });
+    } else {
+      setWithdrawals(result.withdrawals);
+    }
     setLoading(false);
   }, [filter]);
 
@@ -5731,13 +5757,20 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
   const [editReplyText, setEditReplyText] = useState('');
   const [sending, setSending] = useState(false);
   const [replyResult, setReplyResult] = useState<{ type: NoticeSeverity; message: string } | null>(null);
+  const [editReplyError, setEditReplyError] = useState<string | null>(null);
   const [supportNotice, setSupportNotice] = useState<{ type: NoticeSeverity; message: string } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const data = await fetchAdminSupportMessages(filter);
-    setMessages(data);
+    setSupportNotice(null);
+    const result = await fetchAdminSupportMessagesResult(filter);
+    if (result.error) {
+      setMessages([]);
+      setSupportNotice({ type: 'error', message: result.error });
+    } else {
+      setMessages(result.messages);
+    }
     setLoading(false);
   }, [filter]);
 
@@ -5768,14 +5801,16 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
   const handleEditReply = async () => {
     if (!editReplyModal || !editReplyText.trim()) return;
     setSending(true);
+    setEditReplyError(null);
     const result = await editSupportMessageReply(editReplyModal.id, editReplyText.trim());
     setSending(false);
     if (result.error) {
-      setSupportNotice({ type: 'error', message: result.error });
+      setEditReplyError(result.error);
       return;
     }
     setEditReplyModal(null);
     setEditReplyText('');
+    setEditReplyError(null);
     const feedback = resolveSupportActionFeedback(result);
     setSupportNotice({
       type: feedback.type,
@@ -5899,7 +5934,11 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
                   )}
                   {msg.admin_reply && (
                     <button
-                      onClick={() => { setEditReplyModal(msg); setEditReplyText((msg.admin_reply ?? '').replace(/\\n/g, '\n')); }}
+                      onClick={() => {
+                        setEditReplyModal(msg);
+                        setEditReplyText((msg.admin_reply ?? '').replace(/\\n/g, '\n'));
+                        setEditReplyError(null);
+                      }}
                       disabled={sending}
                       className="flex-1 min-w-[100px] py-1.5 rounded-lg bg-aurevix-electric/15 border border-aurevix-electric/35 text-aurevix-sky text-xs font-medium btn-press flex items-center justify-center gap-1 disabled:opacity-50"
                     >
@@ -5921,11 +5960,11 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
       )}
 
       {editReplyModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditReplyModal(null)}>
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => { setEditReplyModal(null); setEditReplyError(null); }}>
           <div className="glass-card rounded-2xl p-5 w-full max-w-md" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-bold text-white">Edit Support Reply</h3>
-              <button onClick={() => setEditReplyModal(null)} className="text-gray-400 hover:text-white"><X size={20} /></button>
+              <button onClick={() => { setEditReplyModal(null); setEditReplyError(null); }} className="text-gray-400 hover:text-white"><X size={20} /></button>
             </div>
             <p className="text-xs text-gray-500 mb-3">The in-app reply will be updated. Linked Telegram replies are updated when Telegram allows it.</p>
             <textarea
@@ -5936,8 +5975,13 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
               autoFocus
               className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-gray-600 focus:border-aurevix-electric/60 focus:outline-none resize-none mb-3"
             />
+            {editReplyError && (
+              <div className="mb-3 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                {editReplyError}
+              </div>
+            )}
             <div className="flex gap-2">
-              <button onClick={() => setEditReplyModal(null)} className="flex-1 py-2.5 rounded-xl bg-gray-500/10 border border-gray-500/20 text-gray-400 font-medium text-sm btn-press">Cancel</button>
+              <button onClick={() => { setEditReplyModal(null); setEditReplyError(null); }} className="flex-1 py-2.5 rounded-xl bg-gray-500/10 border border-gray-500/20 text-gray-400 font-medium text-sm btn-press">Cancel</button>
               <button onClick={() => void handleEditReply()} disabled={!editReplyText.trim() || sending} className="flex-1 py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm btn-press disabled:opacity-50">{sending ? 'Saving...' : 'Save Reply'}</button>
             </div>
           </div>
@@ -6084,6 +6128,7 @@ function NotificationsAdminTab() {
   const [editing, setEditing] = useState<NotificationCampaign | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editMessage, setEditMessage] = useState('');
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: NoticeSeverity; message: string } | null>(null);
   const [confirmAction, setConfirmAction] = useState<
     | { kind: 'send'; audience: string }
@@ -6094,8 +6139,14 @@ function NotificationsAdminTab() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setHistoryError(null);
     const result = await fetchNotificationCampaigns();
-    setCampaigns(result.data);
+    if (result.error) {
+      setCampaigns([]);
+      setHistoryError(result.error);
+    } else {
+      setCampaigns(result.data);
+    }
     setLoading(false);
   }, []);
 
@@ -6336,7 +6387,7 @@ function NotificationsAdminTab() {
         )}
         <button onClick={handleSend} disabled={sending || !title.trim() || !message.trim() || (targetType === 'specific' && !selectedUser)} className="w-full py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm disabled:opacity-50">{sending ? (batches.length > 0 && deliveryChannel !== 'bot' ? `Sending... ${sentSoFar} sent` : 'Sending...') : 'Send notification'}</button>
       </div>
-      <div><SectionHeader title="Notification history" count={campaigns.length} />{loading ? <div className="text-center text-gray-500 py-8">Loading...</div> : campaigns.length === 0 ? <EmptyState message="No announcements sent yet" /> : <div className="space-y-2">{campaigns.map((campaign) => <div key={campaign.id} className="glass-card rounded-xl p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-semibold text-white">{campaign.title}</p><p className="text-xs text-gray-400 mt-1 whitespace-pre-wrap">{campaign.message}</p></div><StatusBadge status={campaign.status} /></div><div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 text-[10px] text-gray-500"><span>{campaign.target_type === 'all' ? 'All users' : campaign.target_profile?.username ? `@${campaign.target_profile.username}` : 'Specific user'}</span><span className={`font-semibold px-2 py-0.5 rounded border ${campaign.delivery_channel === 'chat' ? 'bg-aurevix-electric/15 text-aurevix-sky border-aurevix-electric/30' : campaign.delivery_channel === 'bot' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'}`}>{campaign.delivery_channel === 'chat' ? 'Chat only' : campaign.delivery_channel === 'bot' ? 'In-app bot only' : 'In-app bot and chat'}</span><span>{campaign.recipient_count} recipient{campaign.recipient_count === 1 ? '' : 's'}</span><span>{formatDateTime(campaign.created_at)}</span><span>Sent by {campaign.sender_label}</span></div>{campaign.status === 'active' && <div className="flex gap-2 mt-3"><button onClick={() => { setEditing(campaign); setEditTitle(campaign.title); setEditMessage(campaign.message); }} className="flex-1 py-1.5 rounded-lg bg-aurevix-electric/15 border border-aurevix-electric/35 text-aurevix-sky text-xs flex items-center justify-center gap-1"><Edit3 size={12} /> Edit</button><button onClick={() => handleRecall(campaign)} className="flex-1 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-center justify-center gap-1"><Trash2 size={12} /> Recall</button></div>}</div>)}</div>}</div>
+      <div><SectionHeader title="Notification history" count={campaigns.length} />{historyError && <div className="mb-3 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-300">{historyError}</div>}{loading ? <div className="text-center text-gray-500 py-8">Loading...</div> : !historyError && campaigns.length === 0 ? <EmptyState message="No announcements sent yet" /> : campaigns.length === 0 ? null : <div className="space-y-2">{campaigns.map((campaign) => <div key={campaign.id} className="glass-card rounded-xl p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-semibold text-white">{campaign.title}</p><p className="text-xs text-gray-400 mt-1 whitespace-pre-wrap">{campaign.message}</p></div><StatusBadge status={campaign.status} /></div><div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 text-[10px] text-gray-500"><span>{campaign.target_type === 'all' ? 'All users' : campaign.target_profile?.username ? `@${campaign.target_profile.username}` : 'Specific user'}</span><span className={`font-semibold px-2 py-0.5 rounded border ${campaign.delivery_channel === 'chat' ? 'bg-aurevix-electric/15 text-aurevix-sky border-aurevix-electric/30' : campaign.delivery_channel === 'bot' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'}`}>{campaign.delivery_channel === 'chat' ? 'Chat only' : campaign.delivery_channel === 'bot' ? 'In-app bot only' : 'In-app bot and chat'}</span><span>{campaign.recipient_count} recipient{campaign.recipient_count === 1 ? '' : 's'}</span><span>{formatDateTime(campaign.created_at)}</span><span>Sent by {campaign.sender_label}</span></div>{campaign.status === 'active' && <div className="flex gap-2 mt-3"><button onClick={() => { setEditing(campaign); setEditTitle(campaign.title); setEditMessage(campaign.message); }} className="flex-1 py-1.5 rounded-lg bg-aurevix-electric/15 border border-aurevix-electric/35 text-aurevix-sky text-xs flex items-center justify-center gap-1"><Edit3 size={12} /> Edit</button><button onClick={() => handleRecall(campaign)} className="flex-1 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-center justify-center gap-1"><Trash2 size={12} /> Recall</button></div>}</div>)}</div>}</div>
       {editing && <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditing(null)}><div className="glass-card rounded-2xl p-5 w-full max-w-md" onClick={(event) => event.stopPropagation()}><div className="flex items-center justify-between mb-4"><h3 className="text-base font-bold text-white">Edit notification</h3><button onClick={() => setEditing(null)} className="text-gray-400"><X size={20} /></button></div><input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} maxLength={120} className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none" /><textarea value={editMessage} onChange={(e) => setEditMessage(e.target.value)} maxLength={5000} rows={5} className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white resize-none mb-4 focus:border-aurevix-electric/60 focus:outline-none" /><button onClick={handleEdit} disabled={sending} className="w-full py-2.5 rounded-xl bg-aurevix-electric/15 border border-aurevix-electric/40 text-aurevix-sky font-semibold text-sm disabled:opacity-50">Save changes</button></div></div>}
       {confirmAction && (
         <AdminConfirmModal

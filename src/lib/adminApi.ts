@@ -232,9 +232,9 @@ export async function fetchAdminUserReferrals(profileId: string): Promise<{ data
   return result.error || !result.data ? { data: null, error: result.error ?? 'Could not load referral history' } : { data: result.data, error: null };
 }
 
-export async function retryAdminPendingDeposits(): Promise<{ error: string | null }> {
+export async function retryAdminPendingDeposits(): Promise<{ error: string | null; results?: { id: string; status: string }[] }> {
   const result = await adminRead<{ results: { id: string; status: string }[] }>('retry-pending-deposits');
-  return { error: result.error };
+  return { error: result.error, results: result.data?.results };
 }
 
 export async function confirmAdminDeposit(
@@ -272,14 +272,26 @@ export async function failAdminDeposit(depositId: string): Promise<{ error: stri
   }
 }
 
-export async function fetchAdminDeposits(status?: string): Promise<AdminDeposit[]> {
+export async function fetchAdminDepositsResult(status?: string): Promise<{ deposits: AdminDeposit[]; error: string | null }> {
   const result = await adminRead<ResourceResponse<AdminDeposit[]>>('deposits', status ? { status } : {});
-  return result.data?.deposits ?? [];
+  if (result.error) return { deposits: [], error: result.error };
+  return { deposits: result.data?.deposits ?? [], error: null };
+}
+
+export async function fetchAdminDeposits(status?: string): Promise<AdminDeposit[]> {
+  const result = await fetchAdminDepositsResult(status);
+  return result.deposits;
+}
+
+export async function fetchAdminWithdrawalsResult(status?: string): Promise<{ withdrawals: AdminWithdrawal[]; error: string | null }> {
+  const result = await adminRead<ResourceResponse<AdminWithdrawal[]>>('withdrawals', status ? { status } : {});
+  if (result.error) return { withdrawals: [], error: result.error };
+  return { withdrawals: result.data?.withdrawals ?? [], error: null };
 }
 
 export async function fetchAdminWithdrawals(status?: string): Promise<AdminWithdrawal[]> {
-  const result = await adminRead<ResourceResponse<AdminWithdrawal[]>>('withdrawals', status ? { status } : {});
-  return result.data?.withdrawals ?? [];
+  const result = await fetchAdminWithdrawalsResult(status);
+  return result.withdrawals;
 }
 
 export type AdminTransactionRow = Transaction & {
@@ -887,18 +899,34 @@ export type AdminSupportMessage = {
   profile?: Pick<Profile, 'id' | 'username' | 'first_name' | 'tg_id' | 'photo_url'> | null;
 };
 
-export async function fetchAdminSupportMessages(status?: string): Promise<AdminSupportMessage[]> {
+export async function fetchAdminSupportMessagesResult(status?: string): Promise<{ messages: AdminSupportMessage[]; error: string | null }> {
   const secret = getAdminSecret();
-  if (!secret) return [];
+  if (!secret) return { messages: [], error: 'Admin session expired' };
   try {
     const params = status && status !== 'all' ? `?status=${encodeURIComponent(status)}` : '';
-    const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/reply-support${params}`, { headers: { 'x-admin-secret': secret, apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}` } });
-    if (!response.ok) return [];
-    const json = await response.json() as { messages?: AdminSupportMessage[] };
-    return json.messages ?? [];
+    const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/reply-support${params}`, {
+      headers: {
+        'x-admin-secret': secret,
+        apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+      },
+    });
+    const json = await response.json().catch(() => null) as { messages?: AdminSupportMessage[]; error?: unknown } | null;
+    if (!response.ok || typeof json?.error === 'string') {
+      return {
+        messages: [],
+        error: typeof json?.error === 'string' ? json.error : 'Could not load support messages.',
+      };
+    }
+    return { messages: json?.messages ?? [], error: null };
   } catch {
-    return [];
+    return { messages: [], error: 'Could not load support messages.' };
   }
+}
+
+export async function fetchAdminSupportMessages(status?: string): Promise<AdminSupportMessage[]> {
+  const result = await fetchAdminSupportMessagesResult(status);
+  return result.messages;
 }
 
 export async function replyToSupportMessage(
