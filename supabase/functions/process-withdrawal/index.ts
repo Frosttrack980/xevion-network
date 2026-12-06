@@ -101,7 +101,7 @@ async function sendTelegramMessage(botToken: string, chatId: number, text: strin
       chat_id: chatId,
       text,
       parse_mode: 'HTML',
-      ...(appUrl ? { reply_markup: { inline_keyboard: [[{ text: 'Open AUREVIX', web_app: { url: appUrl } }]] } } : {}),
+      ...(appUrl ? { reply_markup: { inline_keyboard: [[{ text: 'Open XEVION', web_app: { url: appUrl } }]] } } : {}),
     }),
   }, 8000);
   const data = await telegramResponse.json().catch(() => null) as { ok?: boolean; result?: { message_id?: number }; description?: string } | null;
@@ -305,7 +305,7 @@ Deno.serve(async (req: Request) => {
           '',
           `🔗 Transaction Hash: <code>${escapeHtml(typeof body.txHash === 'string' ? body.txHash.trim() : '')}</code>`,
           '',
-          '🙏 Thank you for being part of AUREVIX.',
+          '🙏 Thank you for being part of XEVION.',
           '',
         ].join('\n');
         try {
@@ -313,7 +313,7 @@ Deno.serve(async (req: Request) => {
           const telegramResponse = await fetchWithTimeout(`https://api.telegram.org/bot${botToken}/editMessageText`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ chat_id: chatId, message_id: tgMessageId, text: message, parse_mode: 'HTML', ...(appUrl ? { reply_markup: { inline_keyboard: [[{ text: 'Open AUREVIX', web_app: { url: appUrl } }]] } } : {}) }),
+            body: JSON.stringify({ chat_id: chatId, message_id: tgMessageId, text: message, parse_mode: 'HTML', ...(appUrl ? { reply_markup: { inline_keyboard: [[{ text: 'Open XEVION', web_app: { url: appUrl } }]] } } : {}) }),
           }, 8000);
           const telegramData = await telegramResponse.json().catch(() => null) as { ok?: boolean; description?: string } | null;
           if (!telegramResponse.ok || !telegramData?.ok) {
@@ -411,7 +411,7 @@ Deno.serve(async (req: Request) => {
             '',
             `Your withdrawal request for <b>${escapeHtml(Number(request.amount).toFixed(6))} TON</b> was declined after review.`,
             '',
-            typeof body.adminNote === 'string' && body.adminNote.trim() ? `💬 Note: ${escapeHtml(body.adminNote.trim())}` : '💬 Please contact AUREVIX Support if you have questions.',
+            typeof body.adminNote === 'string' && body.adminNote.trim() ? `💬 Note: ${escapeHtml(body.adminNote.trim())}` : '💬 Please contact XEVION Support if you have questions.',
           ].join('\n')
         : [
             '<b>💸 Withdrawal Payment Successful</b>',
@@ -422,7 +422,7 @@ Deno.serve(async (req: Request) => {
             '',
             `🔗 Transaction Hash: <code>${escapeHtml(typeof body.txHash === 'string' ? body.txHash.trim() : '')}</code>`,
             '',
-            '🙏 Thank you for being part of AUREVIX.',
+            '🙏 Thank you for being part of XEVION.',
             '',
           ].join('\n');
 

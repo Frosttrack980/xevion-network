@@ -115,8 +115,8 @@ export async function dispatchVerifiedDepositTelegramNotifications(
   const planName = typeof creditResult.plan === 'string' ? creditResult.plan : null;
   const isPlan = depositTitle === 'Mining Plan Activated';
   const depositMessage = isPlan && planName
-    ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn AVX, and grow your rewards with AUREVIX!`
-    : `💎 Your deposit of ${Number(creditResult.amount ?? fallbackAmount).toFixed(4)} TON has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your AUREVIX account.`;
+    ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn AVX, and grow your rewards with XEVION!`
+    : `💎 Your deposit of ${Number(creditResult.amount ?? fallbackAmount).toFixed(4)} TON has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your XEVION account.`;
   const telegramTitle = isPlan ? '🎉 Mining Plan Activated!' : '🎉 Deposit Confirmed!';
 
   if (depositEventKey && depositorTgId && depositTitle) {
@@ -132,7 +132,7 @@ export async function dispatchVerifiedDepositTelegramNotifications(
         depositorTgId,
         telegramTitle,
         depositMessage,
-        isPlan ? 'Mine' : 'AUREVIX',
+        isPlan ? 'Mine' : 'XEVION',
         isPlan ? 'mining' : 'dashboard',
       );
       if (tgResp?.messageId) {
@@ -158,7 +158,7 @@ export async function dispatchVerifiedDepositTelegramNotifications(
   const referrerTgId = typeof creditResult.notification_referrer_tg_id === 'number' ? creditResult.notification_referrer_tg_id : undefined;
   const referralMessage = typeof creditResult.referral_message === 'string' ? creditResult.referral_message : undefined;
   const referralTelegramMessage = referralMessage
-    ? `👥 ${referralMessage.replace(' made an eligible deposit and', ' made an eligible deposit, and')}\n\n🚀 Keep inviting friends and earn more rewards with AUREVIX!`
+    ? `👥 ${referralMessage.replace(' made an eligible deposit and', ' made an eligible deposit, and')}\n\n🚀 Keep inviting friends and earn more rewards with XEVION!`
     : undefined;
 
   if (referralEventKey && referrerTgId && referralTelegramMessage) {
@@ -211,10 +211,10 @@ export async function syncAlreadyConfirmedDepositNotification(
   const isPlan = existingNotification.title === 'Mining Plan Activated' && Boolean(planName);
   const telegramTitle = isPlan ? '🎉 Mining Plan Activated!' : '🎉 Deposit Confirmed!';
   const telegramMessage = isPlan
-    ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn AVX, and grow your rewards with AUREVIX!`
+    ? `⛏️ Your payment has been verified on the TON blockchain, and your ${planName} mining plan is now active.\n\n🚀 Start mining, earn AVX, and grow your rewards with XEVION!`
     : existingNotification.message.replace(
       /^Your deposit of (.+?) has been verified on the TON blockchain and credited to your balance\.$/,
-      '💎 Your deposit of $1 has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your AUREVIX account.',
+      '💎 Your deposit of $1 has been verified on the TON blockchain and successfully credited to your balance.\n\n💰 Your funds are now available in your XEVION account.',
     );
 
   await editBotNotification(
@@ -223,7 +223,7 @@ export async function syncAlreadyConfirmedDepositNotification(
     existingNotification.telegram_message_id,
     telegramTitle,
     telegramMessage,
-    isPlan ? 'Mine' : 'AUREVIX',
+    isPlan ? 'Mine' : 'XEVION',
     isPlan ? 'mining' : 'dashboard',
   );
 }

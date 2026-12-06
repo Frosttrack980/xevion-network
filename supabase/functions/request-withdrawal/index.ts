@@ -49,7 +49,7 @@ async function sendTelegramMessage(botToken: string, chatId: number, text: strin
       chat_id: chatId,
       text,
       parse_mode: 'HTML',
-      ...(appUrl ? { reply_markup: { inline_keyboard: [[{ text: 'Open AUREVIX', web_app: { url: appUrl } }]] } } : {}),
+      ...(appUrl ? { reply_markup: { inline_keyboard: [[{ text: 'Open XEVION', web_app: { url: appUrl } }]] } } : {}),
     }),
   }, 8000);
   const data = await telegramResponse.json().catch(() => null) as { ok?: boolean; result?: { message_id?: number }; description?: string } | null;

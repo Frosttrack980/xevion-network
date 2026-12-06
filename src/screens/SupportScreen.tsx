@@ -118,10 +118,10 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
         onBack={onBack}
       />
 
-      {/* Desktop 2-Column Workspace: Timeline + Composer */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Right on desktop / Top on mobile: Composer + Channel */}
-        <aside className="lg:col-span-5 lg:order-2 space-y-5">
+      {/* Desktop 2-Column Operator Support Desk */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Right on desktop / Top on mobile: Composer + Official Channel */}
+        <aside className="lg:col-span-5 lg:order-2 space-y-4">
           <button
             type="button"
             onClick={() => {
@@ -131,34 +131,34 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
               openTelegramLink(url);
             }}
             disabled={!getOfficialChannelUrl()}
-            className="w-full p-3.5 rounded-2xl border xvn-hairline-border flex items-center gap-3 btn-press hover:bg-xvn-teal/[0.04] disabled:opacity-50"
+            className="w-full xvn-desk-panel rounded-xl p-4 flex items-center gap-3 btn-press hover:border-xvn-teal/45 transition-colors disabled:opacity-50"
           >
-            <div className="w-10 h-10 rounded-xl bg-xvn-teal/15 border border-xvn-teal/25 flex items-center justify-center shrink-0">
-              <Send size={18} className="text-xvn-volt" />
+            <div className="w-10 h-10 rounded-lg xvn-desk-inset flex items-center justify-center shrink-0">
+              <Send size={17} className="text-xvn-volt" />
             </div>
             <div className="flex-1 min-w-0 text-left">
               <p className="text-sm font-semibold text-white truncate">{t.official_channel}</p>
-              <p className="text-xs text-gray-500 truncate">{getOfficialChannelHandle()}</p>
+              <p className="font-mono text-xs text-gray-500 truncate">{getOfficialChannelHandle()}</p>
             </div>
-            <ExternalLink size={16} className="text-gray-500 shrink-0" />
+            <ExternalLink size={15} className="text-gray-500 shrink-0" />
           </button>
 
-          <div className="rounded-3xl border xvn-hairline-border xvn-stage-spotlight p-5">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-xvn-volt mb-3">{t.send_a_message}</h2>
+          <div className="xvn-desk-panel rounded-xl p-5">
+            <h2 className="xvn-kicker-label text-xvn-volt mb-3">{t.send_a_message}</h2>
             <div className="space-y-3 mb-4">
               <input
                 type="text"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder={t.subject_optional}
-                className="w-full min-h-[44px] rounded-xl border xvn-hairline-border bg-navy-200/40 px-3.5 text-sm text-white outline-none focus:border-xvn-teal/60"
+                className="w-full min-h-[44px] rounded-lg xvn-desk-inset px-3.5 text-sm text-white outline-none focus:border-xvn-teal/60"
               />
               <textarea
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder={t.describe_issue}
                 rows={4}
-                className="w-full rounded-xl border xvn-hairline-border bg-navy-200/40 p-3.5 text-sm text-white outline-none resize-none focus:border-xvn-teal/60"
+                className="w-full rounded-lg xvn-desk-inset p-3.5 text-sm text-white outline-none resize-none focus:border-xvn-teal/60"
               />
             </div>
 
@@ -176,7 +176,7 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
               type="button"
               onClick={handleSend}
               disabled={!message.trim() || sending}
-              className="w-full min-h-[48px] py-3 rounded-2xl font-bold text-sm btn-press btn-xvn-primary disabled:opacity-50 flex items-center justify-center gap-2"
+              className="w-full min-h-[48px] py-3 rounded-xl font-bold text-sm btn-press btn-xvn-primary flex items-center justify-center gap-2"
             >
               {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
               <span>{sending ? t.sending : t.send_message}</span>
@@ -184,10 +184,10 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
           </div>
         </aside>
 
-        {/* Left on desktop / Bottom on mobile: Conversation Timeline */}
+        {/* Left on desktop / Bottom on mobile: Operator Conversation Feed */}
         <section className="lg:col-span-7 lg:order-1 min-w-0">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400 flex items-center gap-2">
+            <h2 className="xvn-kicker-label flex items-center gap-2">
               <MessageSquare size={14} className="text-xvn-volt" />
               <span>{copy.support_timeline_title}</span>
             </h2>
@@ -197,38 +197,36 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
           </div>
 
           {loadingHistory ? (
-            <div className="py-12 rounded-3xl border xvn-hairline-border flex flex-col items-center justify-center gap-2 text-xvn-volt">
+            <div className="xvn-desk-panel rounded-xl py-12 flex flex-col items-center justify-center gap-2 text-xvn-volt">
               <Loader2 size={22} className="animate-spin" />
               <p className="text-xs text-gray-400">{t.loading_dots}</p>
             </div>
           ) : history.length === 0 ? (
-            <div className="py-12 px-5 rounded-3xl border xvn-hairline-border text-center xvn-stage-spotlight">
+            <div className="xvn-desk-panel rounded-xl py-12 px-5 text-center">
               <HeadphonesIcon size={28} className="text-xvn-volt mx-auto mb-3 opacity-80" />
               <p className="text-sm font-semibold text-white mb-1">{copy.support_empty_title}</p>
               <p className="text-xs text-gray-400 max-w-xs mx-auto leading-relaxed">{copy.support_empty_desc}</p>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               {history.map((msg) => (
                 <div
                   key={msg.id}
                   ref={msg.id === focusMessageId ? focusedMessageRef : undefined}
-                  className={`rounded-3xl border p-4 sm:p-5 space-y-3 transition-colors ${
-                    msg.id === focusMessageId
-                      ? 'border-xvn-teal/60 bg-xvn-teal/[0.06]'
-                      : 'xvn-hairline-border bg-navy-200/40'
+                  className={`xvn-desk-panel rounded-xl p-4 sm:p-5 space-y-3 transition-colors ${
+                    msg.id === focusMessageId ? 'border-xvn-teal/60 bg-xvn-teal/[0.05]' : ''
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-xvn-volt block mb-0.5">
+                      <span className="xvn-kicker-label text-xvn-volt block mb-0.5">
                         {copy.support_you_label}
                       </span>
                       <p className="text-sm font-bold text-white break-words">
                         {msg.subject === 'Support Request' ? t.support_request_default : msg.subject}
                       </p>
                     </div>
-                    <span className={`text-[11px] font-semibold shrink-0 ${
+                    <span className={`font-mono text-[11px] font-semibold shrink-0 ${
                       msg.status === 'answered' ? 'text-emerald-400' :
                       msg.status === 'closed' ? 'text-gray-400' :
                       'text-amber-400'
@@ -239,21 +237,19 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
                     </span>
                   </div>
 
-                  {/* Operator Message (hairline-separated, no nested border box) */}
                   <div className="border-t xvn-hairline-border pt-3">
                     <p className="text-xs sm:text-sm text-gray-200 break-words [overflow-wrap:anywhere] leading-relaxed">
                       {msg.message}
                     </p>
-                    <p className="text-[10px] text-gray-500 mt-1.5">{formatDateTime(msg.created_at, lang)}</p>
+                    <p className="font-mono text-[10px] text-gray-500 mt-1.5">{formatDateTime(msg.created_at, lang)}</p>
                   </div>
 
-                  {/* Official Support Reply */}
                   {msg.admin_reply && (
-                    <div className="border-l-2 border-xvn-teal/60 bg-xvn-teal/[0.07] rounded-r-2xl px-3.5 py-3 ml-2 sm:ml-4">
+                    <div className="xvn-desk-inset rounded-lg border border-xvn-teal/35 px-4 py-3 ml-1 sm:ml-3">
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <span className="text-[11px] font-bold text-xvn-volt">{t.support_reply}</span>
                         {msg.replied_at && (
-                          <span className="text-[10px] text-gray-400">{formatDateTime(msg.replied_at, lang)}</span>
+                          <span className="font-mono text-[10px] text-gray-400">{formatDateTime(msg.replied_at, lang)}</span>
                         )}
                       </div>
                       <p className="text-xs sm:text-sm text-white whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
@@ -271,25 +267,25 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
       {/* Confirmation Modal */}
       {showConfirm && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowConfirm(false)}>
-          <div className="glass-card-cyan rounded-2xl p-5 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+          <div className="xvn-desk-panel rounded-xl p-5 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl bg-xvn-teal/15 flex items-center justify-center">
-                <AlertCircle size={20} className="text-xvn-volt" />
+              <div className="w-10 h-10 rounded-lg xvn-desk-inset flex items-center justify-center">
+                <AlertCircle size={18} className="text-xvn-volt" />
               </div>
-              <h3 className="text-base font-bold text-white">{t.confirm_send}</h3>
+              <h3 className="font-display text-base font-bold text-white">{t.confirm_send}</h3>
             </div>
             <p className="text-sm text-gray-400 mb-4">{t.confirm_send_desc}</p>
             {(subject.trim() || message.trim()) && (
-              <div className="border-y xvn-hairline-border py-3 mb-4">
-                {subject.trim() && <p className="text-xs text-gray-500 mb-1">{subject.trim()}</p>}
-                <p className="text-xs text-gray-300 break-words">{message.trim()}</p>
+              <div className="xvn-desk-inset rounded-lg p-3 mb-4">
+                {subject.trim() && <p className="text-xs font-semibold text-gray-400 mb-1">{subject.trim()}</p>}
+                <p className="text-xs text-gray-200 break-words">{message.trim()}</p>
               </div>
             )}
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => setShowConfirm(false)}
-                className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-gray-500/10 border border-gray-500/20 text-gray-400 font-medium text-sm btn-press"
+                className="flex-1 min-h-[44px] py-2.5 rounded-lg btn-xvn-secondary font-medium text-sm btn-press"
               >
                 {t.cancel}
               </button>
@@ -297,7 +293,7 @@ export function SupportScreen({ onBack, focusMessageId }: { onBack: () => void; 
                 type="button"
                 onClick={handleConfirmSend}
                 disabled={sending}
-                className="flex-1 min-h-[44px] py-2.5 rounded-xl btn-xvn-primary font-semibold text-sm btn-press disabled:opacity-50 flex items-center justify-center gap-2"
+                className="flex-1 min-h-[44px] py-2.5 rounded-lg btn-xvn-primary font-semibold text-sm btn-press flex items-center justify-center gap-2"
               >
                 {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
                 {sending ? t.sending : t.confirm}

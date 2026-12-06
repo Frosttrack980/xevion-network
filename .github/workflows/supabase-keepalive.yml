@@ -1,4 +1,14 @@
-name: Supabase Keep-Alive
+# XEVION NETWORK Supabase Keep-Alive Workflow
+#
+# Keep-alive stays DISABLED by default until XEVION_DEPLOY_ENABLED == 'true'.
+# Required GitHub Repository Variables (vars):
+#   - XEVION_DEPLOY_ENABLED               ('true' to allow scheduled keep-alive pings)
+#   - XEVION_EXPECTED_SUPABASE_PROJECT_REF (must match VITE_SUPABASE_URL host ref)
+# Required GitHub Secrets (secrets):
+#   - VITE_SUPABASE_URL
+#   - VITE_SUPABASE_ANON_KEY
+
+name: XEVION Supabase Keep-Alive
 
 on:
   schedule:
@@ -10,15 +20,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: aurevix-supabase-keepalive
+  group: xevion-supabase-keepalive
   cancel-in-progress: false
 
 jobs:
   keepalive:
-    name: Keep Supabase Database Active
+    name: Keep XEVION Supabase Database Active
+    if: vars.XEVION_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
+      XEVION_DEPLOY_ENABLED: ${{ vars.XEVION_DEPLOY_ENABLED }}
+      XEVION_EXPECTED_SUPABASE_PROJECT_REF: ${{ vars.XEVION_EXPECTED_SUPABASE_PROJECT_REF }}
       VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
     steps:
@@ -26,12 +39,28 @@ jobs:
         run: |
           set -euo pipefail
 
+          if [ "${XEVION_DEPLOY_ENABLED:-}" != "true" ]; then
+            echo "::error::Keep-alive blocked: vars.XEVION_DEPLOY_ENABLED must equal 'true'."
+            exit 1
+          fi
+
+          if [ -z "${XEVION_EXPECTED_SUPABASE_PROJECT_REF:-}" ]; then
+            echo "::error::Missing required GitHub repository variable: XEVION_EXPECTED_SUPABASE_PROJECT_REF"
+            exit 1
+          fi
+
           if [ -z "${VITE_SUPABASE_URL:-}" ] || [ -z "${VITE_SUPABASE_ANON_KEY:-}" ]; then
             echo "::error::Missing required GitHub secret(s): VITE_SUPABASE_URL and/or VITE_SUPABASE_ANON_KEY"
             exit 1
           fi
 
           base_url="${VITE_SUPABASE_URL%/}"
+          expected_url="https://${XEVION_EXPECTED_SUPABASE_PROJECT_REF}.supabase.co"
+          if [ "$base_url" != "$expected_url" ]; then
+            echo "::error::VITE_SUPABASE_URL does not match XEVION_EXPECTED_SUPABASE_PROJECT_REF; aborting keep-alive ping."
+            exit 1
+          fi
+
           tmp_body="$(mktemp)"
           trap 'rm -f "$tmp_body"' EXIT
 

@@ -119,14 +119,14 @@ Deno.serve(async (req: Request) => {
       const expectedBot = cleanBotUsername(body?.expectedBotUsername) ?? cleanBotUsername(getEnv("TELEGRAM_BOT_USERNAME"));
 
       let diagnosticReason: string = verification.reason;
-      let errorMessage = "Telegram session verification failed. Please reopen AUREVIX.";
+      let errorMessage = "Telegram session verification failed. Please reopen XEVION.";
 
       if (verification.reason === "missing_hash") {
         errorMessage = "Missing hash in initData";
       } else if (verification.reason === "missing_auth_date" || verification.reason === "expired_or_skewed_auth_date") {
-        errorMessage = "Telegram session expired or device clock is out of sync. Please reopen AUREVIX.";
+        errorMessage = "Telegram session expired or device clock is out of sync. Please reopen XEVION.";
       } else if (verification.reason === "missing_user" || verification.reason === "invalid_user_payload") {
-        errorMessage = "Telegram launch data did not include valid user information. Please reopen AUREVIX.";
+        errorMessage = "Telegram launch data did not include valid user information. Please reopen XEVION.";
       } else if (verification.reason === "hmac_mismatch") {
         const botCheck = await inspectConfiguredBot(botToken);
         if (botCheck.status === "invalid_token") {
@@ -136,7 +136,7 @@ Deno.serve(async (req: Request) => {
           diagnosticReason = "bot_token_mismatch";
           errorMessage = `Telegram verification failed: server TELEGRAM_BOT_TOKEN belongs to @${botCheck.username}, not @${expectedBot}.`;
         } else if (botCheck.status === "ok" && botCheck.username) {
-          errorMessage = `Telegram session signature mismatch for @${botCheck.username}. Please reopen AUREVIX.`;
+          errorMessage = `Telegram session signature mismatch for @${botCheck.username}. Please reopen XEVION.`;
         }
       }
 
@@ -190,7 +190,7 @@ Deno.serve(async (req: Request) => {
         auth_date_valid: true,
         profile: null,
         reason: "profile_init_failed",
-        error: "Could not initialize your AUREVIX profile. Please try again.",
+        error: "Could not initialize your XEVION profile. Please try again.",
       }, 200);
     }
 

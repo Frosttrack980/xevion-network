@@ -1982,14 +1982,14 @@ export function formatBonusSpinTelegramMessage(params: {
     : '';
   const claimLine = formattedDeadline
     ? `⏳ Claim by <b>${formattedDeadline}</b>.`
-    : '♾️ Claim anytime from Spin & Win.';
+    : '♾️ Claim anytime from Pulse Wheel.';
   return [
     `<b>🎁 Bonus Spins Available</b>`,
     ``,
-    `You received <b>${params.amount}</b> bonus spin${params.amount === 1 ? '' : 's'} from AUREVIX.`,
+    `You received <b>${params.amount}</b> bonus spin${params.amount === 1 ? '' : 's'} from XEVION.`,
     claimLine,
     ``,
-    `Tap below to claim your bonus and use it in Spin & Win.`,
+    `Tap below to claim your bonus and use it in Pulse Wheel.`,
   ].join('\n');
 }
 
@@ -2022,7 +2022,7 @@ export function formatAnnouncementTelegramPayload(params: {
       ? {
           reply_markup: {
             inline_keyboard: [[
-              { text: 'Open AUREVIX', web_app: { url: params.appUrl } },
+              { text: 'Open XEVION', web_app: { url: params.appUrl } },
             ]],
           },
         }

@@ -37,8 +37,8 @@ export function OrbitalComputeCore({
         aria-hidden="true"
       >
         <div
-          className={`absolute inset-2 rounded-full blur-2xl ${
-            connected ? 'bg-xvn-teal/15 animate-pulse-slow' : 'bg-xvn-silver/5'
+          className={`absolute inset-3 rounded-full blur-2xl ${
+            connected ? 'bg-xvn-teal/15' : 'bg-xvn-silver/5'
           }`}
         />
         <svg viewBox="0 0 200 200" className={`absolute inset-0 w-full h-full ${connected ? 'animate-spin-slow' : ''}`}>
@@ -47,21 +47,21 @@ export function OrbitalComputeCore({
             cy="100"
             r="92"
             fill="none"
-            stroke="#14B8A6"
-            strokeOpacity={connected ? '0.36' : '0.16'}
+            stroke="var(--xvn-accent)"
+            strokeOpacity={connected ? '0.38' : '0.18'}
             strokeWidth="1.2"
             strokeDasharray="10 7"
           />
           <polygon
             points="100,14 161,39 186,100 161,161 100,186 39,161 14,100 39,39"
             fill="none"
-            stroke="#94A3B8"
-            strokeOpacity="0.22"
+            stroke="var(--xvn-slate)"
+            strokeOpacity="0.28"
             strokeWidth="1"
           />
-          <circle cx="100" cy="8" r="3.2" fill={connected ? '#2DD4BF' : '#64748B'} />
-          <circle cx="192" cy="100" r="2.6" fill={connected ? '#14B8A6' : '#64748B'} />
-          <circle cx="100" cy="192" r="2.6" fill="#CBD5E1" fillOpacity="0.65" />
+          <circle cx="100" cy="8" r="3.2" fill={connected ? 'var(--xvn-accent-text)' : 'var(--xvn-text-muted)'} />
+          <circle cx="192" cy="100" r="2.6" fill={connected ? 'var(--xvn-accent)' : 'var(--xvn-text-muted)'} />
+          <circle cx="100" cy="192" r="2.6" fill="var(--xvn-slate)" fillOpacity="0.65" />
         </svg>
 
         <svg
@@ -74,14 +74,14 @@ export function OrbitalComputeCore({
             cy="80"
             r="66"
             fill="none"
-            stroke="#2DD4BF"
-            strokeOpacity={connected ? '0.45' : '0.18'}
+            stroke="var(--xvn-accent-text)"
+            strokeOpacity={connected ? '0.45' : '0.20'}
             strokeWidth="1.5"
             strokeDasharray="28 12 4 12"
           />
         </svg>
 
-        <div className="relative w-24 h-24 rounded-2xl mining-core-orb flex items-center justify-center shadow-xvn rotate-45">
+        <div className="relative w-24 h-24 rounded-xl mining-core-orb flex items-center justify-center shadow-xvn rotate-45">
           <div className="-rotate-45 flex items-center justify-center">
             <XevionLogo size={46} />
           </div>
@@ -102,21 +102,21 @@ export function OrbitalComputeCore({
           <svg viewBox="0 0 240 88" className="w-full h-20 overflow-visible" role="img" aria-label="24h cumulative projection">
             <defs>
               <linearGradient id="xvnYieldFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#14B8A6" stopOpacity="0.26" />
-                <stop offset="100%" stopColor="#14B8A6" stopOpacity="0" />
+                <stop offset="0%" stopColor="var(--xvn-accent)" stopOpacity="0.26" />
+                <stop offset="100%" stopColor="var(--xvn-accent)" stopOpacity="0" />
               </linearGradient>
             </defs>
-            <line x1="14" y1="76" x2="226" y2="76" stroke="currentColor" className="text-gray-600/40" strokeWidth="1" />
-            <line x1="14" y1="48" x2="226" y2="48" stroke="currentColor" className="text-gray-600/20" strokeWidth="1" strokeDasharray="3 4" />
-            <line x1="14" y1="20" x2="226" y2="20" stroke="currentColor" className="text-gray-600/20" strokeWidth="1" strokeDasharray="3 4" />
+            <line x1="14" y1="76" x2="226" y2="76" stroke="var(--xvn-border)" strokeWidth="1" />
+            <line x1="14" y1="48" x2="226" y2="48" stroke="var(--xvn-border)" strokeOpacity="0.65" strokeWidth="1" strokeDasharray="3 4" />
+            <line x1="14" y1="20" x2="226" y2="20" stroke="var(--xvn-border)" strokeOpacity="0.65" strokeWidth="1" strokeDasharray="3 4" />
             <path d={areaPath} fill="url(#xvnYieldFill)" />
-            <polyline fill="none" stroke="#2DD4BF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={polyline} />
+            <polyline fill="none" stroke="var(--xvn-accent-text)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={polyline} />
             {points.map((p) => (
-              <circle key={p.hour} cx={p.x} cy={p.y} r={p.hour === 24 ? 3.5 : 2} fill={p.hour === 24 ? '#5EEAD4' : '#14B8A6'} />
+              <circle key={p.hour} cx={p.x} cy={p.y} r={p.hour === 24 ? 3.5 : 2} fill={p.hour === 24 ? 'var(--xvn-accent-text)' : 'var(--xvn-accent)'} />
             ))}
-            <text x="14" y="86" fontSize="8" fill="#64748B" fontFamily="JetBrains Mono, monospace">0h</text>
-            <text x="114" y="86" fontSize="8" fill="#64748B" fontFamily="JetBrains Mono, monospace" textAnchor="middle">12h</text>
-            <text x="226" y="86" fontSize="8" fill="#2DD4BF" fontFamily="JetBrains Mono, monospace" textAnchor="end">24h</text>
+            <text x="14" y="86" fontSize="8" fill="var(--xvn-text-muted)" fontFamily="JetBrains Mono, monospace">0h</text>
+            <text x="114" y="86" fontSize="8" fill="var(--xvn-text-muted)" fontFamily="JetBrains Mono, monospace" textAnchor="middle">12h</text>
+            <text x="226" y="86" fontSize="8" fill="var(--xvn-accent-text)" fontFamily="JetBrains Mono, monospace" textAnchor="end">24h</text>
           </svg>
         </div>
       )}

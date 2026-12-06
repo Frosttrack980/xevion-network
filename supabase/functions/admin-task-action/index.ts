@@ -15,7 +15,7 @@ async function createJoinRequestInviteLink(
   chatId: string,
   title?: string,
 ): Promise<{ link?: string; error?: string }> {
-  const linkName = (title?.trim() || 'AUREVIX Channel').slice(0, 32);
+  const linkName = (title?.trim() || 'XEVION Channel').slice(0, 32);
   const resp = await fetchWithTimeout(`https://api.telegram.org/bot${botToken}/createChatInviteLink`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

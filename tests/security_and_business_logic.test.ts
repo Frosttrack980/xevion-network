@@ -2585,17 +2585,20 @@ describe('Configurable Swap Settings, Authorization, Limits & Parity', () => {
     expect(formatUsdPrice(0.125)).toBe('0.125');
   });
 
-  test('Light-mode CSS overrides cover every amber, navy, and orange status class used across screens', async () => {
+  test('Light-mode CSS overrides cover every amber, orange, and XEVION surface class while excluding legacy glass-card and bg-navy leftovers', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
     const css = fs.readFileSync(path.join(process.cwd(), 'src/index.css'), 'utf8');
 
     expect(css).toContain('html.light .text-amber-200');
-    expect(css).toContain('html.light .bg-navy-300\\/50');
+    expect(css).toContain('html.light .xvn-desk-panel');
+    expect(css).toContain('html.light .xvn-notice-banner');
     expect(css).toContain('html.light .bg-amber-400\\/15');
     expect(css).toContain('html.light .border-amber-500\\/30');
     expect(css).toContain('html.light .border-amber-400\\/50');
     expect(css).toContain('html.light .border-orange-400\\/30');
+    expect(css).not.toContain('.glass-card');
+    expect(css).not.toContain('.bg-navy-');
   });
 });
 
@@ -5712,23 +5715,23 @@ describe('12-Language AUREVIX i18n System & Dynamic Localization', () => {
     }
   });
 
-  test('SwapScreen unavailable notice uses AUREVIX blue/grey styling matching Referral & Deposit Bonus cards, keeps AlertCircle icon, and works in Dark & Light modes', () => {
+  test('SwapScreen unavailable notice uses unified XEVION notice banner styling matching ReferralsScreen, keeps AlertCircle icon, and works in Dark & Light modes', () => {
     const swapScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/SwapScreen.tsx'), 'utf8');
     const referralsScreenSrc = fs.readFileSync(path.join(process.cwd(), 'src/screens/ReferralsScreen.tsx'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(process.cwd(), 'src/index.css'), 'utf8');
 
-    expect(referralsScreenSrc).toContain('bg-xvn-teal/10 border border-xvn-teal/25 rounded-2xl p-3.5');
-    expect(swapScreenSrc).toContain('bg-xvn-teal/10 border border-xvn-teal/25 rounded-2xl p-3.5');
+    expect(referralsScreenSrc).toContain('xvn-notice-banner flex items-start gap-2.5');
+    expect(swapScreenSrc).toContain('xvn-notice-banner mb-5 flex items-start gap-2.5');
     expect(swapScreenSrc).toContain('gap-2.5');
     expect(swapScreenSrc).toContain('<AlertCircle size={16} className="text-xvn-volt flex-shrink-0 mt-0.5" />');
     expect(swapScreenSrc).toContain('<p className="text-xs font-semibold text-xvn-volt break-words">{t.swap_disabled_title}</p>');
     expect(swapScreenSrc).toContain('<p className="text-[11px] text-xvn-silver/80 mt-0.5 leading-relaxed break-words">{t.swap_disabled_notice}</p>');
     expect(swapScreenSrc.indexOf('{t.swap_disabled_title}')).toBeLessThan(swapScreenSrc.lastIndexOf('{t.swap_disabled_notice}'));
 
+    expect(cssSrc).toContain('.xvn-notice-banner');
+    expect(cssSrc).toContain('html.light .xvn-notice-banner');
     expect(cssSrc).toContain('html:not(.light) .text-xvn-volt');
     expect(cssSrc).toContain('html:not(.light) .text-xvn-silver\\/80');
-    expect(cssSrc).toContain('html.light .bg-xvn-teal\\/10');
-    expect(cssSrc).toContain('html.light .border-xvn-teal\\/25');
     expect(cssSrc).toContain('html.light .text-xvn-volt');
     expect(cssSrc).toContain('html.light .text-xvn-silver\\/80');
 
@@ -6001,10 +6004,10 @@ describe('Final production-readiness audit invariants', () => {
       expect(telegramSingular).toBe([
         '<b>🎁 Bonus Spins Available</b>',
         '',
-        'You received <b>1</b> bonus spin from AUREVIX.',
+        'You received <b>1</b> bonus spin from XEVION.',
         `⏳ Claim by <b>${item.expectedDeadline}</b>.`,
         '',
-        'Tap below to claim your bonus and use it in Spin & Win.',
+        'Tap below to claim your bonus and use it in Pulse Wheel.',
       ].join('\n'));
       expect(inAppSingular).toBe(`You received 1 bonus spin. Claim them before ${item.expectedDeadline}.`);
       expect(telegramSingular).not.toContain('UTC');
@@ -6018,7 +6021,7 @@ describe('Final production-readiness audit invariants', () => {
       claimDeadline: isoDeadline,
       recipientTimeZone: 'Asia/Karachi',
     });
-    expect(telegramPlural).toContain('You received <b>3</b> bonus spins from AUREVIX.');
+    expect(telegramPlural).toContain('You received <b>3</b> bonus spins from XEVION.');
     expect(telegramPlural).toContain('⏳ Claim by <b>Dec 2, 2026, 08:18 PM</b>.');
 
     const telegramAnytime = formatBonusSpinTelegramMessage({
@@ -6026,7 +6029,7 @@ describe('Final production-readiness audit invariants', () => {
       claimDeadline: null,
       recipientTimeZone: 'Asia/Karachi',
     });
-    expect(telegramAnytime).toContain('♾️ Claim anytime from Spin & Win.');
+    expect(telegramAnytime).toContain('♾️ Claim anytime from Pulse Wheel.');
     expect(telegramAnytime).not.toContain('UTC');
 
     for (const lang of EXPECTED_ORDER) {
@@ -6079,7 +6082,8 @@ describe('Final production-readiness audit invariants', () => {
     );
 
     expect(notificationsScreenSrc).toContain('notification-item-read');
-    expect(notificationsScreenSrc).toContain('glass-card-cyan border-xvn-teal/35');
+    expect(notificationsScreenSrc).toContain('xvn-desk-panel border-xvn-teal/40');
+    expect(notificationsScreenSrc).not.toContain('glass-card');
     expect(notificationsScreenSrc).toContain('getClientTimeZone() ?? profile?.timezone ?? null');
     expect(cssSrc).toContain('html.light .notification-item');
     expect(cssSrc).toContain('html.light .notification-item-read .notification-message');
@@ -6142,14 +6146,14 @@ describe('Final production-readiness audit invariants', () => {
       formatAnnouncementTelegramPayload({
         title: 'Maintenance <Alert>',
         message: 'Check balances & claim rewards.',
-        appUrl: 'https://aurevix-app.pages.dev',
+        appUrl: 'https://xevion-network.pages.dev',
       }),
     ).toEqual({
       text: '<b>Maintenance &lt;Alert&gt;</b>\n\nCheck balances &amp; claim rewards.',
       parse_mode: 'HTML',
       reply_markup: {
         inline_keyboard: [[
-          { text: 'Open AUREVIX', web_app: { url: 'https://aurevix-app.pages.dev' } },
+          { text: 'Open XEVION', web_app: { url: 'https://xevion-network.pages.dev' } },
         ]],
       },
     });
@@ -6275,10 +6279,10 @@ describe('Final production-readiness audit invariants', () => {
     expect(telegramMsg).toBe([
       '<b>🎁 Bonus Spins Available</b>',
       '',
-      'You received <b>1</b> bonus spin from AUREVIX.',
+      'You received <b>1</b> bonus spin from XEVION.',
       '⏳ Claim by <b>Dec 5, 2026, 10:46 PM</b>.',
       '',
-      'Tap below to claim your bonus and use it in Spin & Win.',
+      'Tap below to claim your bonus and use it in Pulse Wheel.',
     ].join('\n'));
     expect(telegramMsg).not.toContain('04:46 PM');
     expect(telegramMsg).not.toContain('UTC');
@@ -6845,10 +6849,10 @@ describe('Bonus Spins Telegram timezone tracking, old-message updates, ownership
     expect(editCalls[0].body.text).toBe([
       '<b>🎁 Bonus Spins Available</b>',
       '',
-      'You received <b>2</b> bonus spins from AUREVIX.',
+      'You received <b>2</b> bonus spins from XEVION.',
       '⏳ Claim by <b>Dec 6, 2026, 01:19 AM</b>.',
       '',
-      'Tap below to claim your bonus and use it in Spin & Win.',
+      'Tap below to claim your bonus and use it in Pulse Wheel.',
     ].join('\n'));
     expect(deliveries[0].rendered_timezone).toBe('Asia/Dhaka');
 
@@ -6856,7 +6860,7 @@ describe('Bonus Spins Telegram timezone tracking, old-message updates, ownership
     const nySummary = await syncBonusSpinTelegramMessagesForProfile({
       supabase: client,
       botToken: '123456:TESTTOKEN_ABCDEFGHIJKLMNOP',
-      appUrl: 'https://aurevix.app',
+      appUrl: 'https://xevion.network',
       profileId: 'prof-1',
       tgId: 777001,
       targetTimeZone: 'America/New_York',
@@ -7363,7 +7367,7 @@ describe('Final bot and admin dashboard audit fixes', () => {
     expect(manageNotificationsSrc).toContain("telegramDescription.includes('message is not modified')");
   });
 
-  test('telegram-webhook replies with Open AUREVIX button in private chats for unrecognized commands/messages', async () => {
+  test('telegram-webhook replies with Open XEVION button in private chats for unrecognized commands/messages', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
     const webhookSrc = fs.readFileSync(
@@ -7373,7 +7377,10 @@ describe('Final bot and admin dashboard audit fixes', () => {
 
     expect(webhookSrc).toContain("const isPrivateChat = chatType === 'private' || (!chatType && chatId > 0);");
     expect(webhookSrc).toContain("if (!isPrivateChat || !trimmedText || !botToken || !appUrl)");
-    expect(webhookSrc).toContain("Tap below to open the AUREVIX Mini App for mining, rewards, tasks, and Support.");
+    expect(webhookSrc).toContain("Tap below to open the XEVION Mini App for mining, rewards, tasks, and Support.");
+    expect(webhookSrc).toContain("text: 'Open XEVION'");
+    expect(webhookSrc).toContain('Welcome to XEVION NETWORK');
+    expect(webhookSrc).toContain('Power. Mine. Evolve.');
   });
 
   test('admin-read counts pending and approved withdrawals in stats and paginates bonus-spin-grants all-time totals', async () => {
@@ -7610,6 +7617,217 @@ describe('XEVION frontend finalization and acceptance regression tests', () => {
     expect(adminRefSrc).not.toContain('bg-navy-');
   });
 });
+
+describe('XEVION Phase 1 repository independence and branding regression suite', () => {
+  test('Edge functions contain zero active user-facing AUREVIX or Mintrix branding while preserving legacy TON safety guards', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    const functionsDir = path.join(process.cwd(), 'supabase/functions');
+    const tsFiles: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(fullPath);
+        else if (entry.isFile() && entry.name.endsWith('.ts')) tsFiles.push(fullPath);
+      }
+    };
+    walk(functionsDir);
+
+    for (const filePath of tsFiles) {
+      const content = fs.readFileSync(filePath, 'utf8');
+      expect(content.toLowerCase()).not.toContain('aurevix');
+      expect(content.toLowerCase()).not.toContain('mintrix');
+    }
+
+    const readFn = (relPath: string) => fs.readFileSync(path.join(functionsDir, relPath), 'utf8');
+
+    const webhookSrc = readFn('telegram-webhook/index.ts');
+    expect(webhookSrc).toContain('Welcome to XEVION');
+    expect(webhookSrc).toContain('Welcome to XEVION NETWORK — Cloud Mining & AVX Rewards');
+    expect(webhookSrc).toContain('Pulse Wheel');
+    expect(webhookSrc).toContain('Power. Mine. Evolve.');
+    expect(webhookSrc).toContain("text: 'Open XEVION'");
+
+    const setupWebhookSrc = readFn('setup-telegram-webhook/index.ts');
+    expect(setupWebhookSrc).toContain("description: 'Open XEVION and start earning'");
+    expect(setupWebhookSrc).toContain("description: 'Open XEVION again'");
+    expect(setupWebhookSrc).toContain('XEVION NETWORK — Power. Mine. Evolve.');
+    expect(setupWebhookSrc).toContain('Pulse Wheel');
+    expect(setupWebhookSrc).toContain("text: 'Open XEVION'");
+
+    const depositNotifSrc = readFn('_shared/depositNotifications.ts');
+    expect(depositNotifSrc).toContain('with XEVION!');
+    expect(depositNotifSrc).toContain('in your XEVION account.');
+    expect(depositNotifSrc).toContain("isPlan ? 'Mine' : 'XEVION'");
+
+    const manageNotifSrc = readFn('manage-notifications/index.ts');
+    expect(manageNotifSrc).toContain("text: 'Open XEVION'");
+
+    const requestWithdrawalSrc = readFn('request-withdrawal/index.ts');
+    expect(requestWithdrawalSrc).toContain("text: 'Open XEVION'");
+
+    const processWithdrawalV2Src = readFn('process-withdrawal-v2/index.ts');
+    expect(processWithdrawalV2Src).toContain("text: 'Open XEVION'");
+    expect(processWithdrawalV2Src).toContain('Thank you for being part of XEVION.');
+    expect(processWithdrawalV2Src).toContain('Please contact XEVION Support if you have questions.');
+
+    const processWithdrawalSrc = readFn('process-withdrawal/index.ts');
+    expect(processWithdrawalSrc).toContain("text: 'Open XEVION'");
+    expect(processWithdrawalSrc).toContain('Thank you for being part of XEVION.');
+    expect(processWithdrawalSrc).toContain('Please contact XEVION Support if you have questions.');
+
+    const replySupportSrc = readFn('reply-support/index.ts');
+    expect(replySupportSrc).toContain('XEVION Support Reply Edge Function');
+    expect(replySupportSrc).toContain('The XEVION Support Team has replied to your message.');
+    expect(replySupportSrc).toContain('Open XEVION Support');
+    expect(replySupportSrc).toContain('Thank you for being part of XEVION!');
+
+    const verifyAuthSrc = readFn('verify-auth/index.ts');
+    expect(verifyAuthSrc).toContain('Please reopen XEVION.');
+    expect(verifyAuthSrc).toContain('Could not initialize your XEVION profile. Please try again.');
+
+    const adminTaskActionSrc = readFn('admin-task-action/index.ts');
+    expect(adminTaskActionSrc).toContain("'XEVION Channel'");
+
+    // Legacy TON address guard must remain intact in _shared/core.ts, _shared/config.ts, verify-deposit, and src/lib/config.ts
+    const legacyAddress = 'UQC7glmir0F6g6CTttN3SrPpHLmY6bP3VBY0JqtiRpeZYB0E';
+    expect(readFn('_shared/core.ts')).toContain(legacyAddress);
+    expect(readFn('_shared/config.ts')).toContain(legacyAddress);
+    expect(readFn('verify-deposit/index.ts')).toContain(legacyAddress);
+    expect(readFn('verify-deposit/index.ts')).toContain('XEVION receiving address');
+    const frontendConfigSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/config.ts'), 'utf8');
+    expect(frontendConfigSrc).toContain(legacyAddress);
+  });
+
+  test('Preserved historical MNX schema contracts and localizeDynamic notification normalizer remain intact', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const localizeSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/localizeDynamic.ts'), 'utf8');
+    expect(localizeSrc).toContain('Welcome to AUREVIX');
+    expect(localizeSrc).toContain('applyLegacyPhraseNormalization');
+    expect(localizeSrc).toContain('\\bMintrix\\b');
+
+    const apiSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/api.ts'), 'utf8');
+    expect(apiSrc).toContain("'swap_mnx_ton'");
+    expect(apiSrc).toContain('eligible_mnx');
+  });
+
+  test('SQL migration 20261228000000 is strictly forward-only, rebrands notifications/tasks/settings, and isolates deposit monitor Vault secrets', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const migrationsDir = path.join(process.cwd(), 'supabase/migrations');
+    const files = fs.readdirSync(migrationsDir).filter((name) => name.endsWith('.sql')).sort();
+    const timestamps = files.map((name) => name.split('_')[0]);
+    expect(new Set(timestamps).size).toBe(timestamps.length);
+    expect(files[files.length - 1]).toBe('20261228000000_xevion_independence_and_branding.sql');
+
+    const migration = fs.readFileSync(
+      path.join(migrationsDir, '20261228000000_xevion_independence_and_branding.sql'),
+      'utf8',
+    );
+
+    expect(migration).toContain("ton_receiving_address = 'REPLACE_WITH_XEVION_TON_ADDRESS'");
+    expect(migration).toContain("updated_by = 'xevion-isolation'");
+
+    const cwStart = migration.indexOf('CREATE OR REPLACE FUNCTION public.create_welcome_notification()');
+    const cwEnd = migration.indexOf('REVOKE ALL ON FUNCTION public.create_welcome_notification()');
+    const cwBody = migration.slice(cwStart, cwEnd);
+    expect(cwBody).toContain("'Welcome to XEVION'");
+    expect(cwBody).not.toContain('Mintrix');
+
+    // Priority order & branding preserved inside request_withdrawal
+    const rwStart = migration.indexOf('CREATE OR REPLACE FUNCTION public.request_withdrawal(');
+    const rwEnd = migration.indexOf('REVOKE ALL ON FUNCTION public.request_withdrawal(uuid, numeric, text, bigint)');
+    const rwBody = migration.slice(rwStart, rwEnd);
+    expect(rwBody).toContain("'— XEVION Team'");
+    expect(rwBody).not.toContain('— AUREVIX Team');
+    const p1 = rwBody.indexOf("'MINIMUM_WITHDRAWAL'");
+    const p2 = rwBody.indexOf("'FREE_MEMBER_BLOCKED'");
+    const p3 = rwBody.indexOf("'TASK_COMPLETION_REQUIRED'");
+    const p4 = rwBody.indexOf("'TASK_UPGRADE_REQUIRED'");
+    const p5 = rwBody.indexOf("'NEXT_PLAN_UPGRADE_REQUIRED'");
+    expect(p1).toBeGreaterThan(-1);
+    expect(p2).toBeGreaterThan(p1);
+    expect(p3).toBeGreaterThan(p2);
+    expect(p4).toBeGreaterThan(p3);
+    expect(p5).toBeGreaterThan(p4);
+
+    // Branding inside process_withdrawal_admin
+    const pwaStart = migration.indexOf('CREATE OR REPLACE FUNCTION public.process_withdrawal_admin(');
+    const pwaEnd = migration.indexOf('REVOKE ALL ON FUNCTION public.process_withdrawal_admin(uuid, text, text, text)');
+    const pwaBody = migration.slice(pwaStart, pwaEnd);
+    expect(pwaBody).toContain('Contact XEVION Support if you need assistance.');
+    expect(pwaBody).not.toContain('Contact AUREVIX Support');
+
+    // Service-role-only execution locks
+    expect(migration).toContain('REVOKE ALL ON FUNCTION public.create_welcome_notification() FROM PUBLIC, anon, authenticated;');
+    expect(migration).toContain('REVOKE ALL ON FUNCTION public.request_withdrawal(uuid, numeric, text, bigint) FROM PUBLIC, anon, authenticated;');
+    expect(migration).toContain('GRANT EXECUTE ON FUNCTION public.request_withdrawal(uuid, numeric, text, bigint) TO service_role;');
+    expect(migration).toContain('REVOKE ALL ON FUNCTION public.process_withdrawal_admin(uuid, text, text, text) FROM PUBLIC, anon, authenticated;');
+    expect(migration).toContain('GRANT EXECUTE ON FUNCTION public.process_withdrawal_admin(uuid, text, text, text) TO service_role;');
+    expect(migration).toContain('REVOKE ALL ON FUNCTION public.invoke_deposit_monitor() FROM PUBLIC, anon, authenticated;');
+    expect(migration).toContain('GRANT EXECUTE ON FUNCTION public.invoke_deposit_monitor() TO postgres, service_role;');
+
+    // Vault secrets & cron isolation strictly XEVION
+    const idmStart = migration.indexOf('CREATE OR REPLACE FUNCTION public.invoke_deposit_monitor()');
+    const idmEnd = migration.indexOf('REVOKE ALL ON FUNCTION public.invoke_deposit_monitor()');
+    const idmBody = migration.slice(idmStart, idmEnd);
+    expect(idmBody).toContain("WHERE name = 'xevion_deposit_monitor_url'");
+    expect(idmBody).toContain("WHERE name = 'xevion_deposit_monitor_key'");
+    expect(idmBody).not.toContain('aurevix_deposit_monitor_url');
+    expect(idmBody).not.toContain('aurevix_deposit_monitor_key');
+    expect(idmBody).toContain("v_clean_url ~* 'aurevix'");
+    expect(migration).toContain("'xevion-deposit-monitor'");
+  });
+
+  test('GitHub Actions workflows fail closed without XEVION_DEPLOY_ENABLED and enforce XEVION targets', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    const ciWorkflow = fs.readFileSync(path.join(process.cwd(), '.github/workflows/ci-deploy.yml'), 'utf8');
+    expect(ciWorkflow).toContain('name: XEVION CI and Deploy');
+    expect(ciWorkflow).toContain('group: xevion-ci-deploy-${{ github.ref }}');
+    expect(ciWorkflow).toContain("vars.XEVION_DEPLOY_ENABLED == 'true'");
+    expect(ciWorkflow).toContain('XEVION_EXPECTED_SUPABASE_PROJECT_REF');
+    expect(ciWorkflow).toContain('if [ "$SUPABASE_PROJECT_REF" != "$XEVION_EXPECTED_SUPABASE_PROJECT_REF" ]; then');
+    expect(ciWorkflow).toContain('if [ "$CLOUDFLARE_PAGES_PROJECT" = "aurevix-app" ]; then');
+    expect(ciWorkflow).toContain('if [ "$CLOUDFLARE_PAGES_PROJECT" != "xevion-network" ]; then');
+    expect(ciWorkflow).toContain('Link XEVION Supabase project');
+    expect(ciWorkflow).toContain('if [ "$normalized_supabase_url" != "$expected_supabase_url" ]; then');
+    expect(ciWorkflow).not.toContain('Link AUREVIX Supabase project');
+
+    const keepaliveWorkflow = fs.readFileSync(path.join(process.cwd(), '.github/workflows/supabase-keepalive.yml'), 'utf8');
+    expect(keepaliveWorkflow).toContain('name: XEVION Supabase Keep-Alive');
+    expect(keepaliveWorkflow).toContain('group: xevion-supabase-keepalive');
+    expect(keepaliveWorkflow).toContain("if: vars.XEVION_DEPLOY_ENABLED == 'true'");
+    expect(keepaliveWorkflow).toContain('XEVION_EXPECTED_SUPABASE_PROJECT_REF');
+    expect(keepaliveWorkflow).toContain('if [ "$base_url" != "$expected_url" ]; then');
+    expect(keepaliveWorkflow).not.toContain('aurevix');
+  });
+
+  test('Static headers, deploy state, and .bolt/memory.md are clean of Mintrix/AUREVIX links and properly serve xevion-icon.svg', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    const headers = fs.readFileSync(path.join(process.cwd(), 'public/_headers'), 'utf8');
+    expect(headers).toContain('/tonconnect-manifest.json');
+    expect(headers).toContain('/tonconnect-icon.png');
+    expect(headers).toContain('/xevion-icon.svg');
+    expect(headers).toContain('Content-Type: image/svg+xml; charset=utf-8');
+
+    const deployState = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), 'supabase/functions-deploy-state.json'), 'utf8'),
+    ) as { projectId?: string };
+    expect(deployState.projectId).toBe('');
+
+    const boltMemory = fs.readFileSync(path.join(process.cwd(), '.bolt/memory.md'), 'utf8');
+    expect(boltMemory).toContain('XEVION NETWORK');
+    expect(boltMemory).not.toContain('MintrixEarnBot');
+    expect(boltMemory).not.toContain('-1004404231326');
+  });
+});
+
 
 
 

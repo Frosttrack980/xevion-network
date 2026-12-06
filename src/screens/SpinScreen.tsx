@@ -245,22 +245,22 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
         subtitle={t.one_free_spin}
         onBack={onBack}
         rightSlot={
-          <div className="flex items-center gap-3 text-xs font-mono">
-            <span className="text-gray-400">{t.total_spins} <strong className="text-xvn-volt tabular-nums">{totalSpins}</strong></span>
+          <div className="xvn-desk-inset rounded-lg px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono">
+            <span className="text-gray-400 whitespace-nowrap">{t.total_spins} <strong className="text-xvn-volt tabular-nums">{totalSpins}</strong></span>
             {bonusSpins > 0 && (
-              <span className="text-gray-400">· {t.bonus_spins} <strong className="text-emerald-400 tabular-nums">{bonusSpins}</strong></span>
+              <span className="text-gray-400 whitespace-nowrap">· {t.bonus_spins} <strong className="text-emerald-400 tabular-nums">{bonusSpins}</strong></span>
             )}
           </div>
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left: Rotary Pedestal Stage & Spin CTA */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left 7 Cols: Rotary Pedestal Stage & Spin CTA */}
         <div className="lg:col-span-7 flex flex-col items-center min-w-0">
           {bonusClaim && bonusClaim.claimable.length > 0 && (
-            <div className="w-full mb-5 rounded-2xl border border-amber-400/35 bg-amber-400/5 p-4">
+            <div className="w-full mb-5 rounded-xl border border-amber-400/35 bg-amber-400/5 p-4">
               <div className="flex items-center gap-2 mb-2">
-                <Sparkles size={16} className="text-amber-400" />
+                <Sparkles size={15} className="text-amber-400" />
                 <h3 className="text-sm font-bold text-white">{t.claim_bonus}</h3>
               </div>
               <div className="divide-y divide-amber-400/15">
@@ -276,9 +276,9 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
                       className="w-full min-h-[44px] flex items-center justify-between gap-3 py-2.5 text-left btn-press disabled:opacity-50"
                     >
                       <div className="min-w-0">
-                        <p className="numeric-display text-sm font-bold text-amber-400">+{grant.amount} {t.bonus_spins_unit}</p>
+                        <p className="numeric-display font-mono text-sm font-bold text-amber-400">+{grant.amount} {t.bonus_spins_unit}</p>
                         {grant.claim_deadline && (
-                          <p className={`text-[10px] flex items-center gap-1 mt-0.5 ${urgent ? 'text-red-400' : 'text-gray-400'}`}>
+                          <p className={`text-[10px] font-mono flex items-center gap-1 mt-0.5 ${urgent ? 'text-red-400' : 'text-gray-400'}`}>
                             <Timer size={10} />
                             {deadlineMs !== null && deadlineMs > 0
                               ? t.claim_deadline_remaining.replace('{time}', formatCountdownLocalized(deadlineMs, t))
@@ -298,13 +298,13 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
           )}
 
           {bonusClaimMsg && (
-            <div className={`w-full rounded-xl p-3 mb-4 text-center text-sm font-semibold ${bonusClaimMsg.type === 'error' ? 'bg-red-500/10 border border-red-500/20 text-red-300' : 'bg-emerald-500/10 border border-emerald-500/25 text-emerald-400'} animate-bounce-in`}>
+            <div className={`w-full rounded-lg p-3 mb-4 text-center text-sm font-semibold ${bonusClaimMsg.type === 'error' ? 'bg-red-500/10 border border-red-500/20 text-red-300' : 'bg-emerald-500/10 border border-emerald-500/25 text-emerald-400'} animate-bounce-in`}>
               {bonusClaimMsg.text}
             </div>
           )}
 
-          {/* Spotlight Wheel Stage */}
-          <div className="w-full xvn-stage-spotlight xvn-telemetry-grid rounded-3xl border xvn-hairline-border py-8 px-4 flex flex-col items-center mb-5">
+          {/* Rotary Pedestal */}
+          <div className="w-full xvn-desk-panel xvn-telemetry-grid rounded-xl py-8 px-4 flex flex-col items-center mb-5">
             <div className="relative w-[min(82vw,340px)] aspect-square">
               <div className="absolute inset-0 rounded-full border-2 border-xvn-teal shadow-xvn-lg bg-[var(--xvn-surface)] p-1.5">
                 <div
@@ -341,12 +341,12 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
           </div>
 
           {result !== null && (
-            <div className="w-full rounded-2xl p-4 sm:p-5 mb-5 text-center border border-xvn-teal/50 bg-emerald-500/10 animate-bounce-in">
+            <div className="w-full rounded-xl p-4 sm:p-5 mb-5 text-center border border-xvn-teal/50 bg-emerald-500/10 animate-bounce-in">
               <div className="flex items-center justify-center gap-3">
-                <Gift size={32} className="text-emerald-400 flex-shrink-0" />
+                <Gift size={28} className="text-emerald-400 flex-shrink-0" />
                 <div>
                   <p className="font-display text-xl sm:text-2xl font-extrabold text-emerald-400">{t.congratulations}</p>
-                  <p className="numeric-display text-sm sm:text-base font-bold text-white mt-0.5">{t.won_mnx.replace('{amount}', formatPrize(result))}</p>
+                  <p className="numeric-display font-mono text-sm sm:text-base font-bold text-white mt-0.5">{t.won_mnx.replace('{amount}', formatPrize(result))}</p>
                 </div>
               </div>
             </div>
@@ -356,9 +356,9 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
             type="button"
             onClick={handleSpin}
             disabled={!canSpin || spinning}
-            className={`w-full min-h-[50px] py-3.5 rounded-2xl font-extrabold text-base btn-press transition-all flex items-center justify-center ${
+            className={`w-full min-h-[50px] py-3.5 rounded-xl font-extrabold text-base btn-press transition-all flex items-center justify-center ${
               !canSpin || spinning
-                ? 'border border-xvn-silver/20 text-gray-500'
+                ? 'btn-xvn-secondary text-gray-500 cursor-not-allowed'
                 : 'btn-xvn-primary'
             }`}
           >
@@ -368,19 +368,19 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
           {error && <p className="text-sm text-red-400 text-center mt-3">{error}</p>}
         </div>
 
-        {/* Right: Prize Spectrum Matrix & Spin History */}
-        <aside className="lg:col-span-5 space-y-6 min-w-0">
-          <section className="possible-prizes-section w-full rounded-3xl border xvn-hairline-border p-4 sm:p-5">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400 mb-3">{t.possible_prizes}</h2>
+        {/* Right 5 Cols: Prize Allocation Matrix & Spin History */}
+        <aside className="lg:col-span-5 space-y-5 min-w-0">
+          <section className="possible-prizes-section xvn-desk-panel w-full rounded-xl p-4 sm:p-5">
+            <h2 className="xvn-kicker-label mb-3">{t.possible_prizes}</h2>
             <div className="grid grid-cols-5 lg:grid-cols-2 gap-1.5 sm:gap-2.5">
               {wheelSegments.map((prize, index) => (
                 <div
                   key={prize.id}
-                  className="possible-prize-card min-w-0 overflow-hidden rounded-lg px-1 py-2 sm:rounded-xl sm:px-2.5 sm:py-2.5 text-center border border-white/20 shadow-lg"
+                  className="possible-prize-card min-w-0 overflow-hidden rounded-lg px-1 py-2 sm:px-2.5 sm:py-2.5 text-center border border-white/20 shadow-lg"
                   style={{ background: `linear-gradient(145deg, ${WHEEL_COLORS[index]} 0%, #0F172A 130%)` }}
                   aria-label={formatPrizeLabel(prize.prize_value)}
                 >
-                  <p className="numeric-display text-[10px] sm:text-xs leading-tight font-extrabold" style={{ color: '#FFFFFF', textShadow: '0 1px 2px rgba(8, 11, 16, 0.85)' }}>
+                  <p className="numeric-display font-mono text-[10px] sm:text-xs leading-tight font-extrabold" style={{ color: '#FFFFFF', textShadow: '0 1px 2px rgba(8, 11, 16, 0.85)' }}>
                     {formatPrize(prize.prize_value)}
                     <span className="block lg:inline lg:ml-1 text-[8px] sm:text-[10px] font-bold opacity-85">AVX</span>
                   </p>
@@ -389,53 +389,53 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
             </div>
           </section>
 
-          <section className="w-full">
-            <div className="flex items-center justify-between gap-3 mb-3">
-              <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">{t.spin_history}</h2>
-              {history.length > 0 && <span className="text-[10px] text-gray-500">{t.latest_spins}</span>}
+          <section className="w-full xvn-desk-panel rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b xvn-hairline-border flex items-center justify-between gap-3">
+              <h2 className="xvn-kicker-label">{t.spin_history}</h2>
+              {history.length > 0 && <span className="text-[10px] font-mono text-gray-500">{t.latest_spins}</span>}
             </div>
 
             {historyLoading && history.length === 0 && (
-              <div className="flex items-center justify-center gap-2 py-6 text-sm text-gray-300 border-y xvn-hairline-border">
+              <div className="flex items-center justify-center gap-2 py-8 text-sm text-gray-300">
                 <LoaderCircle size={18} className="animate-spin text-xvn-volt" />
                 {t.loading_history}
               </div>
             )}
 
             {!historyLoading && historyError && history.length === 0 && (
-              <div className="flex items-center gap-2 rounded-xl border border-red-400/30 bg-red-400/10 p-3 text-sm text-red-300">
+              <div className="flex items-center gap-2 p-4 text-sm text-red-300">
                 <AlertCircle size={18} className="flex-shrink-0" />
                 {translateApiError(historyError, t)}
               </div>
             )}
 
             {!historyLoading && !historyError && history.length === 0 && (
-              <p className="py-5 text-center text-sm text-gray-400 border-y xvn-hairline-border">{t.no_spin_history}</p>
+              <p className="py-8 text-center text-sm text-gray-400">{t.no_spin_history}</p>
             )}
 
             {history.length > 0 && (
-              <div className="space-y-3">
-                <div className="xvn-divide-hairline border-y xvn-hairline-border">
+              <div>
+                <div className="xvn-divide-hairline">
                   {history.map((spin) => (
-                    <div key={spin.id} className="flex items-center justify-between gap-3 py-3">
+                    <div key={spin.id} className="px-4 flex items-center justify-between gap-3 py-3.5">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="numeric-display text-sm font-extrabold text-emerald-400">{formatPrize(spin.prize_amount)} AVX</p>
+                          <p className="numeric-display font-mono text-sm font-extrabold text-emerald-400">{formatPrize(spin.prize_amount)} AVX</p>
                           {spin.is_bonus && (
-                            <span className="text-[10px] font-bold text-amber-300">
+                            <span className="font-mono text-[10px] font-bold text-amber-300">
                               · {t.bonus_spin}
                             </span>
                           )}
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-400">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] text-gray-400">
                           <span>{new Date(spin.spun_at).toLocaleDateString(getLocaleTag(lang))}</span>
                           <span>{new Date(spin.spun_at).toLocaleTimeString(getLocaleTag(lang), { hour: '2-digit', minute: '2-digit' })}</span>
                         </div>
                       </div>
-                      <span className={`flex flex-shrink-0 items-center gap-1 text-[11px] font-bold ${
+                      <span className={`flex flex-shrink-0 items-center gap-1 font-mono text-[11px] font-bold ${
                         spin.reward_status === 'credited' ? 'text-xvn-volt' : spin.reward_status === 'pending' ? 'text-amber-400' : 'text-red-400'
                       }`}>
-                        {spin.reward_status === 'credited' ? <CheckCircle2 size={15} /> : spin.reward_status === 'failed' ? <AlertCircle size={15} /> : <Clock3 size={15} />}
+                        {spin.reward_status === 'credited' ? <CheckCircle2 size={14} /> : spin.reward_status === 'failed' ? <AlertCircle size={14} /> : <Clock3 size={14} />}
                         {spin.reward_status === 'credited' ? t.credited : spin.reward_status === 'pending' ? t.pending : t.failed}
                       </span>
                     </div>
@@ -443,17 +443,19 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
                 </div>
 
                 {historyHasMore && (
-                  <button
-                    type="button"
-                    onClick={loadMoreHistory}
-                    disabled={historyLoading}
-                    className="w-full min-h-[44px] rounded-xl border border-xvn-teal/40 py-2.5 text-sm font-bold text-xvn-volt transition-colors hover:bg-xvn-teal/10 disabled:opacity-50"
-                  >
-                    {historyLoading ? t.loading_dots : t.load_more}
-                  </button>
+                  <div className="p-3 border-t xvn-hairline-border">
+                    <button
+                      type="button"
+                      onClick={loadMoreHistory}
+                      disabled={historyLoading}
+                      className="w-full min-h-[44px] rounded-lg btn-xvn-secondary py-2 text-xs font-bold text-xvn-volt"
+                    >
+                      {historyLoading ? t.loading_dots : t.load_more}
+                    </button>
+                  </div>
                 )}
 
-                {historyError && <p className="text-center text-xs text-red-300">{translateApiError(historyError, t)}</p>}
+                {historyError && <p className="text-center text-xs text-red-300 pb-3">{translateApiError(historyError, t)}</p>}
               </div>
             )}
           </section>

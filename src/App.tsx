@@ -272,7 +272,7 @@ function AppContent() {
             {t.brand_tagline}
           </p>
         </div>
-        <div className="relative h-1 w-28 overflow-hidden rounded-sm bg-navy-100">
+        <div className="relative h-1 w-28 overflow-hidden rounded-sm bg-[var(--xvn-surface-inset)]">
           <div className="h-full w-1/2 rounded-sm bg-gradient-to-r from-xvn-teal via-xvn-volt to-xvn-teal animate-loading-sweep" />
         </div>
       </div>

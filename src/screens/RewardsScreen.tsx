@@ -11,6 +11,7 @@ import type { Transaction } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { getXevionCopy } from '@/lib/xevionCopy';
+import { AvxMark } from '@/components/xevion/AssetMark';
 
 const dayRewards = [0.10, 0.20, 0.30, 0.40, 0.50, 0.75, 1.00];
 const REWARDS_PAGE_SIZE = 5;
@@ -99,27 +100,30 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
         onBack={onBack}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left: Streak Stage & 7-Day Escalating Path */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left 7 Cols: Streak Vault & 7-Day Escalating Matrix */}
         <section className="lg:col-span-7 space-y-5 min-w-0">
-          <div className="xvn-stage-spotlight py-2">
+          <div className="xvn-desk-panel rounded-xl p-5">
             <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b xvn-hairline-border">
               <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-amber-400/10 border border-amber-400/30 flex items-center justify-center shrink-0">
-                  <Flame size={28} className="text-amber-400" />
+                <div className="w-12 h-12 rounded-xl bg-amber-400/10 border border-amber-400/30 flex items-center justify-center shrink-0">
+                  <Flame size={24} className="text-amber-400" />
                 </div>
                 <div>
-                  <p className="font-display text-4xl font-extrabold text-white leading-none tabular-nums">
+                  <p className="font-display text-3xl sm:text-4xl font-extrabold text-white leading-none tabular-nums">
                     {currentStreak}
                   </p>
-                  <p className="text-xs text-gray-400 mt-1">{t.day_streak}</p>
+                  <p className="xvn-kicker-label mt-1.5">{t.day_streak}</p>
                 </div>
               </div>
-              <div className="text-right">
-                <p className="text-[11px] uppercase tracking-wider text-gray-500">{copy.rewards_next_unlock}</p>
-                <p className="font-display text-xl font-extrabold text-xvn-volt tabular-nums">
-                  +{nextRewardValue.toFixed(2)} AVX
-                </p>
+              <div className="xvn-desk-inset rounded-lg px-3.5 py-2.5 text-right">
+                <p className="xvn-kicker-label">{copy.rewards_next_unlock}</p>
+                <div className="flex items-center justify-end gap-1.5 mt-1">
+                  <AvxMark size={15} />
+                  <p className="font-mono text-lg font-extrabold text-xvn-volt tabular-nums">
+                    +{nextRewardValue.toFixed(2)} AVX
+                  </p>
+                </div>
                 {alreadyClaimed && (
                   <p className="text-[11px] text-emerald-400 font-semibold inline-flex items-center gap-1 mt-0.5">
                     <Check size={12} /> {t.claimed_today}
@@ -128,11 +132,11 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
               </div>
             </div>
 
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400 mt-5 mb-3">
+            <p className="xvn-kicker-label mt-5 mb-3">
               {copy.rewards_cycle_title}
             </p>
 
-            {/* 7-Node Stepped Progression Grid (spacious & zero squished text on 390px) */}
+            {/* 7-Day Escalating Cadence Matrix */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {dayRewards.map((reward, i) => {
                 const day = i + 1;
@@ -142,14 +146,14 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
                 return (
                   <div
                     key={day}
-                    className={`rounded-2xl p-3 border transition-colors flex flex-col justify-between gap-2 ${
+                    className={`rounded-xl p-3 border transition-colors flex flex-col justify-between gap-2 ${
                       isDay7 ? 'col-span-2 sm:col-span-2' : ''
                     } ${
                       isClaimed
                         ? 'border-emerald-400/35 bg-emerald-500/10'
                         : isToday
-                        ? 'border-xvn-teal/65 bg-xvn-teal/15 shadow-xvn'
-                        : 'xvn-hairline-border opacity-85'
+                        ? 'border-xvn-teal/65 bg-xvn-teal/15'
+                        : 'xvn-desk-inset opacity-85'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -162,7 +166,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
                         <Gift size={14} className={isToday ? 'text-xvn-volt shrink-0' : 'text-gray-400 shrink-0'} />
                       )}
                     </div>
-                    <p className={`font-display text-base font-extrabold tabular-nums ${
+                    <p className={`font-mono text-sm sm:text-base font-extrabold tabular-nums ${
                       isClaimed ? 'text-emerald-400' : isToday ? 'text-xvn-volt' : 'text-white'
                     }`}>
                       +{reward.toFixed(2)} <span className="text-[11px] font-semibold opacity-80">AVX</span>
@@ -177,9 +181,9 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
             type="button"
             onClick={handleClaim}
             disabled={alreadyClaimed || claiming}
-            className={`w-full min-h-[50px] py-3.5 rounded-2xl font-bold text-base btn-press transition-all ${
+            className={`w-full min-h-[50px] py-3.5 rounded-xl font-bold text-base btn-press transition-all ${
               alreadyClaimed
-                ? 'border border-xvn-silver/20 text-gray-500'
+                ? 'btn-xvn-secondary text-gray-500 cursor-not-allowed'
                 : 'btn-xvn-primary'
             }`}
           >
@@ -191,49 +195,51 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
           )}
 
           {result && (
-            <div className="rounded-2xl p-4 text-center animate-bounce-in border border-emerald-500/35 bg-emerald-500/10">
-              <Gift size={28} className="text-emerald-400 mx-auto mb-1.5" />
-              <p className="numeric-display text-lg font-bold text-emerald-400">+{result.reward.toFixed(2)} AVX</p>
-              <p className="text-xs text-gray-300">{t.reward_claimed.replace('{day}', String(result.rewardDay))} · {t.day_streak}: {result.streak}</p>
+            <div className="rounded-xl p-4 text-center animate-bounce-in border border-emerald-500/35 bg-emerald-500/10">
+              <Gift size={26} className="text-emerald-400 mx-auto mb-1.5" />
+              <p className="numeric-display font-mono text-lg font-bold text-emerald-400">+{result.reward.toFixed(2)} AVX</p>
+              <p className="text-xs text-gray-300 mt-0.5">{t.reward_claimed.replace('{day}', String(result.rewardDay))} · {t.day_streak}: {result.streak}</p>
             </div>
           )}
         </section>
 
-        {/* Right: Cadence Rules & Daily Claim Ledger */}
-        <aside className="lg:col-span-5 space-y-6 min-w-0">
-          <div className="rounded-3xl border xvn-hairline-border p-5">
-            <div className="flex items-center gap-2 mb-3">
-              <Calendar size={15} className="text-xvn-volt" />
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-300">{t.how_it_works}</p>
+        {/* Right 5 Cols: Cadence Rules & Claim History Ledger */}
+        <aside className="lg:col-span-5 space-y-5 min-w-0">
+          <div className="xvn-desk-panel rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b xvn-hairline-border flex items-center gap-2">
+              <Calendar size={14} className="text-xvn-volt" />
+              <p className="xvn-kicker-label">{t.how_it_works}</p>
             </div>
-            <ul className="space-y-2 text-xs text-gray-400 leading-relaxed">
-              <li>· {t.claim_build_streak}</li>
-              <li>· {t.rewards_increase}</li>
-              <li>· {t.miss_day_reset}</li>
-              <li>· {t.cycle_repeats}</li>
+            <ul className="xvn-divide-hairline text-xs text-gray-400 leading-relaxed">
+              <li className="px-4 py-3">{t.claim_build_streak}</li>
+              <li className="px-4 py-3">{t.rewards_increase}</li>
+              <li className="px-4 py-3">{t.miss_day_reset}</li>
+              <li className="px-4 py-3">{t.cycle_repeats}</li>
             </ul>
           </div>
 
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">{t.rewards_history}</h2>
-              <span className="text-[11px] text-gray-500">{t.rewards_latest_claims}</span>
+          <div className="xvn-desk-panel rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b xvn-hairline-border flex flex-wrap items-center justify-between gap-2">
+              <h2 className="xvn-kicker-label">{t.rewards_history}</h2>
+              <span className="text-[11px] font-mono text-gray-500">{t.rewards_latest_claims}</span>
             </div>
             {historyLoading ? (
-              <div className="py-8 flex items-center justify-center text-gray-400 border-y xvn-hairline-border">
+              <div className="py-10 flex items-center justify-center text-gray-400">
                 <Loader2 size={18} className="animate-spin text-xvn-volt" />
               </div>
             ) : dailyHistory.length === 0 ? (
-              <div className="py-8 text-center text-sm text-gray-500 border-y xvn-hairline-border">
+              <div className="py-10 text-center text-sm text-gray-500">
                 {t.rewards_no_history}
               </div>
             ) : (
-              <div className="space-y-3">
-                <div className="xvn-divide-hairline border-y xvn-hairline-border">
+              <div>
+                <div className="xvn-divide-hairline">
                   {dailyHistory.map((transaction) => (
-                    <div key={transaction.id} className="py-3.5 flex items-center justify-between gap-3">
+                    <div key={transaction.id} className="px-4 py-3.5 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
-                        <Gift size={17} className="text-amber-400 shrink-0" />
+                        <div className="w-8 h-8 rounded-lg xvn-desk-inset flex items-center justify-center shrink-0">
+                          <Gift size={15} className="text-amber-400" />
+                        </div>
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-white">{t.rewards_daily_reward}</p>
                           <p className="text-[11px] text-gray-500 truncate">
@@ -246,21 +252,23 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
                           </p>
                         </div>
                       </div>
-                      <span className="text-sm font-bold text-emerald-400 tabular-nums flex-shrink-0">
+                      <span className="font-mono text-xs sm:text-sm font-bold text-emerald-400 tabular-nums flex-shrink-0">
                         +{formatBalance(transaction.amount)} AVX
                       </span>
                     </div>
                   ))}
                 </div>
                 {historyHasMore && (
-                  <button
-                    type="button"
-                    onClick={() => void handleLoadMore()}
-                    disabled={historyLoadingMore}
-                    className="w-full min-h-[44px] rounded-xl border border-xvn-teal/40 py-2.5 text-sm font-bold text-xvn-volt transition-colors hover:bg-xvn-teal/10 disabled:opacity-50"
-                  >
-                    {historyLoadingMore ? t.rewards_loading : t.rewards_load_more}
-                  </button>
+                  <div className="p-3 border-t xvn-hairline-border">
+                    <button
+                      type="button"
+                      onClick={() => void handleLoadMore()}
+                      disabled={historyLoadingMore}
+                      className="w-full min-h-[44px] rounded-lg btn-xvn-secondary py-2 text-xs font-bold text-xvn-volt"
+                    >
+                      {historyLoadingMore ? t.rewards_loading : t.rewards_load_more}
+                    </button>
+                  </div>
                 )}
               </div>
             )}

@@ -135,17 +135,19 @@ export function AdminScreen({ onExit }: { onExit: () => void }) {
 
   if (!authed) {
     return (
-      <div className="min-h-screen bg-[var(--xvn-bg)] bg-gradient-animated xvn-telemetry-grid flex flex-col items-center justify-center px-6">
-        <div className="xvn-surface-panel xvn-stage-spotlight rounded-3xl p-8 w-full max-w-sm border-xvn-teal/30 shadow-xvn">
-          <div className="flex items-center gap-3.5 mb-6">
-            <XevionLogo size={40} />
-            <div>
-              <h1 className="font-display text-xl font-bold text-white tracking-tight">Admin Panel</h1>
-              <p className="text-xs text-xvn-silver">XEVION Control Center</p>
+      <div className="min-h-screen bg-[var(--xvn-bg)] bg-gradient-animated xvn-telemetry-grid flex flex-col items-center justify-center px-6 py-10">
+        <div className="xvn-surface-panel xvn-desk-panel rounded-xl p-7 w-full max-w-sm border-[var(--xvn-border-strong)]">
+          <div className="flex items-center justify-between pb-4 mb-5 border-b xvn-hairline-border">
+            <div className="flex items-center gap-3">
+              <XevionLogo size={38} />
+              <div>
+                <p className="xvn-kicker-label">SYSTEM OPERATIONS</p>
+                <h1 className="font-display text-lg font-bold text-white tracking-tight">Admin Console</h1>
+              </div>
             </div>
           </div>
 
-          <label className="text-xs text-gray-400 mb-2 block">Admin Secret</label>
+          <label className="xvn-kicker-label mb-2 block">Authorization Secret</label>
           <div className="relative mb-4">
             <input
               type={showSecret ? 'text' : 'password'}
@@ -153,29 +155,37 @@ export function AdminScreen({ onExit }: { onExit: () => void }) {
               onChange={(e) => setSecret(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
               placeholder="Enter admin secret"
-              className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-4 py-3 pr-12 text-sm text-white placeholder-gray-600 focus:border-xvn-teal/60 focus:outline-none transition-colors"
+              className="w-full min-h-[44px] bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-lg px-3.5 py-2.5 pr-12 text-sm text-white placeholder-gray-600 focus:border-xvn-teal/60 focus:outline-none transition-colors font-mono"
             />
             <button
+              type="button"
               onClick={() => setShowSecret(!showSecret)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300"
+              className="absolute right-0.5 top-1/2 -translate-y-1/2 h-11 w-11 flex items-center justify-center rounded-md text-gray-500 hover:text-gray-300"
+              aria-label={showSecret ? 'Hide secret' : 'Show secret'}
             >
-              {showSecret ? <EyeOff size={18} /> : <Eye size={18} />}
+              {showSecret ? <EyeOff size={17} /> : <Eye size={17} />}
             </button>
           </div>
 
-          {authError && <p className="text-xs text-red-400 mb-3">{authError}</p>}
+          {authError && (
+            <div className="mb-3 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+              {authError}
+            </div>
+          )}
 
           <button
+            type="button"
             onClick={handleLogin}
             disabled={checkingSession}
-            className="btn-xvn-primary w-full py-3 rounded-xl font-semibold text-sm btn-press disabled:opacity-50"
+            className="btn-xvn-primary w-full min-h-[44px] py-2.5 rounded-lg font-semibold text-sm btn-press disabled:opacity-50"
           >
             {checkingSession ? 'Checking...' : 'Login'}
           </button>
 
           <button
+            type="button"
             onClick={onExit}
-            className="w-full mt-3 py-2 text-xs text-gray-500 hover:text-gray-300"
+            className="btn-xvn-ghost w-full mt-2.5 min-h-[40px] py-2 rounded-lg text-xs text-gray-500 hover:text-gray-300"
           >
             Back to app
           </button>
@@ -235,23 +245,29 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
     <div className="h-[100dvh] overflow-y-auto overscroll-contain no-scrollbar bg-[var(--xvn-bg)] bg-gradient-animated">
       {/* Top Bar */}
       <div className="sticky top-0 z-40 bg-[var(--xvn-bg-elevated)]/95 backdrop-blur-xl border-b xvn-hairline-border">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+        <div className="max-w-7xl mx-auto px-4 lg:px-6 py-3 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
             <XevionLogo size={32} />
-            <span className="font-display text-sm font-bold text-white tracking-tight">XEVION Admin</span>
+            <div>
+              <p className="xvn-kicker-label leading-none">OPERATIONS CONSOLE</p>
+              <span className="font-display text-sm font-bold text-white tracking-tight">XEVION Admin</span>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={loadStats}
-              className="p-2 rounded-lg xvn-surface-panel btn-press hover:border-xvn-teal/40"
+              className="h-9 w-9 flex items-center justify-center rounded-lg xvn-surface-panel btn-press hover:border-xvn-teal/40"
               title="Refresh"
+              aria-label="Refresh"
             >
-              <RefreshCw size={16} className={`text-gray-400 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw size={15} className={`text-gray-400 ${loading ? 'animate-spin' : ''}`} />
             </button>
             <button
+              type="button"
               onClick={() => void handleTelegramSetup()}
               disabled={telegramSetup === 'loading'}
-              className={`p-2 rounded-lg border btn-press disabled:opacity-50 ${
+              className={`h-9 w-9 flex items-center justify-center rounded-lg border btn-press disabled:opacity-50 ${
                 telegramSetup === 'success'
                   ? 'bg-emerald-500/10 border-emerald-500/30'
                   : telegramSetup === 'error'
@@ -261,42 +277,47 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
               title={telegramSetup === 'success' ? 'Telegram bot setup updated' : telegramSetup === 'error' ? 'Telegram bot setup failed — try again' : 'Setup Telegram bot (webhook, commands, descriptions & menu button)'}
               aria-label="Setup Telegram bot (webhook, commands, descriptions & menu button)"
             >
-              {telegramSetup === 'loading' ? <RefreshCw size={16} className="text-xvn-volt animate-spin" /> : telegramSetup === 'success' ? <Check size={16} className="text-emerald-400" /> : <Send size={16} className={telegramSetup === 'error' ? 'text-red-400' : 'text-xvn-volt'} />}
+              {telegramSetup === 'loading' ? <RefreshCw size={15} className="text-xvn-volt animate-spin" /> : telegramSetup === 'success' ? <Check size={15} className="text-emerald-400" /> : <Send size={15} className={telegramSetup === 'error' ? 'text-red-400' : 'text-xvn-volt'} />}
             </button>
             <button
+              type="button"
               onClick={onLogout}
-              className="p-2 rounded-lg bg-red-500/10 border border-red-500/20 btn-press"
+              className="h-9 w-9 flex items-center justify-center rounded-lg bg-red-500/10 border border-red-500/20 btn-press"
               title="Logout"
+              aria-label="Logout"
             >
-              <LogOut size={16} className="text-red-400" />
+              <LogOut size={15} className="text-red-400" />
             </button>
             <button
+              type="button"
               onClick={onExit}
-              className="p-2 rounded-lg xvn-surface-panel btn-press hover:border-xvn-teal/40"
+              className="h-9 w-9 flex items-center justify-center rounded-lg xvn-surface-panel btn-press hover:border-xvn-teal/40"
               title="Exit admin"
+              aria-label="Exit admin"
             >
-              <X size={16} className="text-gray-400" />
+              <X size={15} className="text-gray-400" />
             </button>
           </div>
         </div>
 
         {/* Tab Bar */}
-        <div className="max-w-6xl mx-auto px-4 pb-2 overflow-x-auto no-scrollbar">
-          <div className="flex gap-2 min-w-max">
+        <div className="max-w-7xl mx-auto px-4 lg:px-6 pb-2.5 overflow-x-auto no-scrollbar">
+          <div className="flex gap-1.5 min-w-max">
             {tabs.map(t => {
               const Icon = t.icon;
               const active = tab === t.id;
               return (
                 <button
+                  type="button"
                   key={t.id}
                   onClick={() => setTab(t.id)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                     active
                       ? 'bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-semibold'
-                      : 'text-gray-500 hover:text-gray-300 border border-transparent'
+                      : 'text-gray-500 hover:text-gray-300 border border-transparent hover:bg-[var(--xvn-surface-inset)]'
                   }`}
                 >
-                  <Icon size={14} />
+                  <Icon size={13} />
                   {t.label}
                 </button>
               );
@@ -306,13 +327,13 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
       </div>
 
       {telegramSetupMessage && (
-        <div className={`max-w-6xl mx-auto px-4 pt-4 text-xs ${telegramSetup === 'error' ? 'text-red-300' : 'text-emerald-400'}`}>
+        <div className={`max-w-7xl mx-auto px-4 lg:px-6 pt-4 text-xs ${telegramSetup === 'error' ? 'text-red-300' : 'text-emerald-400'}`}>
           {telegramSetupMessage}
         </div>
       )}
 
       {/* Content */}
-      <div className="max-w-6xl mx-auto px-4 py-6">
+      <div className="max-w-7xl mx-auto px-4 lg:px-6 py-6">
         {tab === 'overview' && <OverviewTab stats={stats} loading={loading} onStatsRefresh={loadStats} />}
         {tab === 'users' && <UsersTab onUserOpen={setDetailProfileId} />}
         {tab === 'special-access' && <SpecialSpinAccessTab onUserOpen={setDetailProfileId} />}
@@ -337,12 +358,12 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
 
 function StatCard({ icon: Icon, label, value, color }: { icon: typeof Users; label: string; value: string; color: string }) {
   return (
-    <div className="xvn-surface-panel rounded-2xl p-4">
-      <div className="flex items-center gap-2 mb-2">
-        <div className={`w-8 h-8 rounded-lg ${color} flex items-center justify-center shadow-sm`}>
-          <Icon size={16} className="text-white text-on-accent" />
+    <div className="xvn-surface-panel rounded-xl p-4">
+      <div className="flex items-center justify-between gap-2 mb-2.5">
+        <span className="xvn-kicker-label truncate">{label}</span>
+        <div className={`w-7 h-7 rounded-md ${color} flex items-center justify-center flex-shrink-0`}>
+          <Icon size={14} className="text-white text-on-accent" />
         </div>
-        <span className="text-xs text-gray-500">{label}</span>
       </div>
       <p className="numeric-display text-xl font-bold text-white">{value}</p>
     </div>
@@ -854,7 +875,7 @@ function AdminSettingsTab() {
       <SectionHeader title="Wallet Deposit Address Configuration" />
       {depositMessage && <div className={`rounded-xl border px-3 py-2 text-xs ${depositMessage.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>{depositMessage.text}</div>}
 
-      <div className="xvn-surface-panel rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">TON Deposit Receiving Address</h3>
@@ -960,7 +981,7 @@ function AdminSettingsTab() {
       </div>
 
       {auditLog.length > 0 && (
-        <div className="xvn-surface-panel rounded-2xl p-4">
+        <div className="xvn-surface-panel rounded-xl p-4">
           <div className="mb-4 flex items-center gap-2">
             <History size={18} className="text-xvn-volt" />
             <h3 className="text-base font-semibold text-white">Address Change History</h3>
@@ -1011,7 +1032,7 @@ function AdminSettingsTab() {
       <SectionHeader title="Withdrawal Settings" />
       {withdrawalMessage && <div className={`rounded-xl border px-3 py-2 text-xs ${withdrawalMessage.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>{withdrawalMessage.text}</div>}
 
-      <div className="xvn-surface-panel rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">Free Withdrawal</h3>
@@ -1041,7 +1062,7 @@ function AdminSettingsTab() {
         </div>
       </div>
 
-      <div className="xvn-surface-panel rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">Minimum Withdrawal</h3>
@@ -1085,7 +1106,7 @@ function AdminSettingsTab() {
         </div>
       )}
 
-      <div className="xvn-surface-panel rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">Task Completion Requirement</h3>
@@ -1156,7 +1177,7 @@ function AdminSettingsTab() {
         </div>
       )}
 
-      <div className="xvn-surface-panel rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">Task Upgrade Requirement</h3>
@@ -1198,7 +1219,7 @@ function AdminSettingsTab() {
         </div>
       )}
 
-      <div className="xvn-surface-panel rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">Plan Upgrade Requirement</h3>
@@ -1256,7 +1277,7 @@ function AdminSettingsTab() {
         </div>
       )}
 
-      <div className="xvn-surface-panel rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">Referral Wallet Connection Requirement</h3>
@@ -1317,7 +1338,7 @@ function AdminSettingsTab() {
       )}
 
       {!swapSettings ? (
-        <div className="xvn-surface-panel rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="xvn-surface-panel rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="space-y-1">
             <div className="text-sm font-semibold text-white">Swap Settings Unavailable</div>
             <p className="text-xs text-gray-400">{swapLoadError ?? 'Unable to verify saved swap settings from the database.'}</p>
@@ -1334,7 +1355,7 @@ function AdminSettingsTab() {
       ) : (
         <div className="space-y-4">
           {/* Swap Status + Current Saved Values Card */}
-          <div className="xvn-surface-panel rounded-2xl overflow-hidden xvn-divide-hairline">
+          <div className="xvn-surface-panel rounded-xl overflow-hidden xvn-divide-hairline">
             {/* Swap Status Bar */}
             <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0">
@@ -1474,7 +1495,7 @@ function AdminSettingsTab() {
           </div>
 
           {/* Configuration Controls */}
-          <div className="xvn-surface-panel rounded-2xl overflow-hidden xvn-divide-hairline">
+          <div className="xvn-surface-panel rounded-xl overflow-hidden xvn-divide-hairline">
               {/* Exchange Rate Source */}
               <div className="p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -1738,7 +1759,7 @@ function AdminSettingsTab() {
       <SectionHeader title="Telegram Configuration" />
       {message && <div className={`rounded-xl border px-3 py-2 text-xs ${message.type === 'error' ? 'border-red-500/20 bg-red-500/10 text-red-300' : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'}`}>{message.text}</div>}
 
-      <div className="xvn-surface-panel rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-white">Bot Configuration</h3>
@@ -1776,7 +1797,7 @@ function AdminSettingsTab() {
         </button>
       </div>
 
-      <div className="xvn-surface-panel rounded-2xl p-4">
+      <div className="xvn-surface-panel rounded-xl p-4">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="text-base font-semibold text-white">Official Channel Configuration</h3>
@@ -1851,7 +1872,7 @@ function AdminConfirmModal({
 }) {
   return (
     <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={onCancel}>
-      <div className="bg-[var(--xvn-surface)] rounded-2xl p-5 w-full max-w-sm border xvn-hairline-border shadow-xvn" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-[var(--xvn-surface)] rounded-xl p-5 w-full max-w-sm border xvn-hairline-border shadow-xvn" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-base font-bold text-white">{title}</h3>
           <button type="button" onClick={onCancel} disabled={loading} className="text-gray-400 hover:text-white disabled:opacity-50">
@@ -2025,16 +2046,16 @@ function StatusBadge({ status }: { status: string }) {
 
 function SectionHeader({ title, count }: { title: string; count?: number }) {
   return (
-    <div className="flex items-center justify-between mb-4">
-      <h2 className="text-lg font-bold text-white">{title}</h2>
-      {count !== undefined && <span className="text-xs text-gray-500">{count} records</span>}
+    <div className="flex items-center justify-between mb-4 pb-2.5 border-b xvn-hairline-border">
+      <h2 className="font-display text-base font-bold text-white tracking-tight">{title}</h2>
+      {count !== undefined && <span className="font-mono text-xs text-gray-500 tabular-nums">{count} records</span>}
     </div>
   );
 }
 
 function EmptyState({ message }: { message: string }) {
   return (
-    <div className="xvn-surface-panel rounded-2xl p-12 text-center">
+    <div className="xvn-surface-panel rounded-xl p-12 text-center">
       <p className="text-sm text-gray-500">{message}</p>
     </div>
   );
@@ -2133,7 +2154,7 @@ function UsersTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
       ) : (
         <>
           {/* Desktop table */}
-          <div className="hidden md:block overflow-x-auto xvn-surface-panel rounded-2xl">
+          <div className="hidden md:block overflow-x-auto xvn-surface-panel rounded-xl">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b xvn-hairline-border text-gray-500 text-xs">
@@ -2241,12 +2262,12 @@ function AdminUserDetailModal({ profileId, onClose }: { profileId: string; onClo
   useEffect(() => loadDetail(), [loadDetail]);
 
   if (loading) {
-    return <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"><div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-6 text-sm text-gray-400">Loading user details...</div></div>;
+    return <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"><div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-xl p-6 text-sm text-gray-400">Loading user details...</div></div>;
   }
   if (!detail) {
     return (
       <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-        <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-6 max-w-sm w-full text-sm text-red-400" onClick={(event) => event.stopPropagation()}>
+        <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-xl p-6 max-w-sm w-full text-sm text-red-400" onClick={(event) => event.stopPropagation()}>
           <p>{error || 'Could not load user details'}</p>
           <div className="mt-4 flex items-center gap-4">
             <button type="button" onClick={() => { void loadDetail(); }} className="text-xs font-semibold text-xvn-volt hover:text-white">
@@ -2331,7 +2352,7 @@ function UserDetailModal({ user, detail, onClose, onBanStatusChange, onDetailCha
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-md max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+      <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-xl p-5 w-full max-w-md max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-bold text-white">User Details</h3>
           <button onClick={onClose} className="text-gray-400 hover:text-white"><X size={20} /></button>
@@ -3097,7 +3118,7 @@ function GrantBonusSpinsModal({ onClose, onGranted }: { onClose: () => void; onG
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={handleClose}>
-      <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-md max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-xl p-5 w-full max-w-md max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-bold text-white">Grant Bonus Spins</h3>
           <button onClick={handleClose} className="text-gray-400 hover:text-white"><X size={20} /></button>
@@ -3557,7 +3578,7 @@ function DepositsTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }
 
       {failDepositId && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setFailDepositId(null)}>
-          <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-sm" onClick={e => e.stopPropagation()}>
+          <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-xl p-5 w-full max-w-sm" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-bold text-white">Fail Deposit</h3>
               <button onClick={() => setFailDepositId(null)} className="text-gray-400 hover:text-white"><X size={20} /></button>
@@ -3603,7 +3624,7 @@ function ConfirmDepositModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-sm" onClick={e => e.stopPropagation()}>
+      <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-xl p-5 w-full max-w-sm" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-bold text-white">Confirm Deposit</h3>
           <button onClick={onClose} className="text-gray-400 hover:text-white"><X size={20} /></button>
@@ -3908,7 +3929,7 @@ function WithdrawalActionModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-sm" onClick={e => e.stopPropagation()}>
+      <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-xl p-5 w-full max-w-sm" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-bold text-white">{actionLabel} Withdrawal</h3>
           <button onClick={onClose} className="text-gray-400 hover:text-white"><X size={20} /></button>
@@ -4554,7 +4575,7 @@ function TasksTab() {
         )}
         {creatingTask && (
           <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setCreatingTask(false)}>
-            <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
+            <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-base font-bold text-white">Create task</h3>
                 <button onClick={() => setCreatingTask(false)} className="text-gray-400 hover:text-white"><X size={20} /></button>
@@ -4715,7 +4736,7 @@ function TasksTab() {
         )}
         {editingTask && (
           <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditingTask(null)}>
-            <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
+            <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-base font-bold text-white">Edit task</h3>
                 <button onClick={() => setEditingTask(null)} className="text-gray-400 hover:text-white"><X size={20} /></button>
@@ -5184,7 +5205,7 @@ function PlansTab({ onUserOpen }: { onUserOpen: (profileId: string) => void }) {
 
       {editingPlan && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => !planSaving && setEditingPlan(null)}>
-          <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
+          <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-bold text-white">Edit Mining Plan</h3>
               <button type="button" onClick={() => !planSaving && setEditingPlan(null)} className="text-gray-400 hover:text-white">
@@ -5961,7 +5982,7 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
 
       {editReplyModal && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => { setEditReplyModal(null); setEditReplyError(null); }}>
-          <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-md" onClick={(event) => event.stopPropagation()}>
+          <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-xl p-5 w-full max-w-md" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-bold text-white">Edit Support Reply</h3>
               <button onClick={() => { setEditReplyModal(null); setEditReplyError(null); }} className="text-gray-400 hover:text-white"><X size={20} /></button>
@@ -5990,7 +6011,7 @@ function SupportTab({ onUserOpen }: { onUserOpen: (profileId: string) => void })
 
       {replyModal && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setReplyModal(null)}>
-          <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-md" onClick={e => e.stopPropagation()}>
+          <div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-xl p-5 w-full max-w-md" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-bold text-white">Reply to User</h3>
               <button onClick={() => setReplyModal(null)} className="text-gray-400 hover:text-white"><X size={20} /></button>
@@ -6361,7 +6382,7 @@ function NotificationsAdminTab() {
   return (
     <div className="space-y-6">
       <SectionHeader title="Send Notifications" />
-      <div className="xvn-surface-panel rounded-2xl p-5">
+      <div className="xvn-surface-panel rounded-xl p-5">
         <div className="flex items-center gap-2 mb-4"><Megaphone size={18} className="text-xvn-volt" /><p className="text-sm font-semibold text-white">New announcement</p></div>
         <div className="grid sm:grid-cols-2 gap-3 mb-3">
           <label className="text-xs text-gray-400">Audience<select value={targetType} onChange={(e) => { setTargetType(e.target.value as 'all' | 'specific'); setBatches([]); setTotalBatches(null); }} className="w-full mt-1 bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white"><option value="all">All users</option><option value="specific">Specific user</option></select></label>
@@ -6388,7 +6409,7 @@ function NotificationsAdminTab() {
         <button onClick={handleSend} disabled={sending || !title.trim() || !message.trim() || (targetType === 'specific' && !selectedUser)} className="w-full py-2.5 rounded-xl bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-semibold text-sm disabled:opacity-50">{sending ? (batches.length > 0 && deliveryChannel !== 'bot' ? `Sending... ${sentSoFar} sent` : 'Sending...') : 'Send notification'}</button>
       </div>
       <div><SectionHeader title="Notification history" count={campaigns.length} />{historyError && <div className="mb-3 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-300">{historyError}</div>}{loading ? <div className="text-center text-gray-500 py-8">Loading...</div> : !historyError && campaigns.length === 0 ? <EmptyState message="No announcements sent yet" /> : campaigns.length === 0 ? null : <div className="space-y-2">{campaigns.map((campaign) => <div key={campaign.id} className="xvn-surface-panel rounded-xl p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-semibold text-white">{campaign.title}</p><p className="text-xs text-gray-400 mt-1 whitespace-pre-wrap">{campaign.message}</p></div><StatusBadge status={campaign.status} /></div><div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 text-[10px] text-gray-500"><span>{campaign.target_type === 'all' ? 'All users' : campaign.target_profile?.username ? `@${campaign.target_profile.username}` : 'Specific user'}</span><span className={`font-semibold px-2 py-0.5 rounded border ${campaign.delivery_channel === 'chat' ? 'bg-xvn-teal/15 text-xvn-volt border-xvn-teal/30' : campaign.delivery_channel === 'bot' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'}`}>{campaign.delivery_channel === 'chat' ? 'Chat only' : campaign.delivery_channel === 'bot' ? 'In-app bot only' : 'In-app bot and chat'}</span><span>{campaign.recipient_count} recipient{campaign.recipient_count === 1 ? '' : 's'}</span><span>{formatDateTime(campaign.created_at)}</span><span>Sent by {campaign.sender_label}</span></div>{campaign.status === 'active' && <div className="flex gap-2 mt-3"><button onClick={() => { setEditing(campaign); setEditTitle(campaign.title); setEditMessage(campaign.message); }} className="flex-1 py-1.5 rounded-lg bg-xvn-teal/15 border border-xvn-teal/35 text-xvn-volt text-xs flex items-center justify-center gap-1"><Edit3 size={12} /> Edit</button><button onClick={() => handleRecall(campaign)} className="flex-1 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-center justify-center gap-1"><Trash2 size={12} /> Recall</button></div>}</div>)}</div>}</div>
-      {editing && <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditing(null)}><div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-2xl p-5 w-full max-w-md" onClick={(event) => event.stopPropagation()}><div className="flex items-center justify-between mb-4"><h3 className="text-base font-bold text-white">Edit notification</h3><button onClick={() => setEditing(null)} className="text-gray-400"><X size={20} /></button></div><input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} maxLength={120} className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-xvn-teal/60 focus:outline-none" /><textarea value={editMessage} onChange={(e) => setEditMessage(e.target.value)} maxLength={5000} rows={5} className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white resize-none mb-4 focus:border-xvn-teal/60 focus:outline-none" /><button onClick={handleEdit} disabled={sending} className="w-full py-2.5 rounded-xl bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-semibold text-sm disabled:opacity-50">Save changes</button></div></div>}
+      {editing && <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditing(null)}><div className="bg-[var(--xvn-surface)] border xvn-hairline-border shadow-xvn rounded-xl p-5 w-full max-w-md" onClick={(event) => event.stopPropagation()}><div className="flex items-center justify-between mb-4"><h3 className="text-base font-bold text-white">Edit notification</h3><button onClick={() => setEditing(null)} className="text-gray-400"><X size={20} /></button></div><input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} maxLength={120} className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-xvn-teal/60 focus:outline-none" /><textarea value={editMessage} onChange={(e) => setEditMessage(e.target.value)} maxLength={5000} rows={5} className="w-full bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3 py-2.5 text-sm text-white resize-none mb-4 focus:border-xvn-teal/60 focus:outline-none" /><button onClick={handleEdit} disabled={sending} className="w-full py-2.5 rounded-xl bg-xvn-teal/15 border border-xvn-teal/40 text-xvn-volt font-semibold text-sm disabled:opacity-50">Save changes</button></div></div>}
       {confirmAction && (
         <AdminConfirmModal
           title={confirmAction.kind === 'send' ? 'Send Notification' : confirmAction.kind === 'edit' ? 'Update Notification' : 'Recall Notification'}

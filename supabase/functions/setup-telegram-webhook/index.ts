@@ -98,20 +98,20 @@ Deno.serve(async (req: Request) => {
       }),
       telegramCall('setMyCommands', {
         commands: [
-          { command: 'start', description: 'Open AUREVIX and start earning' },
-          { command: 'restart', description: 'Open AUREVIX again' },
+          { command: 'start', description: 'Open XEVION and start earning' },
+          { command: 'restart', description: 'Open XEVION again' },
         ],
       }),
       telegramCall('setMyDescription', {
-        description: 'AUREVIX — Mine. Earn. Ascend. Earn AVX through mining, daily rewards, tasks, spins, deposits, and referrals. Swap AVX and withdraw in TON anytime.',
+        description: 'XEVION NETWORK — Power. Mine. Evolve. Earn AVX through mining, daily rewards, tasks, Pulse Wheel spins, deposits, and referrals. Swap AVX and withdraw in TON anytime.',
       }),
       telegramCall('setMyShortDescription', {
-        short_description: 'Mine, earn AVX, complete tasks, and grow your rewards.',
+        short_description: 'Power. Mine. Evolve. Earn AVX, complete tasks, and grow your rewards.',
       }),
       telegramCall('setChatMenuButton', {
         menu_button: {
           type: 'web_app',
-          text: 'Open AUREVIX',
+          text: 'Open XEVION',
           web_app: { url: webAppUrl },
         },
       }),

@@ -13,7 +13,6 @@ import {
   HelpCircle,
   HeadphonesIcon,
   Settings,
-  ChevronRight,
 } from 'lucide-react';
 import { haptic } from '@/lib/telegram';
 import { useLanguage } from '@/hooks/useLanguage';
@@ -75,53 +74,59 @@ export function DesktopSidebar({
           onNavigate(item.screen);
         }}
         aria-current={active ? 'page' : undefined}
-        className={`flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2 text-left text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150 ${
+        className={`relative flex min-h-[36px] w-full items-center justify-between gap-2.5 rounded-lg px-3 py-1.5 text-left text-[13px] whitespace-nowrap shrink-0 transition-colors duration-150 ${
           active
-            ? 'bg-xvn-teal/15 text-xvn-volt font-semibold border border-xvn-teal/25'
-            : 'text-gray-400 hover:bg-white/[0.04] hover:text-gray-200 border border-transparent'
+            ? 'bg-xvn-teal/12 text-xvn-volt font-semibold'
+            : 'text-gray-400 font-medium hover:bg-[var(--xvn-surface-inset)] hover:text-gray-200'
         }`}
       >
+        {active && (
+          <span
+            aria-hidden="true"
+            className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r bg-xvn-teal"
+          />
+        )}
         <span className="flex items-center gap-3 min-w-0">
-          <Icon size={17} strokeWidth={active ? 2.2 : 1.75} className={active ? 'text-xvn-teal shrink-0' : 'shrink-0'} />
+          <Icon size={15} strokeWidth={active ? 2.15 : 1.75} className={active ? 'text-xvn-teal shrink-0' : 'shrink-0'} />
           <span className="truncate">{item.label}</span>
         </span>
-        {active && (
-          <ChevronRight size={14} className="text-xvn-volt shrink-0" />
-        )}
       </button>
     );
   };
 
+  const renderGroup = (title: string | null, items: SidebarItem[]) => (
+    <div className="space-y-0.5">
+      {title && (
+        <p className="px-3 pb-1 pt-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-500">
+          {title}
+        </p>
+      )}
+      {items.map(renderItem)}
+    </div>
+  );
+
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r xvn-hairline-border bg-navy-300/95 backdrop-blur-xl lg:flex">
-      <div className="px-6 pb-5 pt-7 border-b xvn-hairline-border">
-        <XevionBrandLockup size={40} showTagline />
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r xvn-hairline-border bg-[var(--xvn-bg)] lg:flex">
+      <div className="px-5 py-4 border-b xvn-hairline-border">
+        <XevionBrandLockup size={36} showTagline />
       </div>
 
-      <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3.5 py-5 no-scrollbar" aria-label="Main">
-        <p className="px-3.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-500">
-          {copy.cmd_quick_hub}
-        </p>
-        {ecosystemItems.map(renderItem)}
-
-        <div className="my-3.5 border-t xvn-hairline-border" />
-        <p className="px-3.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-500">
-          {copy.arena_title}
-        </p>
-        {arenaItems.map(renderItem)}
-
-        <div className="my-3.5 border-t xvn-hairline-border" />
-        <p className="px-3.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-500">
-          {copy.vault_title}
-        </p>
-        {treasuryItems.map(renderItem)}
-
-        <div className="my-3.5 border-t xvn-hairline-border" />
-        {utilityItems.map(renderItem)}
+      <nav className="flex flex-1 flex-col gap-2.5 overflow-y-auto px-3 py-3 no-scrollbar" aria-label="Main">
+        {renderGroup(copy.cmd_quick_hub, ecosystemItems)}
+        <div className="border-t xvn-hairline-border pt-2">
+          {renderGroup(copy.arena_title, arenaItems)}
+        </div>
+        <div className="border-t xvn-hairline-border pt-2">
+          {renderGroup(copy.vault_title, treasuryItems)}
+        </div>
+        <div className="border-t xvn-hairline-border pt-2">
+          {renderGroup(null, utilityItems)}
+        </div>
       </nav>
 
-      <div className="px-5 py-3.5 border-t xvn-hairline-border text-[11px] font-mono text-gray-500">
-        {getBotHandle()}
+      <div className="px-4 py-2.5 border-t xvn-hairline-border flex items-center justify-between gap-2 text-[11px] font-mono text-gray-500">
+        <span className="truncate">{getBotHandle()}</span>
+        <span className="text-[10px] text-gray-600">v1.0</span>
       </div>
     </aside>
   );

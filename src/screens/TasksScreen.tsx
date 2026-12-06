@@ -380,84 +380,98 @@ export function TasksScreen({
     <PageShell>
       <ScreenHeader kicker={copy.arena_title} title={copy.arena_title} subtitle={copy.arena_sub} />
 
-      {/* Arcade Portal Strip: Streak Vault & Pulse Wheel */}
+      {/* Daily Arena Launchpads */}
       {onNavigate && (
-        <div className="grid grid-cols-2 divide-x xvn-hairline-border border-b xvn-hairline-border pb-4 mb-2">
+        <div className="grid grid-cols-2 gap-3 mb-5">
           <button
             type="button"
             onClick={() => { haptic('light'); play('tap'); onNavigate('rewards'); }}
-            className="pr-3 py-2 flex items-center justify-between gap-2 hover:bg-xvn-teal/[0.04] rounded-l-xl transition-colors btn-press min-h-[54px]"
+            className="xvn-desk-panel rounded-xl p-3.5 sm:px-4 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:border-xvn-teal/45 transition-colors btn-press min-h-[58px] text-left"
           >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Flame size={20} className="text-amber-400 shrink-0" />
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 min-w-0 w-full">
+              <div className="flex items-center justify-between gap-2">
+                <div className="w-9 h-9 rounded-lg xvn-desk-inset flex items-center justify-center shrink-0">
+                  <Flame size={18} className="text-amber-400" />
+                </div>
+                <ChevronRight size={15} className="text-gray-500 shrink-0 sm:hidden" />
+              </div>
               <div className="min-w-0 text-left">
-                <p className="text-xs sm:text-sm font-bold text-white truncate">{copy.arena_daily_checkin}</p>
-                <p className="text-[11px] font-mono text-gray-400 tabular-nums">{profile.daily_streak}d {t.streak}</p>
+                <p className="text-xs sm:text-sm font-bold text-white leading-snug break-words">{copy.arena_daily_checkin}</p>
+                <p className="text-[11px] font-mono text-gray-400 tabular-nums mt-0.5">{profile.daily_streak}d {t.streak}</p>
               </div>
             </div>
-            <ChevronRight size={15} className="text-gray-500 shrink-0" />
+            <ChevronRight size={15} className="text-gray-500 shrink-0 hidden sm:block" />
           </button>
           <button
             type="button"
             onClick={() => { haptic('light'); play('tap'); onNavigate('spin'); }}
-            className="pl-3 py-2 flex items-center justify-between gap-2 hover:bg-xvn-teal/[0.04] rounded-r-xl transition-colors btn-press min-h-[54px]"
+            className="xvn-desk-panel rounded-xl p-3.5 sm:px-4 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:border-xvn-teal/45 transition-colors btn-press min-h-[58px] text-left"
           >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Disc3 size={20} className="text-xvn-volt shrink-0" />
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 min-w-0 w-full">
+              <div className="flex items-center justify-between gap-2">
+                <div className="w-9 h-9 rounded-lg xvn-desk-inset flex items-center justify-center shrink-0">
+                  <Disc3 size={18} className="text-xvn-volt" />
+                </div>
+                <ChevronRight size={15} className="text-gray-500 shrink-0 sm:hidden" />
+              </div>
               <div className="min-w-0 text-left">
-                <p className="text-xs sm:text-sm font-bold text-white truncate">{copy.arena_pulse_wheel}</p>
-                <p className="text-[11px] text-xvn-volt truncate">{t.spin_label}</p>
+                <p className="text-xs sm:text-sm font-bold text-white leading-snug break-words">{copy.arena_pulse_wheel}</p>
+                <p className="text-[11px] text-xvn-volt leading-snug break-words mt-0.5">{t.spin_label}</p>
               </div>
             </div>
-            <ChevronRight size={15} className="text-gray-500 shrink-0" />
+            <ChevronRight size={15} className="text-gray-500 shrink-0 hidden sm:block" />
           </button>
         </div>
       )}
 
-      {/* Arena Underline Switcher */}
-      <nav className="flex items-center gap-6 border-b xvn-hairline-border mb-6 overflow-x-auto no-scrollbar" role="tablist" aria-label={copy.arena_title}>
-        {([
-          { id: 'missions' as const, label: copy.arena_tab_quests },
-          { id: 'evolution' as const, label: copy.arena_tab_ranks },
-        ]).map((tab) => {
-          const selected = arenaTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              onClick={() => { haptic('light'); play('tap'); setArenaTab(tab.id); }}
-              className={`relative min-h-[46px] py-3 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
-                selected ? 'text-xvn-volt' : 'text-gray-400 hover:text-gray-200'
-              }`}
-            >
-              {tab.label}
-              {selected && (
-                <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-xvn-teal" />
-              )}
-            </button>
-          );
-        })}
-      </nav>
+      {/* Arena Segmented Control */}
+      <div className="mb-6">
+        <nav
+          className="inline-flex w-full sm:w-auto xvn-desk-inset p-1 rounded-lg overflow-x-auto no-scrollbar"
+          role="tablist"
+          aria-label={copy.arena_title}
+        >
+          {([
+            { id: 'missions' as const, label: copy.arena_tab_quests },
+            { id: 'evolution' as const, label: copy.arena_tab_ranks },
+          ]).map((tab) => {
+            const selected = arenaTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => { haptic('light'); play('tap'); setArenaTab(tab.id); }}
+                className={`flex-1 sm:flex-initial min-h-[40px] px-4 py-2 rounded-md text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
+                  selected
+                    ? 'bg-xvn-teal/20 text-xvn-volt border border-xvn-teal/40'
+                    : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
 
       {arenaTab === 'missions' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left on Desktop: Mission Telemetry Summary & Filter */}
-          <aside className="lg:col-span-4 space-y-5">
-            <div className="grid grid-cols-2 divide-x xvn-hairline-border rounded-2xl border xvn-hairline-border xvn-stage-spotlight p-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left 4 Cols: Telemetry Summary & Filter Rail */}
+          <aside className="lg:col-span-4 space-y-4">
+            <div className="xvn-desk-panel rounded-xl p-4 grid grid-cols-2 divide-x xvn-hairline-border">
               <div className="pr-3 min-w-0">
-                <p className="text-[11px] uppercase tracking-wider text-gray-400 truncate">{t.tasks_completed}</p>
-                <p className="font-display text-2xl font-extrabold text-emerald-400 tabular-nums mt-0.5">{completions.length}</p>
+                <p className="xvn-kicker-label truncate">{t.tasks_completed}</p>
+                <p className="font-display text-2xl font-extrabold text-emerald-400 tabular-nums mt-1">{completions.length}</p>
               </div>
               <div className="pl-3 min-w-0">
-                <p className="text-[11px] uppercase tracking-wider text-gray-400 truncate">{t.available}</p>
-                <p className="font-display text-2xl font-extrabold text-white tabular-nums mt-0.5">{availableTaskCount}</p>
+                <p className="xvn-kicker-label truncate">{t.available}</p>
+                <p className="font-display text-2xl font-extrabold text-white tabular-nums mt-1">{availableTaskCount}</p>
               </div>
             </div>
 
-            {/* Mission Filter Tabs */}
-            <div className="flex lg:flex-col gap-2 border-b lg:border-b-0 xvn-hairline-border pb-3 lg:pb-0">
+            <div className="xvn-desk-panel rounded-xl p-2 flex lg:flex-col gap-1.5">
               {([
                 { id: 'all' as const, label: copy.tasks_filter_all, count: tasks.length },
                 { id: 'active' as const, label: copy.tasks_filter_ready, count: availableTaskCount },
@@ -469,50 +483,50 @@ export function TasksScreen({
                     key={f.id}
                     type="button"
                     onClick={() => { haptic('light'); play('tap'); setMissionFilter(f.id); }}
-                    className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition-colors btn-press ${
+                    className={`flex-1 min-h-[42px] px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-between gap-2 transition-colors btn-press ${
                       selected
-                        ? 'bg-xvn-teal/15 text-xvn-volt border border-xvn-teal/40'
-                        : 'border xvn-hairline-border text-gray-400 hover:text-white'
+                        ? 'bg-xvn-teal/20 text-xvn-volt border border-xvn-teal/40'
+                        : 'text-gray-400 hover:text-white hover:bg-white/[0.03]'
                     }`}
                   >
-                    <span>{f.label}</span>
-                    <span className="font-mono text-[11px] tabular-nums opacity-80">{f.count}</span>
+                    <span className="truncate">{f.label}</span>
+                    <span className="font-mono text-[11px] tabular-nums opacity-85">{f.count}</span>
                   </button>
                 );
               })}
             </div>
           </aside>
 
-          {/* Right on Desktop: Mission Stream */}
+          {/* Right 8 Cols: Mission Execution Stream */}
           <div className="lg:col-span-8 min-w-0">
             {error && (
-              <div className="flex items-center gap-2 mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-xl animate-slide-up">
+              <div className="flex items-center gap-2 mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg animate-slide-up">
                 <AlertCircle size={16} className="text-red-400 flex-shrink-0" />
                 <p className="text-sm text-red-400">{error}</p>
               </div>
             )}
 
             {success && (
-              <div className="flex items-center gap-2 mb-4 p-3 bg-emerald-500/10 border border-emerald-500/25 rounded-xl animate-bounce-in">
+              <div className="flex items-center gap-2 mb-4 p-3 bg-emerald-500/10 border border-emerald-500/25 rounded-lg animate-bounce-in">
                 <Check size={16} className="text-emerald-400 flex-shrink-0" />
                 <p className="text-sm text-emerald-400">{success}</p>
               </div>
             )}
 
             {loading && (
-              <div className="py-10 text-center">
+              <div className="xvn-desk-panel rounded-xl py-12 text-center">
                 <p className="text-sm text-gray-500">{t.loading_tasks}</p>
               </div>
             )}
 
             {!loading && loadError && (
-              <div className="py-8 text-center border-y border-red-500/20">
+              <div className="xvn-desk-panel rounded-xl py-10 px-4 text-center border-red-500/25">
                 <AlertCircle size={28} className="text-red-400 mx-auto mb-2" />
                 <p className="text-sm text-red-300 mb-4">{loadError}</p>
                 <button
                   type="button"
                   onClick={() => void loadTasksData()}
-                  className="btn-xvn-primary px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 btn-press min-h-[44px]"
+                  className="btn-xvn-primary px-4 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 btn-press min-h-[44px]"
                 >
                   <RefreshCw size={14} /> {t.retry}
                 </button>
@@ -520,7 +534,7 @@ export function TasksScreen({
             )}
 
             {!loading && !loadError && tasks.length === 0 && (
-              <div className="py-10 text-center">
+              <div className="xvn-desk-panel rounded-xl py-12 px-4 text-center">
                 <CheckSquare size={26} className="text-xvn-volt mx-auto mb-3" />
                 <p className="text-sm font-semibold text-white mb-1">{t.no_tasks_title}</p>
                 <p className="text-xs text-gray-400">{t.no_tasks_desc}</p>
@@ -528,13 +542,13 @@ export function TasksScreen({
             )}
 
             {!loading && !loadError && tasks.length > 0 && filteredTasks.length === 0 && (
-              <div className="py-10 text-center border-y xvn-hairline-border">
+              <div className="xvn-desk-panel rounded-xl py-12 px-4 text-center">
                 <CheckSquare size={24} className="text-gray-500 mx-auto mb-2" />
                 <p className="text-sm text-gray-400">{copy.tasks_empty_filtered}</p>
               </div>
             )}
 
-            <div className="xvn-divide-hairline">
+            <div className="space-y-3">
               {filteredTasks.map((task) => {
                 const isDone = isTaskCompleted(task, completions);
                 const Icon = iconMap[task.icon] || CheckSquare;
@@ -561,11 +575,11 @@ export function TasksScreen({
                 return (
                   <div
                     key={task.id}
-                    className={`py-4 flex items-center justify-between gap-3 ${isDone ? 'opacity-80' : ''}`}
+                    className={`xvn-desk-panel rounded-xl p-4 flex items-center justify-between gap-3 ${isDone ? 'opacity-80' : ''}`}
                   >
                     <div className="flex items-start gap-3 flex-1 min-w-0">
-                      <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-xvn-teal/10 border border-xvn-teal/20 mt-0.5">
-                        <Icon size={19} className="text-xvn-volt" />
+                      <div className="w-10 h-10 rounded-lg xvn-desk-inset flex items-center justify-center shrink-0 mt-0.5">
+                        <Icon size={18} className="text-xvn-volt" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-semibold text-white break-words">{localizedTask.title}</p>
@@ -583,14 +597,14 @@ export function TasksScreen({
                           </p>
                         )}
                         {!isDone && reqProgress && isMetricLoaded && (
-                          <div className="mt-1.5 space-y-1 max-w-[220px]">
-                            <div className="h-1 w-full rounded-full bg-navy-100 overflow-hidden">
+                          <div className="mt-1.5 space-y-1 max-w-[240px]">
+                            <div className="h-1.5 w-full rounded-sm bg-[var(--xvn-surface-inset)] overflow-hidden">
                               <div
-                                className={`h-full rounded-full transition-all ${reqProgress.met ? 'bg-emerald-400' : 'bg-xvn-teal'}`}
+                                className={`h-full rounded-sm transition-all ${reqProgress.met ? 'bg-emerald-400' : 'bg-xvn-teal'}`}
                                 style={{ width: `${reqPercent}%` }}
                               />
                             </div>
-                            <p className={`text-[11px] tabular-nums ${reqProgress.met ? 'text-emerald-400 font-medium' : 'text-gray-400'}`}>
+                            <p className={`text-[11px] font-mono tabular-nums ${reqProgress.met ? 'text-emerald-400 font-medium' : 'text-gray-400'}`}>
                               {reqProgress.met
                                 ? t.task_ready_to_claim
                                 : t.task_progress
@@ -599,9 +613,9 @@ export function TasksScreen({
                             </p>
                           </div>
                         )}
-                        <div className="flex items-center gap-1 mt-1.5">
+                        <div className="flex items-center gap-1.5 mt-1.5">
                           <Trophy size={12} className="text-amber-400 shrink-0" />
-                          <span className="text-xs font-bold text-emerald-400 tabular-nums">
+                          <span className="font-mono text-xs font-bold text-emerald-400 tabular-nums">
                             +{formatBalance(completionReward ?? task.reward)} {displayRewardCurrency}
                           </span>
                         </div>
@@ -611,9 +625,9 @@ export function TasksScreen({
                       type="button"
                       onClick={() => void handleComplete(task)}
                       disabled={isDone || isCompleting || isLocked}
-                      className={`min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold btn-press flex items-center gap-1 shrink-0 ${
+                      className={`min-h-[44px] px-3.5 sm:px-4 py-2 rounded-lg text-xs font-bold btn-press flex items-center gap-1 shrink-0 ${
                         isDone || isLocked
-                          ? 'border border-xvn-silver/15 text-gray-500 cursor-not-allowed'
+                          ? 'xvn-desk-inset text-gray-400 cursor-not-allowed'
                           : 'btn-xvn-primary'
                       }`}
                     >
@@ -645,8 +659,8 @@ export function TasksScreen({
       )}
 
       {arenaTab === 'evolution' && (
-        <div className="space-y-6">
-          <div className="xvn-stage-spotlight rounded-3xl border xvn-hairline-border px-5 py-3">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-5 xvn-desk-panel rounded-xl p-5">
             <EvolutionArcGauge
               rankName={copy.ranks[progression.rank.id]}
               levelLabel={copy.cmd_evolution_level.replace('{level}', String(progression.rank.level))}
@@ -657,29 +671,28 @@ export function TasksScreen({
             />
           </div>
 
-          {/* Ecosystem Milestones Hairline Directory */}
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="lg:col-span-7 xvn-desk-panel rounded-xl overflow-hidden">
+            <div className="px-4 sm:px-5 py-3.5 border-b xvn-hairline-border flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold text-white">{copy.arena_milestones_title}</h3>
                 <p className="text-[11px] text-gray-500">{copy.arena_milestones_sub}</p>
               </div>
-              <span className="text-xs font-mono font-bold text-xvn-volt tabular-nums">
+              <span className="font-mono text-xs font-bold text-xvn-volt tabular-nums">
                 {progression.unlockedCount}/{progression.milestones.length}
               </span>
             </div>
-            <div className="xvn-divide-hairline border-y xvn-hairline-border">
+            <div className="xvn-divide-hairline">
               {progression.milestones.map((milestone) => (
                 <div
                   key={milestone.id}
-                  className={`py-3.5 flex items-center justify-between gap-3 ${milestone.unlocked ? '' : 'opacity-80'}`}
+                  className={`px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 ${milestone.unlocked ? '' : 'opacity-80'}`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div
                       className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                         milestone.unlocked
                           ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                          : 'border border-xvn-silver/15 text-gray-500'
+                          : 'xvn-desk-inset text-gray-500'
                       }`}
                     >
                       {milestone.unlocked ? <Check size={15} /> : <Lock size={14} />}
@@ -688,7 +701,7 @@ export function TasksScreen({
                       {copy.milestones[milestone.id]}
                     </span>
                   </div>
-                  <span className={`text-xs font-mono font-bold shrink-0 tabular-nums ${
+                  <span className={`font-mono text-xs font-bold shrink-0 tabular-nums ${
                     milestone.unlocked ? 'text-emerald-400' : 'text-gray-400'
                   }`}>
                     {milestone.progressLabel}

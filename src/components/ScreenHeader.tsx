@@ -9,45 +9,49 @@ interface ScreenHeaderProps {
   kicker?: string;
   onBack?: () => void;
   rightSlot?: ReactNode;
+  metaStrip?: ReactNode;
 }
 
-export function ScreenHeader({ title, subtitle, kicker, onBack, rightSlot }: ScreenHeaderProps) {
+export function ScreenHeader({ title, subtitle, kicker, onBack, rightSlot, metaStrip }: ScreenHeaderProps) {
   const { play } = useSound();
 
   return (
-    <header className="mb-6 pb-4 border-b xvn-hairline-border flex items-end justify-between gap-3">
-      <div className="flex items-start gap-3 min-w-0 flex-1">
-        {onBack && (
-          <button
-            type="button"
-            onClick={() => {
-              haptic('light');
-              play('tap');
-              onBack();
-            }}
-            aria-label="Back"
-            className="min-w-[44px] min-h-[44px] -ml-2 flex items-center justify-center rounded-xl hover:bg-xvn-teal/10 transition-colors btn-press shrink-0"
-          >
-            <ArrowLeft size={20} className="text-xvn-volt" />
-          </button>
-        )}
-        <div className="min-w-0 flex-1">
-          {kicker && (
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-xvn-volt mb-1 truncate">
-              {kicker}
-            </p>
+    <header className="mb-6 pb-4 border-b xvn-hairline-border space-y-3">
+      <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-[min(100%,210px)] flex-1">
+          {onBack && (
+            <button
+              type="button"
+              onClick={() => {
+                haptic('light');
+                play('tap');
+                onBack();
+              }}
+              aria-label="Back"
+              className="min-w-[44px] min-h-[44px] -ml-1.5 flex items-center justify-center rounded-lg border xvn-hairline-border bg-[var(--xvn-surface)] hover:border-xvn-teal/45 transition-colors btn-press shrink-0"
+            >
+              <ArrowLeft size={18} className="text-xvn-volt" />
+            </button>
           )}
-          <h1 className="font-display text-2xl sm:text-[1.75rem] font-extrabold leading-tight tracking-tight gradient-text break-words">
-            {title}
-          </h1>
-          {subtitle && (
-            <p className="mt-1 text-xs text-gray-400 leading-relaxed break-words">
-              {subtitle}
-            </p>
-          )}
+          <div className="min-w-0 flex-1 pt-0.5">
+            {kicker && (
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-xvn-volt mb-1 truncate">
+                {kicker}
+              </p>
+            )}
+            <h1 className="font-display text-2xl sm:text-[1.85rem] font-extrabold leading-tight tracking-tight text-white break-words">
+              {title}
+            </h1>
+            {subtitle && (
+              <p className="mt-1 text-xs sm:text-[13px] text-gray-400 leading-relaxed break-words max-w-2xl">
+                {subtitle}
+              </p>
+            )}
+          </div>
         </div>
+        {rightSlot && <div className="max-w-full shrink-0 pt-0.5">{rightSlot}</div>}
       </div>
-      {rightSlot && <div className="shrink-0 pb-0.5">{rightSlot}</div>}
+      {metaStrip && <div className="pt-1">{metaStrip}</div>}
     </header>
   );
 }

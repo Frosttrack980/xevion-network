@@ -874,7 +874,7 @@ async function sendAnnouncementTelegramMessages(
                 ...(appUrl ? {
                   reply_markup: {
                     inline_keyboard: [[
-                      { text: 'Open AUREVIX', web_app: { url: appUrl } },
+                      { text: 'Open XEVION', web_app: { url: appUrl } },
                     ]],
                   },
                 } : {}),

@@ -1,7 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Bell, Check, CheckCheck, CheckCircle2,
-  Copy, Gift, Inbox, Loader2, MessageCircle, Sparkles, TrendingUp, Users, X,
+  ArrowLeft,
+  ArrowUpRight,
+  Bell,
+  Check,
+  CheckCheck,
+  CheckCircle2,
+  Copy,
+  Gift,
+  Inbox,
+  Loader2,
+  MessageCircle,
+  RefreshCw,
+  ShieldAlert,
+  TrendingUp,
+  Users,
+  X,
 } from 'lucide-react';
 import { useProfile } from '@/hooks/useProfile';
 import { useLanguage } from '@/hooks/useLanguage';
@@ -10,8 +24,11 @@ import { PageShell } from '@/components/PageShell';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { getXevionCopy } from '@/lib/xevionCopy';
 import {
-  fetchNotifications, markNotificationRead, markAllNotificationsRead,
-  fetchWithdrawalRequests, claimBonusSpinGrant,
+  fetchNotifications,
+  markNotificationRead,
+  markAllNotificationsRead,
+  fetchWithdrawalRequests,
+  claimBonusSpinGrant,
 } from '@/lib/api';
 import { promiseWithTimeout } from '@/lib/requestCache';
 import { supabase, type Notification, type WithdrawalRequest } from '@/lib/supabase';
@@ -150,24 +167,57 @@ function bonusGrantIdFromNotification(notification: Notification): string | null
   return id || null;
 }
 
-function NotificationIcon({ type, withdrawalStatus }: { type: string; withdrawalStatus?: string }) {
-  if (type === 'withdrawal') {
-    switch (withdrawalStatus) {
-      case 'paid': return <CheckCircle2 size={18} className="text-emerald-400" />;
-      case 'rejected': return <X size={18} className="text-red-400" />;
-      case 'approved': return <Check size={18} className="text-xvn-volt" />;
-      case 'pending': return <Bell size={18} className="text-amber-400" />;
-      default: return <Bell size={18} className="text-xvn-volt" />;
-    }
+function dispatchDomainTag(
+  notification: Notification,
+  isWithdrawal: boolean,
+  isBonus: boolean,
+): { code: string; accent: string } {
+  if (notification.type === 'deposit' || isWithdrawal) {
+    return { code: 'FINANCIAL', accent: 'text-emerald-400' };
   }
-  if (type === 'support') return <MessageCircle size={18} className="text-xvn-volt" />;
-  if (type === 'bonus_spin') return <Gift size={18} className="text-amber-400" />;
-  if (type === 'deposit') return <TrendingUp size={18} className="text-emerald-400" />;
-  if (type === 'referral') return <Users size={18} className="text-xvn-teal" />;
-  return <Bell size={18} className="text-xvn-volt" />;
+  if (notification.type === 'support') {
+    return { code: 'ACCOUNT · SUPPORT', accent: 'text-xvn-volt' };
+  }
+  if (isBonus || notification.type === 'referral') {
+    return { code: 'REWARD · ACTIVITY', accent: 'text-amber-300' };
+  }
+  return { code: 'NETWORK UPDATE', accent: 'text-xvn-volt' };
 }
 
-export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, onOpenSpin, onOpenDeposit, onOpenReferrals, isActive = true }: { onBack: () => void; onOpenSupport: (messageId: string | null) => void; onOpenWithdrawal: (requestId: string) => void; onOpenSpin: () => void; onOpenDeposit: () => void; onOpenReferrals: () => void; isActive?: boolean }) {
+function DispatchIcon({ type, withdrawalStatus }: { type: string; withdrawalStatus?: string }) {
+  if (type === 'withdrawal') {
+    switch (withdrawalStatus) {
+      case 'paid': return <CheckCircle2 size={17} className="text-emerald-400" />;
+      case 'rejected': return <ShieldAlert size={17} className="text-red-400" />;
+      case 'approved': return <Check size={17} className="text-xvn-volt" />;
+      case 'pending': return <ArrowUpRight size={17} className="text-amber-400" />;
+      default: return <ArrowUpRight size={17} className="text-xvn-volt" />;
+    }
+  }
+  if (type === 'support') return <MessageCircle size={17} className="text-xvn-volt" />;
+  if (type === 'bonus_spin') return <Gift size={17} className="text-amber-300" />;
+  if (type === 'deposit') return <TrendingUp size={17} className="text-emerald-400" />;
+  if (type === 'referral') return <Users size={17} className="text-xvn-volt" />;
+  return <Bell size={17} className="text-xvn-volt" />;
+}
+
+export function NotificationsScreen({
+  onBack,
+  onOpenSupport,
+  onOpenWithdrawal,
+  onOpenSpin,
+  onOpenDeposit,
+  onOpenReferrals,
+  isActive = true,
+}: {
+  onBack: () => void;
+  onOpenSupport: (messageId: string | null) => void;
+  onOpenWithdrawal: (requestId: string) => void;
+  onOpenSpin: () => void;
+  onOpenDeposit: () => void;
+  onOpenReferrals: () => void;
+  isActive?: boolean;
+}) {
   const { profile } = useProfile();
   const { t, lang } = useLanguage();
   const { play } = useSound();
@@ -265,6 +315,11 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
   }, [profile?.id, isActive]);
 
   const unreadCount = notifications.filter((notification) => !notification.read_at).length;
+  const txCount = useMemo(
+    () => notifications.filter((n) => n.type === 'deposit' || Boolean(withdrawalIdFromNotification(n))).length,
+    [notifications],
+  );
+  const updatesCount = notifications.length - txCount;
 
   const filteredNotifications = useMemo(() => {
     return notifications.filter((n) => {
@@ -353,7 +408,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
     }
   };
 
-  const renderDispatchBody = (target: Notification, isModal: boolean) => {
+  const resolveDispatchPresentation = (target: Notification) => {
     const reqId = withdrawalIdFromNotification(target);
     const withdrawal = reqId ? withdrawals[reqId] : undefined;
     const status = withdrawalStatusFromEventKey(target.event_key, withdrawal?.status);
@@ -363,6 +418,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
     const isBonus = Boolean(bonusGrantId);
     const isDeposit = target.type === 'deposit';
     const isReferral = target.type === 'referral';
+    const domain = dispatchDomainTag(target, Boolean(reqId), isBonus);
 
     const titleText = isSupport
       ? t.new_support_reply_title
@@ -396,36 +452,148 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
               ),
             ];
 
+    return {
+      reqId,
+      withdrawal,
+      status,
+      isWithdrawal,
+      isSupport,
+      bonusGrantId,
+      isBonus,
+      isDeposit,
+      isReferral,
+      domain,
+      titleText,
+      lines,
+    };
+  };
+
+  const renderDispatchActions = (target: Notification) => {
+    const {
+      reqId,
+      status,
+      isWithdrawal,
+      isSupport,
+      bonusGrantId,
+      isBonus,
+      isDeposit,
+      isReferral,
+    } = resolveDispatchPresentation(target);
+
+    if (!isSupport && !(isBonus && bonusGrantId && !claimOutcome) && !isWithdrawal && !isDeposit && !isReferral) {
+      return null;
+    }
+
     return (
-      <>
-        <div className="flex items-center justify-between gap-3 mb-4">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-xvn-teal/10 border border-xvn-teal/25 shrink-0">
-              <NotificationIcon type={target.type} withdrawalStatus={status} />
-            </div>
-            <div className="min-w-0">
-              {withdrawal && status && (
-                <span className={`text-xs font-semibold block ${withdrawalStatusClass(status)}`}>
-                  {withdrawalStatusLabel(status, t)}
-                </span>
-              )}
-              <p className="text-[11px] text-gray-500">{formatDateTime(target.created_at, lang)}</p>
-            </div>
-          </div>
-          {isModal && (
+      <div className="flex flex-wrap gap-2.5">
+        {isSupport ? (
+          <button
+            type="button"
+            onClick={() => {
+              const msgId = target.support_message_id;
+              setDetailNotification(null);
+              onOpenSupport(msgId);
+            }}
+            className="flex-1 min-h-[46px] py-2.5 px-4 rounded-lg btn-xvn-primary font-bold text-xs btn-press flex items-center justify-center gap-2"
+          >
+            <MessageCircle size={15} />
+            <span>{t.open_conversation}</span>
+          </button>
+        ) : isBonus && bonusGrantId && !claimOutcome ? (
+          <button
+            type="button"
+            onClick={() => void handleClaimBonusSpins(bonusGrantId)}
+            disabled={claimingBonus}
+            className="flex-1 min-h-[46px] py-2.5 px-4 rounded-lg btn-xvn-primary font-bold text-xs btn-press flex items-center justify-center gap-2 disabled:opacity-60"
+          >
+            {claimingBonus ? <Loader2 size={15} className="animate-spin" /> : <Gift size={15} />}
+            <span>{claimingBonus ? t.claiming_bonus : t.claim_bonus_spins}</span>
+          </button>
+        ) : isWithdrawal ? (
+          <>
             <button
               type="button"
-              onClick={() => { haptic('light'); setDetailNotification(null); }}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border xvn-hairline-border btn-press shrink-0"
+              onClick={() => {
+                if (!reqId) return;
+                setDetailNotification(null);
+                onOpenWithdrawal(reqId);
+              }}
+              className="flex-1 min-h-[46px] py-2.5 px-4 rounded-lg btn-xvn-primary font-bold text-xs btn-press"
             >
-              <X size={18} className="text-gray-400" />
+              {t.view_withdrawal_details}
             </button>
-          )}
-        </div>
+            {status === 'rejected' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDetailNotification(null);
+                  onOpenSupport(null);
+                }}
+                className="flex-1 min-h-[46px] py-2.5 px-4 rounded-lg btn-xvn-secondary font-semibold text-xs btn-press flex items-center justify-center gap-2"
+              >
+                <MessageCircle size={15} className="text-xvn-volt" />
+                <span>{t.contact_support}</span>
+              </button>
+            )}
+          </>
+        ) : isDeposit ? (
+          <button
+            type="button"
+            onClick={() => { setDetailNotification(null); onOpenDeposit(); }}
+            className="flex-1 min-h-[46px] py-2.5 px-4 rounded-lg btn-xvn-primary font-bold text-xs btn-press"
+          >
+            {copy.vault_fund}
+          </button>
+        ) : isReferral ? (
+          <button
+            type="button"
+            onClick={() => { setDetailNotification(null); onOpenReferrals(); }}
+            className="flex-1 min-h-[46px] py-2.5 px-4 rounded-lg btn-xvn-primary font-bold text-xs btn-press"
+          >
+            {copy.network_title}
+          </button>
+        ) : null}
+      </div>
+    );
+  };
 
-        <div className="border-t xvn-hairline-border pt-4">
-          <h3 className="font-display text-base font-bold text-white mb-3 break-words">{titleText}</h3>
-          <div className="space-y-2.5">
+  const renderDispatchDetailContent = (target: Notification, showDesktopHeaderMeta = true) => {
+    const {
+      withdrawal,
+      status,
+      domain,
+      titleText,
+      lines,
+    } = resolveDispatchPresentation(target);
+
+    return (
+      <div className="space-y-5">
+        {showDesktopHeaderMeta && (
+          <div className="flex items-start justify-between gap-3 pb-4 border-b xvn-hairline-border">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-lg flex items-center justify-center xvn-desk-inset shrink-0">
+                <DispatchIcon type={target.type} withdrawalStatus={status} />
+              </div>
+              <div className="min-w-0">
+                <p className={`font-mono text-[10px] font-semibold uppercase tracking-[0.14em] ${domain.accent}`}>
+                  {domain.code}
+                </p>
+                <p className="font-mono text-[11px] text-gray-500 mt-0.5">{formatDateTime(target.created_at, lang)}</p>
+              </div>
+            </div>
+            {withdrawal && status && (
+              <span className={`font-mono text-xs font-bold shrink-0 ${withdrawalStatusClass(status)}`}>
+                {withdrawalStatusLabel(status, t)}
+              </span>
+            )}
+          </div>
+        )}
+
+        <div>
+          <h2 className="font-display text-lg sm:text-xl font-bold text-white leading-snug mb-3 break-words">
+            {titleText}
+          </h2>
+          <div className="space-y-3">
             {lines.map((line, i) => {
               const copyField = status === 'paid' && i === 1
                 ? 'wallet'
@@ -437,10 +605,16 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
                 : copyField === 'transaction'
                   ? withdrawal?.tx_hash ?? null
                   : null;
+              if (line.trim() === '') return <div key={i} className="h-2" />;
               return (
-                <div key={i} className="flex min-w-0 items-start gap-2">
-                  <p className={`min-w-0 flex-1 break-words [overflow-wrap:anywhere] text-xs sm:text-sm leading-relaxed ${line.trim() === '' ? 'h-3' : 'text-gray-300'}`}>
-                    {line.trim() === '' ? '' : line}
+                <div
+                  key={i}
+                  className={copyField && copyValue ? 'xvn-desk-inset rounded-lg p-3 flex min-w-0 items-center justify-between gap-2.5' : 'min-w-0'}
+                >
+                  <p className={`min-w-0 flex-1 break-words [overflow-wrap:anywhere] leading-relaxed ${
+                    copyField && copyValue ? 'font-mono text-xs text-gray-200' : 'text-sm text-gray-300'
+                  }`}>
+                    {line}
                   </p>
                   {copyField && copyValue && (
                     <button
@@ -452,10 +626,10 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
                         setCopiedField(copyField);
                         window.setTimeout(() => setCopiedField(null), 2000);
                       }}
-                      className="shrink-0 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg border xvn-hairline-border text-xvn-volt btn-press"
+                      className="shrink-0 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-md btn-xvn-secondary text-xvn-volt btn-press"
                       aria-label={t.copy}
                     >
-                      {copiedField === copyField ? <CheckCircle2 size={14} /> : <Copy size={14} />}
+                      {copiedField === copyField ? <CheckCircle2 size={14} className="text-emerald-400" /> : <Copy size={14} />}
                     </button>
                   )}
                 </div>
@@ -465,83 +639,21 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
         </div>
 
         {claimOutcome === 'already_claimed' && (
-          <p className="text-sm text-emerald-400 mt-4 text-center font-semibold">{t.already_claimed_bonus}</p>
+          <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-3 text-xs text-emerald-400 font-semibold text-center">
+            {t.already_claimed_bonus}
+          </div>
         )}
         {claimOutcome === 'expired' && (
-          <p className="text-sm text-amber-300 mt-4 text-center font-semibold">{t.bonus_period_expired}</p>
+          <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-300 font-semibold text-center">
+            {t.bonus_period_expired}
+          </div>
         )}
         {claimError && (
-          <p className="text-xs text-red-400 mt-3 text-center">{claimError}</p>
+          <div className="rounded-lg border border-red-500/25 bg-red-500/10 p-3 text-xs text-red-400 text-center">
+            {claimError}
+          </div>
         )}
-
-        <div className="flex flex-wrap gap-2 mt-5">
-          {isSupport ? (
-            <button
-              type="button"
-              onClick={() => {
-                const msgId = target.support_message_id;
-                setDetailNotification(null);
-                onOpenSupport(msgId);
-              }}
-              className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl btn-xvn-primary font-bold text-xs btn-press flex items-center justify-center gap-1.5"
-            >
-              <MessageCircle size={14} /> {t.open_conversation}
-            </button>
-          ) : isBonus && bonusGrantId && !claimOutcome ? (
-            <button
-              type="button"
-              onClick={() => void handleClaimBonusSpins(bonusGrantId)}
-              disabled={claimingBonus}
-              className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl btn-xvn-primary font-bold text-xs btn-press flex items-center justify-center gap-1.5 disabled:opacity-60"
-            >
-              {claimingBonus ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-              {claimingBonus ? t.claiming_bonus : t.claim_bonus_spins}
-            </button>
-          ) : isWithdrawal ? (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!reqId) return;
-                  setDetailNotification(null);
-                  onOpenWithdrawal(reqId);
-                }}
-                className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl btn-xvn-primary font-bold text-xs btn-press"
-              >
-                {t.view_withdrawal_details}
-              </button>
-              {status === 'rejected' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDetailNotification(null);
-                    onOpenSupport(null);
-                  }}
-                  className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl border border-xvn-teal/35 text-xvn-volt font-semibold text-xs btn-press flex items-center justify-center gap-1.5"
-                >
-                  <MessageCircle size={14} /> {t.contact_support}
-                </button>
-              )}
-            </>
-          ) : isDeposit ? (
-            <button
-              type="button"
-              onClick={() => { setDetailNotification(null); onOpenDeposit(); }}
-              className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl btn-xvn-primary font-bold text-xs btn-press"
-            >
-              {copy.vault_fund}
-            </button>
-          ) : isReferral ? (
-            <button
-              type="button"
-              onClick={() => { setDetailNotification(null); onOpenReferrals(); }}
-              className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl btn-xvn-primary font-bold text-xs btn-press"
-            >
-              {copy.network_title}
-            </button>
-          ) : null}
-        </div>
-      </>
+      </div>
     );
   };
 
@@ -552,69 +664,96 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
         title={t.notifications}
         subtitle={t.notifications_desc}
         onBack={onBack}
-        rightSlot={unreadCount > 0 ? (
-          <button
-            type="button"
-            onClick={() => void handleMarkAllRead()}
-            disabled={markingAll}
-            className="min-h-[44px] px-2.5 text-xs font-semibold text-xvn-volt hover:text-xvn-teal flex items-center gap-1.5 shrink-0 disabled:opacity-50"
-          >
-            {markingAll ? <Loader2 size={14} className="animate-spin shrink-0" /> : <CheckCheck size={14} className="shrink-0" />}
-            <span>{t.mark_all_read}</span>
-          </button>
-        ) : undefined}
+        rightSlot={
+          <div className="flex items-center gap-2">
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={() => void handleMarkAllRead()}
+                disabled={markingAll}
+                className="min-h-[44px] px-3 rounded-lg btn-xvn-secondary text-xs font-semibold text-xvn-volt flex items-center gap-1.5 shrink-0 disabled:opacity-50 btn-press"
+              >
+                {markingAll ? <Loader2 size={14} className="animate-spin shrink-0" /> : <CheckCheck size={14} className="shrink-0" />}
+                <span className="hidden sm:inline">{t.mark_all_read}</span>
+                <span className="sm:hidden">{unreadCount}</span>
+              </button>
+            )}
+          </div>
+        }
       />
 
-      {/* Category Filter Strip */}
-      <nav className="flex items-center gap-5 border-b xvn-hairline-border mb-5 overflow-x-auto no-scrollbar" role="tablist">
-        {([
-          { id: 'all' as const, label: copy.notif_cat_all },
-          { id: 'unread' as const, label: unreadCount > 0 ? `${copy.notif_cat_unread} (${unreadCount})` : copy.notif_cat_unread },
-          { id: 'tx' as const, label: copy.notif_cat_tx },
-          { id: 'updates' as const, label: copy.notif_cat_updates },
-        ]).map((tab) => {
-          const selected = filter === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              onClick={() => { haptic('light'); play('tap'); setFilter(tab.id); }}
-              className={`relative min-h-[44px] py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
-                selected ? 'text-xvn-volt' : 'text-gray-400 hover:text-gray-200'
-              }`}
-            >
-              {tab.label}
-              {selected && (
-                <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-xvn-teal" />
-              )}
-            </button>
-          );
-        })}
+      {/* Category Filter Console */}
+      <nav className="flex items-center justify-between gap-3 border-b xvn-hairline-border mb-5" role="tablist">
+        <div className="flex items-center gap-5 overflow-x-auto no-scrollbar">
+          {([
+            { id: 'all' as const, label: copy.notif_cat_all, count: notifications.length },
+            { id: 'unread' as const, label: copy.notif_cat_unread, count: unreadCount },
+            { id: 'tx' as const, label: copy.notif_cat_tx, count: txCount },
+            { id: 'updates' as const, label: copy.notif_cat_updates, count: updatesCount },
+          ]).map((tab) => {
+            const selected = filter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => { haptic('light'); play('tap'); setFilter(tab.id); }}
+                className={`relative min-h-[44px] py-2.5 flex items-center gap-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
+                  selected ? 'text-xvn-volt' : 'text-gray-400 hover:text-gray-200'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span className={`font-mono text-[11px] tabular-nums ${selected ? 'text-xvn-volt' : 'text-gray-500'}`}>
+                  {tab.count}
+                </span>
+                {selected && (
+                  <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-xvn-teal" />
+                )}
+              </button>
+            );
+          })}
+        </div>
       </nav>
 
       {loading ? (
-        <div className="flex justify-center py-12 text-xvn-volt"><Loader2 size={24} className="animate-spin" /></div>
+        <div className="xvn-desk-panel rounded-xl flex flex-col items-center justify-center gap-3 py-14 text-gray-400">
+          <Loader2 size={24} className="animate-spin text-xvn-volt" />
+          <span className="font-mono text-xs">{t.loading_dots}</span>
+        </div>
       ) : error ? (
-        <div className="py-10 text-center border-y xvn-hairline-border">
-          <p className="text-sm text-red-400 mb-3">{t.notifications_load_error}</p>
-          <button type="button" onClick={() => void loadNotifications(true)} className="min-h-[40px] px-4 text-xs font-semibold text-xvn-volt">{t.try_again}</button>
+        <div className="xvn-desk-panel rounded-xl py-12 px-4 text-center space-y-3">
+          <p className="text-sm text-red-400">{t.notifications_load_error}</p>
+          <button
+            type="button"
+            onClick={() => void loadNotifications(true)}
+            className="min-h-[44px] px-4 rounded-lg btn-xvn-secondary text-xs font-semibold text-xvn-volt inline-flex items-center gap-2 btn-press"
+          >
+            <RefreshCw size={14} />
+            <span>{t.try_again}</span>
+          </button>
         </div>
       ) : notifications.length === 0 ? (
-        <div className="py-12 text-center border-y xvn-hairline-border">
-          <Bell size={28} className="text-gray-600 mx-auto mb-3" />
-          <p className="text-sm text-gray-400">{t.no_notifications}</p>
+        <div className="xvn-desk-panel rounded-xl py-14 px-4 text-center">
+          <Bell size={26} className="text-gray-500 mx-auto mb-3" />
+          <p className="text-sm font-medium text-gray-300">{t.no_notifications}</p>
         </div>
       ) : filteredNotifications.length === 0 ? (
-        <div className="py-12 text-center border-y xvn-hairline-border">
-          <Inbox size={26} className="text-gray-600 mx-auto mb-2.5" />
+        <div className="xvn-desk-panel rounded-xl py-14 px-4 text-center space-y-3">
+          <Inbox size={26} className="text-gray-500 mx-auto" />
           <p className="text-sm text-gray-400">{copy.notif_empty_filtered}</p>
+          <button
+            type="button"
+            onClick={() => setFilter('all')}
+            className="min-h-[40px] px-3.5 rounded-lg btn-xvn-secondary text-xs font-semibold text-xvn-volt"
+          >
+            {copy.notif_cat_all}
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left: Dispatch Stream */}
-          <div className="lg:col-span-5 space-y-2.5 min-w-0">
+          {/* Left: Structured Dispatch Feed */}
+          <div className="lg:col-span-5 space-y-2 min-w-0">
             {filteredNotifications.map((notification) => {
               const withdrawalId = withdrawalIdFromNotification(notification);
               const withdrawal = withdrawalId ? withdrawals[withdrawalId] : undefined;
@@ -623,10 +762,12 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
               const isBonus = Boolean(bonusGrantIdFromNotification(notification));
               const isDeposit = notification.type === 'deposit';
               const isReferral = notification.type === 'referral';
-              const isClickable = isWithdrawal || isSupport || isBonus || isDeposit || isReferral;
+              const isActionable = isWithdrawal || isSupport || isBonus || isDeposit || isReferral;
               const isSelected = selectedDesktopNotification?.id === notification.id;
               const status = isWithdrawal ? withdrawalStatusFromEventKey(notification.event_key, withdrawal?.status) : undefined;
               const statusLabel = status ? withdrawalStatusLabel(status, t) : null;
+              const domain = dispatchDomainTag(notification, isWithdrawal, isBonus);
+
               const displayTitle = isWithdrawal && status === 'pending'
                 ? t.wd_notif_pending
                 : isWithdrawal && status === 'approved'
@@ -636,6 +777,7 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
                 : isWithdrawal && status === 'rejected'
                 ? t.wd_notif_declined
                 : translateNotificationTitle(cleanNotificationTitle(notification.title), t);
+
               const displayMessage = isWithdrawal && withdrawal && status
                 ? withdrawalChatLines(withdrawal, status, t)[0]
                 : translateNotificationMessage(
@@ -645,34 +787,59 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
                     lang,
                     getClientTimeZone() ?? profile?.timezone ?? null,
                   );
+
               return (
                 <button
                   key={notification.id}
                   type="button"
                   onClick={() => void handleNotificationClick(notification)}
-                  className={`notification-item w-full text-left rounded-2xl p-4 border transition-all btn-press ${
+                  className={`notification-item w-full text-left rounded-xl p-3.5 border transition-all btn-press ${
                     notification.read_at
-                      ? 'notification-item-read border-white/5'
-                      : 'glass-card-cyan border-xvn-teal/35 shadow-xvn'
-                  } ${isSelected ? 'lg:ring-2 lg:ring-xvn-teal/50' : ''}`}
+                      ? 'notification-item-read bg-[var(--xvn-surface)] border-[var(--xvn-border)]'
+                      : 'xvn-desk-panel border-xvn-teal/40'
+                  } ${isSelected ? 'lg:border-xvn-teal/70' : ''}`}
                 >
-                  <div className="flex gap-3">
-                    <div className={`notification-icon w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${notification.read_at ? 'bg-gray-500/10' : isWithdrawal ? 'bg-white/5' : 'bg-xvn-teal/10'}`}>
-                      <NotificationIcon type={notification.type} withdrawalStatus={status} />
+                  <div className="flex items-start gap-3">
+                    <div className={`notification-icon w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 border ${
+                      notification.read_at
+                        ? 'bg-[var(--xvn-surface-inset)] border-[var(--xvn-border)]'
+                        : 'bg-xvn-teal/12 border-xvn-teal/30'
+                    }`}>
+                      <DispatchIcon type={notification.type} withdrawalStatus={status} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-3">
-                        <p className={`notification-title min-w-0 break-words text-sm font-bold ${notification.read_at ? 'text-gray-300' : 'text-white'}`}>{displayTitle}</p>
-                        <div className="flex items-center gap-2 flex-shrink-0">
-                          {statusLabel && <span className={`text-[11px] font-semibold ${withdrawalStatusClass(status as WithdrawalRequest['status'])}`}>{statusLabel}</span>}
-                          {!notification.read_at && <Sparkles size={13} className="text-xvn-volt shrink-0" aria-hidden="true" />}
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className={`font-mono text-[10px] font-semibold uppercase tracking-[0.12em] truncate ${domain.accent}`}>
+                          {domain.code}
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {statusLabel && (
+                            <span className={`font-mono text-[10px] font-bold ${withdrawalStatusClass(status as WithdrawalRequest['status'])}`}>
+                              {statusLabel}
+                            </span>
+                          )}
+                          {!notification.read_at && (
+                            <span className="h-2 w-2 rounded-full bg-xvn-teal shrink-0" aria-label={copy.notif_unread_label} />
+                          )}
                         </div>
                       </div>
-                      <p className="notification-message min-w-0 break-words [overflow-wrap:anywhere] text-xs text-gray-400 leading-relaxed mt-1 line-clamp-2">{displayMessage}</p>
-                      <div className="flex items-center justify-between gap-3 mt-3">
-                        <p className="notification-time text-[10px] text-gray-600">{formatDateTime(notification.created_at, lang)}</p>
-                        <span className={`text-[10px] font-semibold text-gray-500 whitespace-nowrap ${isClickable ? '' : 'lg:hidden'}`}>
-                          {t.view_more} &gt;
+
+                      <p className={`notification-title min-w-0 break-words text-sm leading-snug ${
+                        notification.read_at ? 'font-semibold text-gray-200' : 'font-bold text-white'
+                      }`}>
+                        {displayTitle}
+                      </p>
+
+                      <p className="notification-message min-w-0 break-words [overflow-wrap:anywhere] text-xs text-gray-400 leading-relaxed mt-1 line-clamp-2">
+                        {displayMessage}
+                      </p>
+
+                      <div className="flex items-center justify-between gap-3 mt-2.5 pt-2 border-t xvn-hairline-border">
+                        <p className="notification-time font-mono text-[10px] text-gray-500">
+                          {formatDateTime(notification.created_at, lang)}
+                        </p>
+                        <span className={`font-mono text-[10px] font-semibold text-xvn-volt whitespace-nowrap ${isActionable ? '' : 'lg:hidden'}`}>
+                          {t.view_more} →
                         </span>
                       </div>
                     </div>
@@ -682,14 +849,17 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
             })}
           </div>
 
-          {/* Right: Desktop Live Dispatch Reading Pane */}
+          {/* Right: Desktop Dispatch Briefing Reader */}
           <aside className="hidden lg:block lg:col-span-7 sticky top-6">
-            <div className="rounded-3xl border xvn-hairline-border xvn-stage-spotlight p-6">
+            <div className="xvn-desk-panel rounded-xl p-6 space-y-6">
               {selectedDesktopNotification ? (
-                renderDispatchBody(selectedDesktopNotification, false)
+                <>
+                  {renderDispatchDetailContent(selectedDesktopNotification, true)}
+                  {renderDispatchActions(selectedDesktopNotification)}
+                </>
               ) : (
-                <div className="py-12 text-center">
-                  <Bell size={28} className="text-gray-600 mx-auto mb-3" />
+                <div className="py-14 text-center">
+                  <Bell size={28} className="text-gray-500 mx-auto mb-3" />
                   <p className="text-sm text-gray-400">{copy.notif_select_prompt}</p>
                 </div>
               )}
@@ -698,18 +868,51 @@ export function NotificationsScreen({ onBack, onOpenSupport, onOpenWithdrawal, o
         </div>
       )}
 
-      {/* Mobile Detail Sheet Modal */}
+      {/* Mobile Full-Height Dispatch Reader */}
       {detailNotification && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm animate-bounce-in lg:hidden"
-          onClick={() => { haptic('light'); setDetailNotification(null); }}
+          className="fixed inset-0 z-50 flex flex-col bg-[var(--xvn-bg)] lg:hidden screen-enter"
+          role="dialog"
+          aria-modal="true"
         >
-          <div
-            className="w-full max-w-md min-w-0 glass-card-cyan rounded-t-3xl sm:rounded-3xl p-5 max-h-[85vh] overflow-x-hidden overflow-y-auto border border-xvn-silver/20"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {renderDispatchBody(detailNotification, true)}
+          {/* Sticky Top Reader Bar */}
+          <div className="shrink-0 px-4 py-3 border-b xvn-hairline-border bg-[var(--xvn-surface)] flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => { haptic('light'); setDetailNotification(null); }}
+              className="min-h-[44px] px-2.5 -ml-1.5 inline-flex items-center gap-2 rounded-lg text-sm font-semibold text-xvn-volt hover:bg-[var(--xvn-surface-inset)] btn-press"
+            >
+              <ArrowLeft size={18} />
+              <span>{t.back}</span>
+            </button>
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-gray-500 truncate">
+              {copy.cmd_announcements_title}
+            </span>
+            <button
+              type="button"
+              onClick={() => { haptic('light'); setDetailNotification(null); }}
+              aria-label={t.close}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg border xvn-hairline-border text-gray-400 btn-press"
+            >
+              <X size={17} />
+            </button>
           </div>
+
+          {/* Reader Body */}
+          <div className="flex-1 overflow-y-auto px-4 py-5">
+            <div className="max-w-lg mx-auto xvn-desk-panel rounded-xl p-5">
+              {renderDispatchDetailContent(detailNotification, true)}
+            </div>
+          </div>
+
+          {/* Anchored Action Footer */}
+          {renderDispatchActions(detailNotification) && (
+            <div className="shrink-0 px-4 py-3.5 border-t xvn-hairline-border bg-[var(--xvn-surface)] pb-[calc(0.875rem+env(safe-area-inset-bottom))]">
+              <div className="max-w-lg mx-auto">
+                {renderDispatchActions(detailNotification)}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </PageShell>

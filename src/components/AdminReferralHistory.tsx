@@ -40,7 +40,7 @@ export function AdminReferralHistory({ profileId, onReferralOpen }: { profileId:
   }, [load]);
 
   return (
-    <section className="rounded-2xl xvn-surface-panel p-4">
+    <section className="rounded-xl xvn-surface-panel p-4">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
           <Users size={16} className="text-xvn-volt" />

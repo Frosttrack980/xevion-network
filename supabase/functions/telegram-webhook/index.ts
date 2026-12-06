@@ -128,14 +128,14 @@ Deno.serve(async (req: Request) => {
           body: JSON.stringify({
             chat_id: chatId,
             text: [
-              '👋 <b>Welcome to AUREVIX</b>',
+              '👋 <b>Welcome to XEVION</b>',
               '',
-              'Tap below to open the AUREVIX Mini App for mining, rewards, tasks, and Support.',
+              'Tap below to open the XEVION Mini App for mining, rewards, tasks, and Support.',
             ].join('\n'),
             parse_mode: 'HTML',
             reply_markup: {
               inline_keyboard: [[
-                { text: 'Open AUREVIX', web_app: { url: new URL(`${appUrl}/`).toString() } },
+                { text: 'Open XEVION', web_app: { url: new URL(`${appUrl}/`).toString() } },
               ]],
             },
           }),
@@ -160,21 +160,21 @@ Deno.serve(async (req: Request) => {
       body: JSON.stringify({
         chat_id: chatId,
         text: [
-          '🚀 <b>Welcome to AUREVIX — Cloud Mining & AVX Rewards</b>',
+          '🚀 <b>Welcome to XEVION NETWORK — Cloud Mining & AVX Rewards</b>',
           '',
-          '⛏️ Activate mining plans, earn AVX, complete tasks, spin daily, and invite friends for 15% deposit rewards.',
+          '⛏️ Activate mining plans, earn AVX, complete tasks, spin daily on Pulse Wheel, and invite friends for 15% deposit rewards.',
           '',
           '💰 Start mining and grow your rewards.',
           '🎯 Complete tasks and claim bonuses.',
           '🎁 Spin daily and unlock prizes.',
           '👥 Invite friends and earn together.',
           '',
-          '<b>Mine. Earn. Ascend. 💎</b>',
+          '<b>Power. Mine. Evolve. 💎</b>',
         ].join('\n'),
         parse_mode: 'HTML',
         reply_markup: {
           inline_keyboard: [[
-            { text: 'Open AUREVIX', web_app: { url: webAppUrl.toString() } },
+            { text: 'Open XEVION', web_app: { url: webAppUrl.toString() } },
           ]],
         },
       }),

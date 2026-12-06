@@ -40,9 +40,9 @@ export function BottomNav({
   return (
     <nav
       aria-label="Primary"
-      className="w-full shrink-0 bg-navy-300/95 backdrop-blur-xl border-t xvn-hairline-border pb-[env(safe-area-inset-bottom)]"
+      className="w-full shrink-0 bg-[var(--xvn-surface)]/95 backdrop-blur-xl border-t xvn-hairline-border pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="grid grid-cols-5 px-2 max-w-lg mx-auto">
+      <div className="grid grid-cols-5 px-1.5 max-w-lg mx-auto">
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = current === item.screen;
@@ -56,24 +56,26 @@ export function BottomNav({
                 onNavigate(item.screen);
               }}
               aria-current={active ? 'page' : undefined}
-              className={`relative min-h-[50px] min-w-0 w-full flex flex-col items-center justify-center gap-1 px-1 py-2 transition-colors duration-150 btn-press ${
+              className={`relative min-h-[54px] min-w-0 w-full flex flex-col items-center justify-center gap-1 px-1 py-2 transition-colors duration-150 btn-press ${
                 active
                   ? 'text-xvn-volt'
-                  : 'text-gray-500 hover:text-xvn-silver'
+                  : 'text-gray-500 hover:text-gray-300'
               }`}
             >
               {active && (
                 <span
                   aria-hidden="true"
-                  className="absolute top-0 left-4 right-4 h-[2px] bg-xvn-teal shadow-[0_0_10px_rgba(20,184,166,0.55)]"
+                  className="absolute top-0 left-3 right-3 h-[2px] bg-xvn-teal"
                 />
               )}
-              <Icon
-                size={18}
-                strokeWidth={active ? 2.25 : 1.75}
-                className={active ? 'text-xvn-teal shrink-0' : 'shrink-0'}
-              />
-              <span className={`max-w-full truncate text-[10px] font-semibold tracking-tight ${active ? 'text-xvn-volt' : ''}`}>
+              <div className={`flex items-center justify-center w-8 h-6 rounded-md transition-colors ${active ? 'bg-xvn-teal/15' : ''}`}>
+                <Icon
+                  size={17}
+                  strokeWidth={active ? 2.2 : 1.75}
+                  className={active ? 'text-xvn-teal shrink-0' : 'shrink-0'}
+                />
+              </div>
+              <span className={`max-w-full truncate text-[10px] tracking-tight ${active ? 'font-bold text-xvn-volt' : 'font-medium'}`}>
                 {item.label}
               </span>
             </button>

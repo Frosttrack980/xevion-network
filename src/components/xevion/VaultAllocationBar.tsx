@@ -1,4 +1,5 @@
 import { formatBalance } from '@/lib/format';
+import { AvxMark, TonMark } from '@/components/xevion/AssetMark';
 
 interface VaultAllocationBarProps {
   avxBalance: number;
@@ -21,11 +22,11 @@ export function VaultAllocationBar({
   const safeTon = Math.max(0, Number(tonBalance) || 0);
 
   return (
-    <div className="py-4 border-y xvn-hairline-border space-y-3">
+    <div className="xvn-desk-panel rounded-xl p-4 space-y-3">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="rounded-2xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-3.5 py-2.5 flex items-center justify-between gap-3">
+        <div className="xvn-desk-inset rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="h-2 w-2 rounded-full bg-xvn-teal shrink-0" aria-hidden="true" />
+            <AvxMark size={16} />
             <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-xvn-volt">AVX</span>
           </div>
           <span className="font-mono text-xs font-bold text-white tabular-nums truncate">
@@ -33,9 +34,9 @@ export function VaultAllocationBar({
           </span>
         </div>
 
-        <div className="rounded-2xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] px-3.5 py-2.5 flex items-center justify-between gap-3">
+        <div className="xvn-desk-inset rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="h-2 w-2 rounded-full bg-sky-400 shrink-0" aria-hidden="true" />
+            <TonMark size={16} />
             <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-sky-400">TON</span>
           </div>
           <span className="font-mono text-xs font-bold text-white tabular-nums truncate">
@@ -44,7 +45,7 @@ export function VaultAllocationBar({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-400 tabular-nums">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t xvn-hairline-border text-[11px] text-gray-400 tabular-nums">
         <span>
           {earnedLabel}:{' '}
           <strong className="text-emerald-400 font-mono">

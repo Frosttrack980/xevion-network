@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useProfile } from '@/hooks/useProfile';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
@@ -12,6 +12,7 @@ import {
   computeSwapPreview,
   DEFAULT_SWAP_SETTINGS,
   formatSwapTxRef,
+  formatUsdPrice,
   resolveHistoricalSwapRate,
 } from '@/lib/swapHelpers';
 import { haptic } from '@/lib/telegram';
@@ -20,11 +21,22 @@ import { supabase } from '@/lib/supabase';
 import type { SwapDirection, SwapSettings, SwapTransaction } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { AssetBadge, AvxMark, TonMark } from '@/components/xevion/AssetMark';
 import { getXevionCopy } from '@/lib/xevionCopy';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
 import {
-  AlertCircle, ArrowDownUp, ArrowRight,
-  Check, ChevronLeft, ChevronRight, Clock, Copy, Loader2, RefreshCw, XCircle,
+  AlertCircle,
+  ArrowDownUp,
+  ArrowRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Copy,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  XCircle,
 } from 'lucide-react';
 
 type Direction = SwapDirection;
@@ -115,6 +127,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
   const [historyPage, setHistoryPage] = useState(1);
   const [copiedTxId, setCopiedTxId] = useState<string | null>(null);
   const [tonPrice, setTonPrice] = useState<number | null>(null);
+  const [priceRefreshing, setPriceRefreshing] = useState(false);
   const [priceLoadFailed, setPriceLoadFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -126,9 +139,10 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
 
   const mnxBalance = useLiveCounter(profile?.balance ?? 0, miningRate, Boolean(profile && connected), profile?.last_mine_at, true);
   const tonBalance = profile?.ton_balance ?? 0;
-  const fromToken = direction === 'mnx_to_ton' ? 'AVX' : 'TON';
-  const toToken = direction === 'mnx_to_ton' ? 'TON' : 'AVX';
+  const fromToken: 'AVX' | 'TON' = direction === 'mnx_to_ton' ? 'AVX' : 'TON';
+  const toToken: 'AVX' | 'TON' = direction === 'mnx_to_ton' ? 'TON' : 'AVX';
   const available = direction === 'mnx_to_ton' ? mnxBalance : tonBalance;
+  const receiveAvailable = direction === 'mnx_to_ton' ? tonBalance : mnxBalance;
   const amountNumber = Number.parseFloat(amount) || 0;
   const swapsDisabled = !settings.swaps_enabled;
   const minSwapAmount = settings.min_swap_amount;
@@ -243,7 +257,9 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
   }, [history.length]);
 
   const loadPrice = useCallback(async (forceRefresh = false) => {
+    if (forceRefresh) setPriceRefreshing(true);
     const price = await fetchLiveTonPrice(forceRefresh);
+    if (forceRefresh) setPriceRefreshing(false);
     if (price !== null) {
       setTonPrice(price);
       setPriceLoadFailed(false);
@@ -396,21 +412,6 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
   }, [amountNumber, direction, fromToken, loadHistory, loadSettings, play, profile, refresh, settings, t, tonPrice]);
 
   if (!profile) return null;
-  if (success) {
-    return (
-      <PageShell centered>
-        <div className="xvn-stage-spotlight border xvn-hairline-border w-full max-w-sm rounded-3xl p-8 text-center animate-bounce-in">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/10 border border-emerald-500/25">
-            <Check size={32} className="text-emerald-400" />
-          </div>
-          <h2 className="mb-5 text-xl font-bold text-white">{t.swap_success}</h2>
-          <button type="button" onClick={() => setSuccess(false)} className="w-full min-h-[46px] rounded-xl btn-xvn-primary py-3 font-bold">
-            {t.done}
-          </button>
-        </div>
-      </PageShell>
-    );
-  }
 
   const feeLabel = settings.fee_type === 'percentage'
     ? `${formatBalance(fee)} ${fromToken} (${settings.fee_percentage}%)`
@@ -422,29 +423,120 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
       ? `1 AVX = ${formatBalance(displayRate)} TON`
       : `1 TON = ${formatBalance(displayRate)} AVX`;
 
+  const executionModeLabel = settings.rate_mode === 'market' ? 'MARKET' : 'FIXED';
+  const limitsLabel = maxSwapLimit !== null
+    ? `${formatBalance(minSwapAmount)} – ${formatBalance(maxSwapLimit)} ${fromToken}`
+    : `>= ${formatBalance(minSwapAmount)} ${fromToken}`;
+
+  if (success) {
+    return (
+      <PageShell centered>
+        <div className="xvn-desk-panel w-full max-w-md rounded-xl p-7 text-center animate-bounce-in">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+            <Check size={28} className="text-emerald-400" />
+          </div>
+          <p className="xvn-kicker-label text-emerald-400 mb-1.5">{copy.vault_convert}</p>
+          <h2 className="font-display mb-5 text-xl font-bold text-white">{t.swap_success}</h2>
+          <button
+            type="button"
+            onClick={() => setSuccess(false)}
+            className="w-full min-h-[48px] rounded-lg btn-xvn-primary py-3 text-sm font-bold btn-press"
+          >
+            {t.done}
+          </button>
+        </div>
+      </PageShell>
+    );
+  }
+
   if (confirming) {
     return (
       <PageShell>
-        <ScreenHeader kicker={copy.vault_title} title={t.swap_confirm} onBack={() => setConfirming(false)} />
-        <div className="max-w-lg mx-auto">
-          <div className="rounded-3xl border xvn-hairline-border xvn-stage-spotlight p-5 sm:p-6 mb-5">
-            <div className="xvn-divide-hairline border-y xvn-hairline-border">
-              <Summary label={t.swap_from} value={`${formatBalance(amountNumber)} ${fromToken}`} />
-              <Summary label={t.swap_to} value={`${formatBalance(receive)} ${toToken}`} tone="green" />
-              <Summary label={t.swap_fee} value={feeLabel} tone="yellow" />
-              <Summary label={t.swap_rate} value={displayRate === null ? t.swap_loading : rateLabel} tone="cyan" />
-              <Summary label={t.swap_total_debited} value={`${formatBalance(total)} ${fromToken}`} />
+        <ScreenHeader
+          kicker={`${copy.vault_title} · ${executionModeLabel}`}
+          title={t.swap_confirm}
+          onBack={() => setConfirming(false)}
+        />
+        <div className="max-w-xl mx-auto space-y-5">
+          <div className="xvn-desk-panel rounded-xl overflow-hidden">
+            {/* Ticket Masthead */}
+            <div className="px-5 py-3.5 border-b xvn-hairline-border bg-[var(--xvn-surface-inset)] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <ShieldCheck size={16} className="text-xvn-volt shrink-0" />
+                <span className="font-mono text-xs font-bold uppercase tracking-wider text-white">
+                  {fromToken} / {toToken}
+                </span>
+              </div>
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-xvn-volt">
+                {executionModeLabel}
+              </span>
+            </div>
+
+            {/* Two-Leg Conversion Bridge */}
+            <div className="p-5 grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-4 border-b xvn-hairline-border">
+              <div className="xvn-desk-inset rounded-lg p-3.5 min-w-0">
+                <p className="xvn-kicker-label mb-1.5">{t.swap_from}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <AssetBadge asset={fromToken} size={22} />
+                  <span className="font-mono text-base font-bold text-white tabular-nums truncate">
+                    {formatBalance(amountNumber)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="hidden sm:flex items-center justify-center w-8 h-8 rounded-md border xvn-hairline-border text-xvn-volt">
+                <ArrowRight size={15} />
+              </div>
+
+              <div className="xvn-desk-inset rounded-lg p-3.5 min-w-0 border-emerald-500/25">
+                <p className="xvn-kicker-label mb-1.5">{t.swap_to}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <AssetBadge asset={toToken} size={22} />
+                  <span className="font-mono text-base font-bold text-emerald-400 tabular-nums truncate">
+                    +{formatBalance(receive)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Ticket Details */}
+            <div className="px-5 py-2 xvn-divide-hairline">
+              <TicketRow label={t.swap_rate} value={displayRate === null ? t.swap_loading : rateLabel} tone="cyan" />
+              <TicketRow label={t.swap_fee} value={feeLabel} tone="yellow" />
+              <TicketRow label={t.swap_total_debited} value={`${formatBalance(total)} ${fromToken}`} tone="white" />
             </div>
           </div>
+
           {error && <ErrorMessage message={error} />}
-          <button
-            type="button"
-            onClick={() => void confirm()}
-            disabled={submitting}
-            className="w-full min-h-[50px] rounded-2xl btn-xvn-primary py-3.5 font-bold disabled:opacity-50"
-          >
-            {submitting ? <span className="flex justify-center gap-2"><Loader2 size={18} className="animate-spin" />{t.processing_dots}</span> : t.swap_confirm}
-          </button>
+
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <button
+              type="button"
+              onClick={() => setConfirming(false)}
+              disabled={submitting}
+              className="sm:col-span-4 min-h-[48px] rounded-lg btn-xvn-secondary px-4 text-sm font-semibold btn-press"
+            >
+              {t.back}
+            </button>
+            <button
+              type="button"
+              onClick={() => void confirm()}
+              disabled={submitting}
+              className="sm:col-span-8 min-h-[48px] rounded-lg btn-xvn-primary px-5 text-sm font-bold btn-press disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 size={17} className="animate-spin" />
+                  <span>{t.processing_dots}</span>
+                </>
+              ) : (
+                <>
+                  <span>{t.swap_confirm}</span>
+                  <ArrowRight size={16} />
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </PageShell>
     );
@@ -459,26 +551,77 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
 
   return (
     <PageShell>
-      <ScreenHeader kicker={copy.vault_title} title={copy.vault_convert} subtitle={t.swap_header_subtitle} onBack={onBack} />
+      {/* A. Trading Terminal Masthead & Instrument Strip */}
+      <ScreenHeader
+        kicker={copy.vault_title}
+        title={copy.vault_convert}
+        subtitle={t.swap_header_subtitle}
+        onBack={onBack}
+        rightSlot={
+          <div className="flex items-center gap-2">
+            <div className="hidden sm:flex items-center gap-2 rounded-lg border xvn-hairline-border bg-[var(--xvn-surface)] px-3 py-2 text-xs font-mono">
+              <span className="text-gray-500 uppercase tracking-wider">{executionModeLabel}</span>
+              <span className="text-gray-600">|</span>
+              <span className="font-semibold text-xvn-volt tabular-nums">
+                {displayRate === null ? (priceLoadFailed ? '—' : '...') : rateLabel}
+              </span>
+            </div>
+            {settings.rate_mode === 'market' && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptic('light');
+                  void Promise.all([loadSettings(true), loadPrice(true)]);
+                }}
+                disabled={priceRefreshing}
+                aria-label={t.swap_history_refresh}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg btn-xvn-secondary btn-press"
+              >
+                <RefreshCw size={15} className={`text-xvn-volt ${priceRefreshing ? 'animate-spin' : ''}`} />
+              </button>
+            )}
+          </div>
+        }
+        metaStrip={
+          <div className="xvn-desk-panel rounded-lg px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-0 sm:divide-x xvn-hairline-border">
+            <div className="sm:pr-4 flex items-center justify-between sm:justify-start gap-3 min-w-0">
+              <AvxMark size={24} className="shrink-0" />
+              <div className="min-w-0">
+                <p className="xvn-kicker-label truncate">{t.swap_mnx_balance}</p>
+                <p className="font-mono text-sm sm:text-base font-bold text-white tabular-nums truncate">
+                  {formatBalance(mnxBalance)} <span className="text-xs text-gray-400">AVX</span>
+                </p>
+              </div>
+            </div>
 
-      {/* Dual-Pair Liquidity Header */}
-      <div className="grid grid-cols-2 divide-x xvn-hairline-border pb-4 mb-5 border-b xvn-hairline-border">
-        <div className="pr-4 min-w-0">
-          <p className="mb-1 text-xs font-medium text-gray-500 truncate">{t.swap_ton_balance}</p>
-          <p className="font-display tabular-nums text-xl sm:text-2xl font-extrabold tracking-tight text-xvn-volt break-all">
-            {formatBalance(tonBalance)} <span className="text-xs font-semibold text-xvn-volt/80">TON</span>
-          </p>
-        </div>
-        <div className="pl-4 min-w-0 text-right">
-          <p className="mb-1 text-xs font-medium text-gray-500 truncate">{t.swap_mnx_balance}</p>
-          <p className="font-display tabular-nums text-xl sm:text-2xl font-extrabold tracking-tight text-white break-all">
-            {formatBalance(mnxBalance)} <span className="text-xs font-semibold text-xvn-silver">AVX</span>
-          </p>
-        </div>
-      </div>
+            <div className="sm:px-4 flex items-center justify-between sm:justify-start gap-3 min-w-0 border-t sm:border-t-0 pt-2.5 sm:pt-0 xvn-hairline-border">
+              <TonMark size={24} className="shrink-0" />
+              <div className="min-w-0">
+                <p className="xvn-kicker-label truncate">{t.swap_ton_balance}</p>
+                <p className="font-mono text-sm sm:text-base font-bold text-xvn-volt tabular-nums truncate">
+                  {formatBalance(tonBalance)} <span className="text-xs text-xvn-volt/80">TON</span>
+                </p>
+              </div>
+            </div>
+
+            <div className="sm:pl-4 flex items-center justify-between sm:justify-end gap-3 min-w-0 border-t sm:border-t-0 pt-2.5 sm:pt-0 xvn-hairline-border">
+              <div className="sm:text-right min-w-0">
+                <p className="xvn-kicker-label truncate">
+                  {settings.rate_mode === 'market' ? 'TON / USD · AVX REF' : `${executionModeLabel} · ${fromToken}/${toToken}`}
+                </p>
+                <p className="font-mono text-xs sm:text-sm font-semibold text-gray-200 tabular-nums truncate">
+                  {settings.rate_mode === 'market'
+                    ? (tonPrice !== null ? `$${formatUsdPrice(tonPrice)} · $${formatUsdPrice(settings.avx_reference_price_usd)}` : rateLabel)
+                    : rateLabel}
+                </p>
+              </div>
+            </div>
+          </div>
+        }
+      />
 
       {swapsDisabled && (
-        <div className="bg-xvn-teal/10 border border-xvn-teal/25 rounded-2xl p-3.5 mb-5 flex items-start gap-2.5">
+        <div className="xvn-notice-banner mb-5 flex items-start gap-2.5">
           <AlertCircle size={16} className="text-xvn-volt flex-shrink-0 mt-0.5" />
           <div className="min-w-0">
             <p className="text-xs font-semibold text-xvn-volt break-words">{t.swap_disabled_title}</p>
@@ -487,163 +630,231 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
         </div>
       )}
 
-      {/* Desktop Asymmetric Desk: Interactive Pair Input + Live Quote Ticket */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
-        <section className="lg:col-span-7 xvn-stage-spotlight rounded-3xl border xvn-hairline-border p-4 sm:p-5 min-w-0">
-          {/* Interactive Pair Selector Bar */}
-          <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl border xvn-hairline-border bg-navy-200/40 mb-4">
+      {/* B & C. Trading Desk: Order Ticket (7 cols) + Execution Quote Summary (5 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <section className="lg:col-span-7 xvn-desk-panel rounded-xl overflow-hidden min-w-0">
+          {/* Pair Selector Header Strip */}
+          <div className="grid grid-cols-2 border-b xvn-hairline-border bg-[var(--xvn-surface-inset)]">
             <button
               type="button"
               onClick={() => setExactDirection('mnx_to_ton')}
-              className={`min-h-[44px] px-3 rounded-xl text-xs font-bold transition-colors ${
+              className={`relative min-h-[48px] px-4 py-2.5 flex items-center justify-center gap-2 text-xs sm:text-sm font-bold transition-colors ${
                 direction === 'mnx_to_ton'
-                  ? 'bg-xvn-teal/20 text-xvn-volt border border-xvn-teal/45'
+                  ? 'bg-[var(--xvn-surface)] text-xvn-volt'
                   : 'text-gray-400 hover:text-gray-200'
               }`}
             >
-              AVX → TON
+              <AvxMark size={18} />
+              <span className="font-mono">AVX → TON</span>
+              {direction === 'mnx_to_ton' && (
+                <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-xvn-teal" />
+              )}
             </button>
             <button
               type="button"
               onClick={() => setExactDirection('ton_to_mnx')}
-              className={`min-h-[44px] px-3 rounded-xl text-xs font-bold transition-colors ${
+              className={`relative min-h-[48px] px-4 py-2.5 flex items-center justify-center gap-2 text-xs sm:text-sm font-bold border-l xvn-hairline-border transition-colors ${
                 direction === 'ton_to_mnx'
-                  ? 'bg-xvn-teal/20 text-xvn-volt border border-xvn-teal/45'
+                  ? 'bg-[var(--xvn-surface)] text-xvn-volt'
                   : 'text-gray-400 hover:text-gray-200'
               }`}
             >
-              TON → AVX
+              <TonMark size={18} />
+              <span className="font-mono">TON → AVX</span>
+              {direction === 'ton_to_mnx' && (
+                <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-xvn-teal" />
+              )}
             </button>
           </div>
 
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400 shrink-0">{t.swap_you_pay}</h2>
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-sm text-xvn-volt min-w-0">
-              <span className="text-xs break-words">{t.swap_available.replace('{amount}', formatBalance(available)).replace('{token}', fromToken)}</span>
-              <button type="button" onClick={handleMax} disabled={maxAmount <= 0 || swapsDisabled} className="font-bold text-xvn-teal underline underline-offset-2 transition-colors hover:text-xvn-volt disabled:opacity-40 shrink-0">
-                {t.swap_max_btn}
-              </button>
-            </div>
-          </div>
+          <div className="p-4 sm:p-5 space-y-4">
+            {/* Pay Asset Order Leg */}
+            <div className={`xvn-desk-inset rounded-lg p-4 transition-colors ${insufficient ? 'border-red-500/45' : belowMin || aboveMax ? 'border-amber-500/45' : ''}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <span className="xvn-kicker-label">{t.swap_you_pay}</span>
+                <div className="flex items-center gap-2 text-xs min-w-0">
+                  <span className="text-gray-400 truncate">
+                    {t.swap_available.replace('{amount}', formatBalance(available)).replace('{token}', fromToken)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleMax}
+                    disabled={maxAmount <= 0 || swapsDisabled}
+                    className="min-h-[44px] min-w-[44px] px-2 -my-2 -mr-2 inline-flex items-center justify-center rounded-md font-mono text-[11px] font-bold text-xvn-volt hover:bg-xvn-teal/10 hover:underline underline-offset-2 disabled:opacity-40 shrink-0"
+                  >
+                    {t.swap_max_btn}
+                  </button>
+                </div>
+              </div>
 
-          <div className="min-w-0 py-2">
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,40%)] items-center gap-2 sm:gap-3">
-              <input
-                type="text"
-                inputMode="decimal"
-                value={amount}
-                onChange={(event) => handleAmountChange(event.target.value)}
-                placeholder="0"
-                disabled={swapsDisabled}
-                className="font-display tabular-nums min-w-0 w-full bg-transparent text-3xl font-extrabold tracking-tight text-white outline-none placeholder:text-gray-600 disabled:opacity-50"
-              />
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2 rounded-lg border xvn-hairline-border bg-[var(--xvn-surface)] px-3 py-2 shrink-0">
+                  <AssetBadge asset={fromToken} size={22} />
+                </div>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(event) => handleAmountChange(event.target.value)}
+                  placeholder="0.00"
+                  disabled={swapsDisabled}
+                  aria-label={t.swap_you_pay}
+                  className="font-mono tabular-nums min-h-[44px] py-1 min-w-0 flex-1 bg-transparent text-right text-2xl sm:text-3xl font-bold tracking-tight text-white outline-none placeholder:text-gray-600 disabled:opacity-50"
+                />
+              </div>
+
+              {/* Precision Allocation Keys */}
+              <div className="mt-3.5 grid grid-cols-4 gap-2">
+                {[
+                  { label: '25%', frac: 0.25 },
+                  { label: '50%', frac: 0.5 },
+                  { label: '75%', frac: 0.75 },
+                  { label: t.swap_max_btn, frac: 1 },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => applyFraction(preset.frac)}
+                    disabled={maxAmount <= 0 || swapsDisabled}
+                    className="min-h-[40px] rounded-md btn-xvn-secondary font-mono text-[11px] font-semibold disabled:opacity-40 btn-press"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Rail Switch Control */}
+            <div className="relative flex items-center justify-center py-0.5">
+              <div className="absolute inset-x-0 h-px bg-[var(--xvn-border)]" />
               <button
                 type="button"
                 onClick={switchDirection}
-                className="flex min-w-0 w-full min-h-[44px] items-center justify-center gap-1.5 overflow-hidden rounded-2xl border border-xvn-teal/40 bg-navy-200 px-2.5 py-2.5 text-sm sm:text-base font-bold text-white"
+                className="relative flex h-10 w-10 items-center justify-center rounded-lg border border-xvn-teal/45 bg-[var(--xvn-surface)] text-xvn-volt hover:border-xvn-volt transition-colors btn-press"
+                aria-label={t.swap_switch}
+                title={t.swap_switch}
               >
-                <span className="text-on-accent flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-xvn-teal to-xvn-slate border border-xvn-volt/40 text-xs">
-                  {fromToken === 'AVX' ? 'A' : 'T'}
-                </span>
-                <span className="truncate">{fromToken}</span>
+                <ArrowDownUp size={16} />
               </button>
             </div>
-            <div className="mt-3 grid grid-cols-4 gap-2">
-              {[
-                { label: '25%', frac: 0.25 },
-                { label: '50%', frac: 0.5 },
-                { label: '75%', frac: 0.75 },
-                { label: t.swap_max_btn, frac: 1 },
-              ].map((preset) => (
+
+            {/* Receive Asset Output Leg */}
+            <div className="xvn-desk-inset rounded-lg p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <span className="xvn-kicker-label">
+                  {t.swap_you_receive} · {t.swap_estimated}
+                </span>
+                <span className="text-xs text-gray-400 truncate font-mono tabular-nums">
+                  {formatBalance(receiveAvailable)} {toToken}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 min-w-0">
                 <button
-                  key={preset.label}
                   type="button"
-                  onClick={() => applyFraction(preset.frac)}
-                  disabled={maxAmount <= 0 || swapsDisabled}
-                  className="min-h-[44px] rounded-xl border xvn-hairline-border text-[11px] font-semibold text-gray-300 hover:border-xvn-teal/50 disabled:opacity-40 btn-press"
+                  onClick={switchDirection}
+                  className="flex items-center gap-2 rounded-lg border xvn-hairline-border bg-[var(--xvn-surface)] hover:border-xvn-teal/45 px-3 py-2 shrink-0 transition-colors btn-press"
                 >
-                  {preset.label}
+                  <AssetBadge asset={toToken} size={22} />
                 </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="relative my-4 flex items-center justify-center">
-            <div className="absolute inset-x-0 h-px bg-xvn-silver/20" />
-            <button
-              type="button"
-              onClick={switchDirection}
-              className="relative flex h-11 w-11 items-center justify-center rounded-full border border-xvn-teal bg-navy-200 text-xvn-volt shadow-xvn hover:border-xvn-volt transition-colors"
-              aria-label={t.swap_switch}
-            >
-              <ArrowDownUp size={19} />
-            </button>
-          </div>
-
-          <div className="min-w-0 py-1">
-            <div className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">
-              {t.swap_you_receive} <span className="text-[11px] font-normal lowercase text-gray-500">{t.swap_estimated}</span>
-            </div>
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,40%)] items-center gap-2 sm:gap-3">
-              <span className="font-display tabular-nums min-w-0 truncate text-3xl font-extrabold tracking-tight text-emerald-400">
-                {hasValidAmount && receive > 0 ? formatBalance(receive) : '0.000000'}
-              </span>
-              <button
-                type="button"
-                onClick={switchDirection}
-                className="flex min-w-0 w-full min-h-[44px] items-center justify-center gap-1.5 overflow-hidden rounded-2xl border border-xvn-teal/40 bg-navy-200 px-2.5 py-2.5 text-sm sm:text-base font-bold text-white"
-              >
-                <span className="text-on-accent flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-xvn-slate to-xvn-teal border border-xvn-volt/40 text-xs">
-                  {toToken === 'TON' ? 'T' : 'A'}
+                <span className="font-mono tabular-nums min-w-0 flex-1 text-right truncate text-2xl sm:text-3xl font-bold tracking-tight text-emerald-400">
+                  {hasValidAmount && receive > 0 ? formatBalance(receive) : '0.000000'}
                 </span>
-                <span className="truncate">{toToken}</span>
-              </button>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* Right: Execution Quote & CTA */}
-        <aside className="lg:col-span-5 rounded-3xl border xvn-hairline-border p-5 space-y-4">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-xvn-volt">{copy.swap_rate_ticket}</h2>
+        {/* Right: Market Quote & Order Execution */}
+        <aside className="lg:col-span-5 xvn-desk-panel rounded-xl p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b xvn-hairline-border">
+            <div>
+              <p className="xvn-kicker-label text-xvn-volt">{copy.swap_rate_ticket}</p>
+              <p className="text-xs text-gray-400 mt-0.5 font-mono">{fromToken} / {toToken} · {executionModeLabel}</p>
+            </div>
+            {settings.rate_mode === 'market' && (
+              <span className="font-mono text-[11px] font-semibold text-xvn-volt">
+                {tonPrice !== null ? `TON $${formatUsdPrice(tonPrice)}` : '—'}
+              </span>
+            )}
+          </div>
 
-          <div className="space-y-2.5 xvn-divide-hairline border-y xvn-hairline-border py-3">
-            <Info label={t.swap_exchange_rate} value={displayRate === null && priceLoadFailed ? '—' : rateLabel.replace(t.swap_loading_rate, t.swap_loading)} tone={displayRate === null && priceLoadFailed ? 'yellow' : 'cyan'} />
-            <div className="pt-2.5"><Info label={t.swap_swap_fee} value={feeLabel} tone="yellow" /></div>
-            <div className="pt-2.5"><Info label={t.swap_you_will_receive} value={`${formatBalance(receive)} ${toToken}`} tone="green" /></div>
-            <div className="pt-2.5"><Info label={t.swap_you_will_pay} value={`${formatBalance(total)} ${fromToken}`} tone="muted" /></div>
+          <div className="space-y-2.5 text-xs">
+            <InfoRow
+              label={t.swap_exchange_rate}
+              value={displayRate === null && priceLoadFailed ? '—' : rateLabel.replace(t.swap_loading_rate, t.swap_loading)}
+              tone={displayRate === null && priceLoadFailed ? 'yellow' : 'cyan'}
+            />
+            <InfoRow label={t.swap_swap_fee} value={feeLabel} tone="yellow" />
+            <InfoRow label="Limits" value={limitsLabel} tone="muted" />
+            <div className="pt-2.5 border-t xvn-hairline-border space-y-2">
+              <InfoRow label={t.swap_you_will_pay} value={`${formatBalance(total)} ${fromToken}`} tone="white" />
+              <InfoRow label={t.swap_you_will_receive} value={`${formatBalance(receive)} ${toToken}`} tone="green" />
+            </div>
           </div>
 
           {displayRate === null && settings.rate_mode === 'market' && priceLoadFailed && !error && (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-300">
-              <span className="flex items-center gap-2"><AlertCircle size={14} className="shrink-0" />{t.swap_price_error}</span>
-              <button type="button" onClick={() => void loadPrice(true)} className="shrink-0 font-bold underline underline-offset-2 hover:text-white">{t.retry}</button>
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-300">
+              <span className="flex items-center gap-2 min-w-0">
+                <AlertCircle size={14} className="shrink-0" />
+                <span className="truncate">{t.swap_price_error}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => void loadPrice(true)}
+                className="shrink-0 font-bold underline underline-offset-2 hover:text-white"
+              >
+                {t.retry}
+              </button>
             </div>
           )}
+
           {error && <ErrorMessage message={error} />}
-          {!error && belowMin && <div className="flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-300"><AlertCircle size={14} className="shrink-0" />{t.swap_min_error.replace('{amount}', String(minSwapAmount)).replace('{token}', fromToken)}</div>}
-          {!error && aboveMax && maxSwapLimit !== null && <div className="flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-300"><AlertCircle size={14} className="shrink-0" />{t.swap_max_error.replace('{amount}', String(maxSwapLimit)).replace('{token}', fromToken)}</div>}
-          {insufficient && !error && <div className="flex items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-xs text-red-400"><AlertCircle size={14} className="shrink-0" />{direction === 'mnx_to_ton' ? t.swap_insufficient : t.swap_insufficient_ton}</div>}
+          {!error && belowMin && (
+            <div className="flex items-center gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-300">
+              <AlertCircle size={14} className="shrink-0" />
+              <span>{t.swap_min_error.replace('{amount}', String(minSwapAmount)).replace('{token}', fromToken)}</span>
+            </div>
+          )}
+          {!error && aboveMax && maxSwapLimit !== null && (
+            <div className="flex items-center gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-300">
+              <AlertCircle size={14} className="shrink-0" />
+              <span>{t.swap_max_error.replace('{amount}', String(maxSwapLimit)).replace('{token}', fromToken)}</span>
+            </div>
+          )}
+          {insufficient && !error && (
+            <div className="flex items-center gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-400">
+              <AlertCircle size={14} className="shrink-0" />
+              <span>{direction === 'mnx_to_ton' ? t.swap_insufficient : t.swap_insufficient_ton}</span>
+            </div>
+          )}
 
           <button
             type="button"
             onClick={submit}
             disabled={!canSwap}
-            className="w-full min-h-[50px] rounded-2xl btn-xvn-primary py-3.5 text-base font-bold transition-all disabled:cursor-not-allowed disabled:opacity-40"
+            className="w-full min-h-[48px] rounded-lg btn-xvn-primary px-5 py-3 text-sm font-bold transition-all disabled:cursor-not-allowed flex items-center justify-center gap-2 btn-press"
           >
-            {t.swap_review} <ArrowRight className="ml-2 inline" size={20} />
+            <span>{t.swap_review}</span>
+            <ArrowRight size={17} />
           </button>
         </aside>
       </div>
 
-      {/* Conversion History */}
-      <div className="mt-8">
+      {/* E. Trading Activity Ledger */}
+      <section className="mt-8">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">{t.swap_history}</p>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <p className="xvn-kicker-label">{t.swap_history}</p>
+            {history.length > 0 && (
+              <span className="font-mono text-[11px] text-gray-500 tabular-nums">({history.length})</span>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => void handleRefreshHistory()}
             disabled={historyRefreshing || historyLoading}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-xvn-silver/20 px-2.5 py-1 text-[11px] font-semibold text-xvn-volt transition-colors hover:border-xvn-teal/50 disabled:opacity-50"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 rounded-lg btn-xvn-secondary px-3 py-1.5 text-[11px] font-semibold text-xvn-volt disabled:opacity-50 btn-press"
           >
             <RefreshCw size={12} className={historyRefreshing ? 'animate-spin' : ''} />
             <span>{t.swap_history_refresh}</span>
@@ -651,7 +862,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
         </div>
 
         {historyError && (
-          <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
+          <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
             <span className="flex items-center gap-2 min-w-0">
               <AlertCircle size={14} className="shrink-0 text-red-400" />
               <span className="truncate">{historyError}</span>
@@ -667,18 +878,83 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
         )}
 
         {historyLoading && history.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 border-y xvn-hairline-border p-6 text-xs text-gray-400">
+          <div className="xvn-desk-panel rounded-xl flex items-center justify-center gap-2 p-8 text-xs text-gray-400">
             <Loader2 size={16} className="animate-spin text-xvn-volt" />
             <span>{t.swap_loading}</span>
           </div>
         ) : !historyError && history.length === 0 ? (
-          <div className="flex flex-col items-center justify-center border-y xvn-hairline-border p-6 text-center">
-            <Clock size={20} className="text-gray-600 mb-2" />
-            <p className="text-xs text-gray-500">{t.swap_no_history}</p>
+          <div className="xvn-desk-panel rounded-xl flex flex-col items-center justify-center p-8 text-center">
+            <Clock size={20} className="text-gray-500 mb-2" />
+            <p className="text-xs text-gray-400">{t.swap_no_history}</p>
           </div>
         ) : history.length > 0 ? (
           <div className="space-y-3">
-            <div className="xvn-divide-hairline border-y xvn-hairline-border">
+            {/* Desktop Tabular Trade Ledger */}
+            <div className="hidden md:block xvn-desk-panel rounded-xl overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b xvn-hairline-border bg-[var(--xvn-surface-inset)]">
+                      <th className="py-3 px-4 xvn-kicker-label">Pair</th>
+                      <th className="py-3 px-4 xvn-kicker-label">{t.swap_history_paid}</th>
+                      <th className="py-3 px-4 xvn-kicker-label">{t.swap_history_received}</th>
+                      <th className="py-3 px-4 xvn-kicker-label">{t.swap_history_rate}</th>
+                      <th className="py-3 px-4 xvn-kicker-label">{t.swap_history_fee}</th>
+                      <th className="py-3 px-4 xvn-kicker-label">{t.swap_history_ref}</th>
+                      <th className="py-3 px-4 xvn-kicker-label text-right">{t.status}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="xvn-divide-hairline text-xs">
+                    {pageItems.map((item) => {
+                      const historicalRate = resolveHistoricalSwapRate(item);
+                      const itemFrom = historicalRate.fromToken;
+                      const itemTo = historicalRate.toToken;
+                      const txRef = formatSwapTxRef(item.id);
+                      const isCopied = copiedTxId === item.id;
+                      return (
+                        <tr key={item.id} className="hover:bg-[var(--xvn-surface-inset)]/60 transition-colors">
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <DirectionLabel from={itemFrom} to={itemTo} className="font-mono font-bold text-white" />
+                            </div>
+                            <p className="text-[10px] text-gray-500 mt-0.5">{formatDateTime(item.created_at, lang)}</p>
+                          </td>
+                          <td className="py-3 px-4 font-mono font-semibold text-white tabular-nums whitespace-nowrap">
+                            {formatBalance(item.amount_in)} {itemFrom}
+                          </td>
+                          <td className="py-3 px-4 font-mono font-bold text-emerald-400 tabular-nums whitespace-nowrap">
+                            +{formatBalance(item.amount_out)} {itemTo}
+                          </td>
+                          <td className="py-3 px-4 font-mono text-xvn-volt tabular-nums whitespace-nowrap">
+                            {historicalRate.label}
+                          </td>
+                          <td className="py-3 px-4 font-mono text-amber-300 tabular-nums whitespace-nowrap">
+                            {formatBalance(item.fee)} {itemFrom}
+                          </td>
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyTxRef(item.id)}
+                              className="inline-flex items-center gap-1.5 rounded-md border xvn-hairline-border px-2 py-1 font-mono text-[10px] text-gray-300 hover:border-xvn-teal/45 hover:text-white transition-colors"
+                              title={item.id}
+                            >
+                              <span>{txRef}</span>
+                              {isCopied ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} className="text-gray-400" />}
+                            </button>
+                          </td>
+                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                            <SwapStatusBadge status={item.status} t={t} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Mobile Trade Activity Ledger */}
+            <div className="md:hidden xvn-desk-panel rounded-xl xvn-divide-hairline overflow-hidden">
               {pageItems.map((item) => {
                 const historicalRate = resolveHistoricalSwapRate(item);
                 const itemFrom = historicalRate.fromToken;
@@ -686,51 +962,44 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
                 const txRef = formatSwapTxRef(item.id);
                 const isCopied = copiedTxId === item.id;
                 return (
-                  <div key={item.id} className="py-3.5 space-y-2">
+                  <div key={item.id} className="p-3.5 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <DirectionLabel from={itemFrom} to={itemTo} className="text-xs font-bold text-xvn-volt" />
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] text-gray-400">{formatDateTime(item.created_at, lang)}</span>
-                        <SwapStatusBadge status={item.status} t={t} />
-                      </div>
+                      <DirectionLabel from={itemFrom} to={itemTo} className="font-mono text-xs font-bold text-xvn-volt" />
+                      <SwapStatusBadge status={item.status} t={t} />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 pt-1">
+                    <div className="grid grid-cols-2 gap-2 text-xs">
                       <div className="min-w-0">
-                        <div className="text-[10px] text-gray-500">{t.swap_history_paid}</div>
-                        <div className="tabular-nums text-xs font-bold text-white truncate">
+                        <span className="text-[10px] text-gray-500 block">{t.swap_history_paid}</span>
+                        <span className="font-mono font-bold text-white tabular-nums truncate block">
                           {formatBalance(item.amount_in)} {itemFrom}
-                        </div>
+                        </span>
                       </div>
                       <div className="min-w-0 text-right">
-                        <div className="text-[10px] text-gray-500">{t.swap_history_received}</div>
-                        <div className="tabular-nums text-xs font-bold text-emerald-400 truncate">
-                          {formatBalance(item.amount_out)} {itemTo}
-                        </div>
+                        <span className="text-[10px] text-gray-500 block">{t.swap_history_received}</span>
+                        <span className="font-mono font-bold text-emerald-400 tabular-nums truncate block">
+                          +{formatBalance(item.amount_out)} {itemTo}
+                        </span>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px]">
-                      <div className="flex items-center justify-between sm:justify-start gap-1.5 text-gray-400">
-                        <span className="text-gray-500">{t.swap_history_rate}:</span>
-                        <span className="tabular-nums font-medium text-xvn-volt">{historicalRate.label}</span>
-                      </div>
-                      <div className="flex items-center justify-between sm:justify-end gap-1.5 text-gray-400">
-                        <span className="text-gray-500">{t.swap_history_fee}:</span>
-                        <span className="tabular-nums font-medium text-amber-300">{formatBalance(item.fee)} {itemFrom}</span>
-                      </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-400 pt-1 border-t xvn-hairline-border">
+                      <span className="font-mono text-xvn-volt tabular-nums">{historicalRate.label}</span>
+                      <span className="font-mono text-amber-300 tabular-nums">
+                        {t.swap_history_fee}: {formatBalance(item.fee)} {itemFrom}
+                      </span>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-1 text-[10px] text-gray-500">
-                      <span>{t.swap_history_ref}: <span className="font-mono text-gray-300">{txRef}</span></span>
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-gray-500">
+                      <span>{formatDateTime(item.created_at, lang)}</span>
                       <button
                         type="button"
                         onClick={() => void handleCopyTxRef(item.id)}
-                        className="inline-flex min-h-[32px] items-center gap-1 rounded border border-white/10 px-2 py-0.5 text-[10px] text-gray-400 hover:text-white"
+                        className="inline-flex min-h-[30px] items-center gap-1 rounded border xvn-hairline-border px-2 py-0.5 font-mono text-[10px] text-gray-300 hover:text-white"
                         title={item.id}
                       >
                         {isCopied ? <Check size={10} className="text-emerald-400" /> : <Copy size={10} />}
-                        <span>{isCopied ? t.swap_history_copied : item.id.slice(0, 8)}</span>
+                        <span>{isCopied ? t.swap_history_copied : txRef}</span>
                       </button>
                     </div>
                   </div>
@@ -740,7 +1009,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
 
             {history.length > SWAP_HISTORY_PAGE_SIZE && (
               <div className="flex items-center justify-between gap-2 pt-1 text-xs">
-                <span className="text-[11px] text-gray-500">
+                <span className="text-[11px] text-gray-500 font-mono tabular-nums">
                   {t.swap_history_showing
                     .replace('{from}', String(showingFrom))
                     .replace('{to}', String(showingTo))
@@ -751,19 +1020,19 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
                     type="button"
                     onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
                     disabled={safePage <= 1}
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-xvn-silver/20 px-2.5 py-1.5 text-[11px] font-semibold text-gray-300 disabled:opacity-40"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg btn-xvn-secondary px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-40"
                   >
                     <ChevronLeft size={13} />
                     <span>{t.swap_history_prev}</span>
                   </button>
-                  <span className="tabular-nums px-1.5 text-[11px] font-semibold text-xvn-volt">
+                  <span className="font-mono tabular-nums px-1.5 text-[11px] font-semibold text-xvn-volt">
                     {safePage} / {totalHistoryPages}
                   </span>
                   <button
                     type="button"
                     onClick={() => setHistoryPage((p) => Math.min(totalHistoryPages, p + 1))}
                     disabled={safePage >= totalHistoryPages}
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-xvn-silver/20 px-2.5 py-1.5 text-[11px] font-semibold text-gray-300 disabled:opacity-40"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg btn-xvn-secondary px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-40"
                   >
                     <span>{t.swap_history_next}</span>
                     <ChevronRight size={13} />
@@ -773,18 +1042,92 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
             )}
           </div>
         ) : null}
-      </div>
+      </section>
     </PageShell>
   );
 }
 
-function DirectionLabel({ from, to, className = '' }: { from: string; to: string; className?: string }) { return <span className={`inline-flex items-center justify-center gap-1 whitespace-nowrap ${className}`}><span>{from}</span><span className="inline-flex w-3 shrink-0 justify-center"><ArrowRight size={12} strokeWidth={2.5} aria-hidden="true" /></span><span>{to}</span></span>; }
-
-function SwapStatusBadge({ status, t }: { status: 'completed' | 'failed'; t: ReturnType<typeof useLanguage>['t'] }) {
-  if (status === 'completed') return <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-400"><Check size={11} /> {t.swap_status_completed}</span>;
-  return <span className="inline-flex items-center gap-1 text-[11px] font-bold text-red-400"><XCircle size={11} /> {t.swap_status_failed}</span>;
+function DirectionLabel({ from, to, className = '' }: { from: string; to: string; className?: string }) {
+  return (
+    <span className={`inline-flex items-center justify-center gap-1 whitespace-nowrap ${className}`}>
+      <span>{from}</span>
+      <span className="inline-flex w-3 shrink-0 justify-center">
+        <ArrowRight size={11} strokeWidth={2.4} aria-hidden="true" />
+      </span>
+      <span>{to}</span>
+    </span>
+  );
 }
 
-function Summary({ label, value, tone = 'white' }: { label: string; value: string; tone?: 'white' | 'green' | 'yellow' | 'cyan' }) { const colors = { white: 'text-white', green: 'text-emerald-400', yellow: 'text-amber-400', cyan: 'text-xvn-volt' }; return <div className="py-3.5 flex justify-between gap-3"><span className="text-sm text-gray-500 shrink-0">{label}</span><span className={`numeric-display tabular-nums font-bold text-right break-words ${colors[tone]}`}>{value}</span></div>; }
-function Info({ label, value, tone, icon }: { label: string; value: string; tone: 'cyan' | 'yellow' | 'green' | 'muted'; icon?: ReactNode }) { const colors = { cyan: 'text-xvn-volt', yellow: 'text-amber-400', green: 'text-emerald-400', muted: 'text-gray-400' }; return <div className="flex items-center justify-between gap-3 text-xs"><span className="flex items-center gap-1 text-gray-500 min-w-0">{icon}{label}</span><span className={`numeric-display tabular-nums font-semibold text-right shrink-0 ${colors[tone]}`}>{value}</span></div>; }
-function ErrorMessage({ message }: { message: string }) { return <div className="mb-3 flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-red-400"><AlertCircle size={15} className="mt-0.5 shrink-0" /><p className="text-sm">{message}</p></div>; }
+function SwapStatusBadge({ status, t }: { status: 'completed' | 'failed'; t: ReturnType<typeof useLanguage>['t'] }) {
+  if (status === 'completed') {
+    return (
+      <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-emerald-400">
+        <Check size={12} /> {t.swap_status_completed}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-red-400">
+      <XCircle size={12} /> {t.swap_status_failed}
+    </span>
+  );
+}
+
+function TicketRow({
+  label,
+  value,
+  tone = 'white',
+}: {
+  label: string;
+  value: string;
+  tone?: 'white' | 'green' | 'yellow' | 'cyan';
+}) {
+  const colors = {
+    white: 'text-white',
+    green: 'text-emerald-400',
+    yellow: 'text-amber-300',
+    cyan: 'text-xvn-volt',
+  };
+  return (
+    <div className="py-3 flex items-center justify-between gap-3 text-xs sm:text-sm">
+      <span className="text-gray-400 shrink-0">{label}</span>
+      <span className={`font-mono tabular-nums font-semibold text-right break-words ${colors[tone]}`}>
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function InfoRow({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: string;
+  tone: 'cyan' | 'yellow' | 'green' | 'white' | 'muted';
+}) {
+  const colors = {
+    cyan: 'text-xvn-volt',
+    yellow: 'text-amber-300',
+    green: 'text-emerald-400',
+    white: 'text-white',
+    muted: 'text-gray-300',
+  };
+  return (
+    <div className="flex items-center justify-between gap-3 text-xs">
+      <span className="text-gray-400 min-w-0 truncate">{label}</span>
+      <span className={`font-mono tabular-nums font-semibold text-right shrink-0 ${colors[tone]}`}>{value}</span>
+    </div>
+  );
+}
+
+function ErrorMessage({ message }: { message: string }) {
+  return (
+    <div className="flex items-start gap-2 rounded-lg border border-red-500/25 bg-red-500/10 p-3 text-red-400">
+      <AlertCircle size={15} className="mt-0.5 shrink-0" />
+      <p className="text-xs leading-relaxed">{message}</p>
+    </div>
+  );
+}

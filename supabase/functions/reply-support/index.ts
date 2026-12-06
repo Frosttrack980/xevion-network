@@ -11,7 +11,7 @@ import {
 } from '../_shared/config.ts';
 
 /*
- * AUREVIX Support Reply Edge Function
+ * XEVION Support Reply Edge Function
  *
  * GET    /reply-support            — list support messages (optional ?status=open)
  * POST   /reply-support            — reply to a specific user via Telegram Bot API
@@ -31,11 +31,11 @@ function supportReplyTelegramText(): string {
   return [
     "💬 <b>New Support Reply</b>",
     "",
-    "👋 The AUREVIX Support Team has replied to your message.",
+    "👋 The XEVION Support Team has replied to your message.",
     "",
-    "📩 Open AUREVIX Support to read the response and continue your conversation with our team whenever you're ready.",
+    "📩 Open XEVION Support to read the response and continue your conversation with our team whenever you're ready.",
     "",
-    "✨ Thank you for being part of AUREVIX!",
+    "✨ Thank you for being part of XEVION!",
   ].join("\n");
 }
 
@@ -256,7 +256,7 @@ Deno.serve(async (req: Request) => {
       const notificationPayload = {
         profile_id: message.profile_id,
         title: 'New Support Reply',
-        message: 'The AUREVIX Support Team has replied to your message.',
+        message: 'The XEVION Support Team has replied to your message.',
         type: 'support',
         delivery_channel: 'bot',
         support_message_id: message.id,

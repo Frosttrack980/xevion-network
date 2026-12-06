@@ -1,4 +1,24 @@
-name: AUREVIX CI and Deploy
+# XEVION NETWORK CI and Deploy Workflow
+#
+# Deployment stays DISABLED by default until XEVION_DEPLOY_ENABLED == 'true'.
+# Required GitHub Repository Variables (vars):
+#   - XEVION_DEPLOY_ENABLED               ('true' to allow main-branch deploys)
+#   - XEVION_EXPECTED_SUPABASE_PROJECT_REF (must equal secrets.SUPABASE_PROJECT_REF)
+#   - CLOUDFLARE_PAGES_PROJECT            (must equal 'xevion-network')
+#   - VITE_APP_URL
+#   - VITE_TELEGRAM_BOT_USERNAME
+#   - VITE_OFFICIAL_CHANNEL_USERNAME
+#   - VITE_TON_CONNECT_MANIFEST_URL       (optional override)
+# Required GitHub Secrets (secrets):
+#   - SUPABASE_ACCESS_TOKEN
+#   - SUPABASE_PROJECT_REF
+#   - SUPABASE_DB_PASSWORD
+#   - CLOUDFLARE_API_TOKEN
+#   - CLOUDFLARE_ACCOUNT_ID
+#   - VITE_SUPABASE_URL
+#   - VITE_SUPABASE_ANON_KEY
+
+name: XEVION CI and Deploy
 
 on:
   push:
@@ -8,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: aurevix-ci-deploy-${{ github.ref }}
+  group: xevion-ci-deploy-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -50,9 +70,12 @@ jobs:
   deploy-supabase:
     name: Deploy Supabase Migrations and Edge Functions
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.XEVION_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     env:
+      XEVION_DEPLOY_ENABLED: ${{ vars.XEVION_DEPLOY_ENABLED }}
+      XEVION_EXPECTED_SUPABASE_PROJECT_REF: ${{ vars.XEVION_EXPECTED_SUPABASE_PROJECT_REF }}
+      CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -60,22 +83,44 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify required Supabase deployment credentials
+      - name: Verify required Supabase deployment credentials and XEVION isolation
         run: |
           set -euo pipefail
+          if [ "${XEVION_DEPLOY_ENABLED:-}" != "true" ]; then
+            echo "::error::Deployment blocked: vars.XEVION_DEPLOY_ENABLED must equal 'true'."
+            exit 1
+          fi
           for var in SUPABASE_ACCESS_TOKEN SUPABASE_PROJECT_REF SUPABASE_DB_PASSWORD; do
             if [ -z "${!var:-}" ]; then
               echo "::error::Missing required GitHub secret: $var"
               exit 1
             fi
           done
+          for var in XEVION_EXPECTED_SUPABASE_PROJECT_REF CLOUDFLARE_PAGES_PROJECT; do
+            if [ -z "${!var:-}" ]; then
+              echo "::error::Missing required GitHub repository variable: $var"
+              exit 1
+            fi
+          done
+          if [ "$SUPABASE_PROJECT_REF" != "$XEVION_EXPECTED_SUPABASE_PROJECT_REF" ]; then
+            echo "::error::SUPABASE_PROJECT_REF does not match XEVION_EXPECTED_SUPABASE_PROJECT_REF; aborting to prevent cross-project deployment."
+            exit 1
+          fi
+          if [ "$CLOUDFLARE_PAGES_PROJECT" = "aurevix-app" ]; then
+            echo "::error::CLOUDFLARE_PAGES_PROJECT cannot target 'aurevix-app'."
+            exit 1
+          fi
+          if [ "$CLOUDFLARE_PAGES_PROJECT" != "xevion-network" ]; then
+            echo "::error::CLOUDFLARE_PAGES_PROJECT must be 'xevion-network' to avoid creating duplicate or unintended projects."
+            exit 1
+          fi
 
       - name: Set up Supabase CLI
         uses: supabase/setup-cli@v1
         with:
           version: '2.120.0'
 
-      - name: Link AUREVIX Supabase project
+      - name: Link XEVION Supabase project
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
 
       - name: Dry-run pending Supabase database migrations
@@ -90,9 +135,11 @@ jobs:
   deploy-cloudflare:
     name: Deploy Frontend to Cloudflare Pages
     needs: [verify, deploy-supabase]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.XEVION_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     env:
+      XEVION_DEPLOY_ENABLED: ${{ vars.XEVION_DEPLOY_ENABLED }}
+      XEVION_EXPECTED_SUPABASE_PROJECT_REF: ${{ vars.XEVION_EXPECTED_SUPABASE_PROJECT_REF }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
@@ -106,25 +153,46 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify required Cloudflare and Vite deployment config
+      - name: Verify required Cloudflare, Vite, and XEVION isolation config
         run: |
           set -euo pipefail
+          if [ "${XEVION_DEPLOY_ENABLED:-}" != "true" ]; then
+            echo "::error::Deployment blocked: vars.XEVION_DEPLOY_ENABLED must equal 'true'."
+            exit 1
+          fi
           for var in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY; do
             if [ -z "${!var:-}" ]; then
               echo "::error::Missing required GitHub configuration: $var"
               exit 1
             fi
           done
-          for var in CLOUDFLARE_PAGES_PROJECT VITE_TELEGRAM_BOT_USERNAME VITE_OFFICIAL_CHANNEL_USERNAME VITE_APP_URL; do
+          for var in CLOUDFLARE_PAGES_PROJECT XEVION_EXPECTED_SUPABASE_PROJECT_REF VITE_TELEGRAM_BOT_USERNAME VITE_OFFICIAL_CHANNEL_USERNAME VITE_APP_URL; do
             if [ -z "${!var:-}" ]; then
               echo "::error::Missing required GitHub repository variable: $var"
               exit 1
             fi
           done
-          if [ "$CLOUDFLARE_PAGES_PROJECT" != "aurevix-app" ]; then
-            echo "::error::CLOUDFLARE_PAGES_PROJECT must be 'aurevix-app' to avoid creating duplicate or unintended projects."
+          if [ "$CLOUDFLARE_PAGES_PROJECT" = "aurevix-app" ]; then
+            echo "::error::CLOUDFLARE_PAGES_PROJECT cannot target 'aurevix-app'."
             exit 1
           fi
+          if [ "$CLOUDFLARE_PAGES_PROJECT" != "xevion-network" ]; then
+            echo "::error::CLOUDFLARE_PAGES_PROJECT must be 'xevion-network' to avoid creating duplicate or unintended projects."
+            exit 1
+          fi
+          normalized_supabase_url="${VITE_SUPABASE_URL%/}"
+          expected_supabase_url="https://${XEVION_EXPECTED_SUPABASE_PROJECT_REF}.supabase.co"
+          if [ "$normalized_supabase_url" != "$expected_supabase_url" ]; then
+            echo "::error::VITE_SUPABASE_URL must match XEVION_EXPECTED_SUPABASE_PROJECT_REF."
+            exit 1
+          fi
+          for url_var in VITE_SUPABASE_URL VITE_APP_URL VITE_TON_CONNECT_MANIFEST_URL; do
+            url_val="${!url_var:-}"
+            if [ -n "$url_val" ] && printf '%s' "$url_val" | grep -qi 'aurevix'; then
+              echo "::error::$url_var cannot reference AUREVIX infrastructure."
+              exit 1
+            fi
+          done
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2

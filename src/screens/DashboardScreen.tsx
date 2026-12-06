@@ -10,6 +10,7 @@ import { haptic } from '@/lib/telegram';
 import { fetchNotifications, fetchTransactionsResult, fetchInvestmentPlanById } from '@/lib/api';
 import { useSound } from '@/hooks/useSound';
 import { XevionLogo } from '@/components/Logo';
+import { AvxMark } from '@/components/xevion/AssetMark';
 import { resolveWalletErrorMessage } from '@/lib/walletHelpers';
 import { getXevionCopy } from '@/lib/xevionCopy';
 import { computeXevionProgression } from '@/lib/xevionProgression';
@@ -216,34 +217,34 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
 
   return (
     <PageShell>
-      {/* Bare Operator Header */}
-      <header className="flex items-center justify-between gap-3 pb-5 border-b xvn-hairline-border">
+      {/* Engineered Command Masthead */}
+      <header className="flex items-center justify-between gap-3 pb-5 mb-5 border-b xvn-hairline-border">
         <div className="flex items-center gap-3 min-w-0">
-          <XevionLogo size={38} className="shrink-0" />
+          <div className="w-11 h-11 rounded-xl xvn-desk-panel flex items-center justify-center shrink-0">
+            <XevionLogo size={32} />
+          </div>
           <div className="min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-xvn-volt truncate">
-              {copy.cmd_kicker}
-            </p>
+            <p className="xvn-kicker-label text-xvn-volt truncate">{copy.cmd_kicker}</p>
             <h1 className="font-display text-lg sm:text-xl font-bold text-white leading-tight truncate">
               {copy.cmd_welcome.replace('{name}', operatorName)}
             </h1>
-            <p className="text-[11px] text-gray-400 truncate">
+            <p className="font-mono text-[11px] text-gray-400 truncate mt-0.5">
               {profile.username ? `@${profile.username}` : `ID ${profile.tg_id}`}
               {' · '}
               {profile.total_deposited > 0 ? t.paid_member : t.free_member}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => { haptic('light'); play('tap'); onNavigate('notifications'); }}
-            className="relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-xvn-teal/10 transition-colors btn-press"
+            className="relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg xvn-desk-inset hover:border-xvn-teal/45 transition-colors btn-press"
             aria-label={t.notifications}
           >
-            <Bell size={19} className="text-xvn-volt" />
+            <Bell size={18} className="text-xvn-volt" />
             {unreadNotifications > 0 && (
-              <span className="text-on-accent absolute top-1.5 right-1.5 min-w-4 h-4 px-1 rounded-full bg-red-500 text-[9px] font-bold flex items-center justify-center tabular-nums">
+              <span className="text-on-accent absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded bg-red-500 font-mono text-[9px] font-bold flex items-center justify-center tabular-nums">
                 {unreadNotifications > 99 ? '99+' : unreadNotifications}
               </span>
             )}
@@ -251,204 +252,271 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
           <button
             type="button"
             onClick={() => { haptic('light'); play('tap'); onNavigate('settings'); }}
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-xvn-teal/10 transition-colors btn-press"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg xvn-desk-inset hover:border-xvn-teal/45 transition-colors btn-press"
             aria-label={t.settings}
           >
-            <Settings size={19} className="text-xvn-silver" />
+            <Settings size={18} className="text-xvn-silver" />
           </button>
         </div>
       </header>
 
-      {/* Open-Canvas Balance Stage (No Outer Card Box) */}
-      <section className="xvn-stage-spotlight py-7 border-b xvn-hairline-border">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">
-            {copy.cmd_treasury_label}
-          </span>
-          <div className="flex items-center gap-1.5 text-xs font-semibold">
-            <Activity size={13} className={connected ? 'text-emerald-400 shrink-0' : 'text-gray-500 shrink-0'} />
-            <span className={connected ? 'text-emerald-400' : 'text-gray-400'}>
-              {connected ? copy.cmd_node_live : copy.cmd_node_standby}
-            </span>
-          </div>
-        </div>
+      {/* Top Asymmetric Cockpit */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch mb-5">
+        {/* Left 7 Cols: Treasury Balance & Execution Strip */}
+        <section className="lg:col-span-7 xvn-desk-panel rounded-xl p-5 sm:p-6 flex flex-col justify-between">
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2">
+                <AvxMark size={18} />
+                <span className="xvn-kicker-label">{copy.cmd_treasury_label}</span>
+              </div>
+              <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider">
+                <Activity size={13} className={connected ? 'text-emerald-400 shrink-0' : 'text-gray-500 shrink-0'} />
+                <span className={connected ? 'text-emerald-400' : 'text-gray-400'}>
+                  {connected ? copy.cmd_node_live : copy.cmd_node_standby}
+                </span>
+              </div>
+            </div>
 
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 mb-6">
-          <span className="numeric-display font-display text-[clamp(2.25rem,9.5vw,3.45rem)] leading-none font-extrabold text-white glow-xvn tabular-nums break-all">
-            {formatBalance(displayBalance)}
-          </span>
-          <span className="text-base font-bold tracking-[0.16em] text-xvn-volt shrink-0">AVX</span>
-        </div>
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 mb-5">
+              <span className="numeric-display font-display text-[clamp(2.15rem,8.5vw,3.3rem)] leading-none font-extrabold text-white glow-xvn tabular-nums break-all">
+                {formatBalance(displayBalance)}
+              </span>
+              <span className="font-mono text-sm font-bold tracking-[0.16em] text-xvn-volt shrink-0">AVX</span>
+            </div>
 
-        {/* Hairline 3-Stat Telemetry Ribbon */}
-        <div className="grid grid-cols-3 divide-x xvn-hairline-border py-3.5 border-y xvn-hairline-border mb-5">
-          <div className="pr-2 sm:pr-3 min-w-0">
-            <p className="text-[10px] uppercase tracking-wider text-gray-500 truncate">{t.ton_balance}</p>
-            <p className="mt-0.5 text-[13px] sm:text-base font-bold text-xvn-volt tabular-nums leading-snug">
-              {formatBalance(profile.ton_balance)}
-              <span className="block sm:inline sm:ml-1 text-[10px] font-semibold text-gray-500">TON</span>
-            </p>
+            {/* 3-Cell Precision Telemetry Strip */}
+            <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-5">
+              <div className="xvn-desk-inset rounded-lg px-2.5 sm:px-3 py-2.5 min-w-0">
+                <p className="text-[10px] font-mono uppercase tracking-wider text-gray-500 truncate">{t.ton_balance}</p>
+                <p className="mt-1 font-mono text-[11px] sm:text-sm font-bold text-xvn-volt tabular-nums leading-tight break-words">
+                  {formatBalance(profile.ton_balance)} <span className="text-[10px] font-semibold">TON</span>
+                </p>
+              </div>
+              <div className="xvn-desk-inset rounded-lg px-2.5 sm:px-3 py-2.5 min-w-0">
+                <p className="text-[10px] font-mono uppercase tracking-wider text-gray-500 truncate">{t.mined}</p>
+                <p className="mt-1 font-mono text-[11px] sm:text-sm font-bold text-white tabular-nums leading-tight break-words">
+                  {formatBalance(displayMined)} <span className="text-[10px] font-semibold text-gray-400">AVX</span>
+                </p>
+              </div>
+              <div className="xvn-desk-inset rounded-lg px-2.5 sm:px-3 py-2.5 min-w-0">
+                <p className="text-[10px] font-mono uppercase tracking-wider text-gray-500 truncate">{t.plan}</p>
+                <p className="mt-1 text-xs sm:text-sm font-bold text-white truncate">
+                  {getNodeTierName(planName, lang)}
+                </p>
+              </div>
+            </div>
           </div>
-          <div className="px-2 sm:px-3 min-w-0">
-            <p className="text-[10px] uppercase tracking-wider text-gray-500 truncate">{t.mined}</p>
-            <p className="mt-0.5 text-[13px] sm:text-base font-bold text-white tabular-nums leading-snug">
-              {formatBalance(displayMined)}
-              <span className="block sm:inline sm:ml-1 text-[10px] font-semibold text-gray-500">AVX</span>
-            </p>
-          </div>
-          <div className="pl-2 sm:pl-3 min-w-0">
-            <p className="text-[10px] uppercase tracking-wider text-gray-500 truncate">{t.plan}</p>
-            <p className="mt-0.5 text-[13px] sm:text-base font-bold text-white truncate leading-snug">
-              {getNodeTierName(planName, lang)}
-            </p>
-          </div>
-        </div>
 
-        {/* Stream Status or Direct Connect Trigger */}
-        {connected ? (
-          <div className="flex items-center justify-between gap-3 mb-5 text-xs text-gray-300">
-            <span className="truncate tabular-nums">
-              {t.auto_mining_at} <strong className="text-xvn-volt font-mono">{formatMiningRate(miningRate)} {t.avx_per_hr}</strong>
-            </span>
+          <div>
+            {connected ? (
+              <div className="flex items-center justify-between gap-3 mb-4 px-3.5 py-2.5 rounded-lg xvn-desk-inset text-xs">
+                <span className="text-gray-300 truncate tabular-nums">
+                  {t.auto_mining_at} <strong className="text-xvn-volt font-mono">{formatMiningRate(miningRate)} {t.avx_per_hr}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => { haptic('light'); play('tap'); onNavigate('mining'); }}
+                  className="text-xs font-semibold text-xvn-volt hover:text-xvn-teal inline-flex items-center gap-0.5 shrink-0 min-h-[32px]"
+                >
+                  <span>{copy.node_title}</span>
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => { haptic('medium'); play('tap'); connect(); }}
+                className="w-full min-h-[46px] mb-4 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg btn-xvn-primary font-semibold text-xs text-center btn-press"
+              >
+                <Wallet size={15} className="shrink-0" />
+                <span>{t.connect_wallet_to_mine}</span>
+              </button>
+            )}
+
+            {walletError && (
+              <div className="flex items-center gap-2 mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg">
+                <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
+                <p className="text-xs text-red-400 min-w-0 break-words">
+                  {translateApiError(resolveWalletErrorMessage(walletError, t.wallet_in_use), t)}
+                </p>
+              </div>
+            )}
+
+            {/* Primary Treasury Action Strip */}
+            <div className="grid grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                onClick={() => { haptic('medium'); play('tap'); onNavigate('deposit'); }}
+                className="min-w-0 min-h-[44px] flex items-center justify-center gap-1.5 rounded-lg btn-xvn-primary px-2 py-2.5 text-xs font-semibold btn-press"
+              >
+                <ArrowDownLeft size={15} className="shrink-0" />
+                <span className="truncate">{copy.vault_fund}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { haptic('medium'); play('tap'); onNavigate('swap'); }}
+                className="min-w-0 min-h-[44px] flex items-center justify-center gap-1.5 rounded-lg btn-xvn-secondary px-2 py-2.5 text-xs font-semibold btn-press"
+              >
+                <ArrowRightLeft size={15} className="text-xvn-volt shrink-0" />
+                <span className="truncate">{copy.vault_convert}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { haptic('medium'); play('tap'); onNavigate('withdraw'); }}
+                className="min-w-0 min-h-[44px] flex items-center justify-center gap-1.5 rounded-lg btn-xvn-secondary px-2 py-2.5 text-xs font-semibold btn-press"
+              >
+                <ArrowUpRight size={15} className="text-xvn-volt shrink-0" />
+                <span className="truncate">{copy.vault_transfer}</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Right 5 Cols: Operator Rank + Daily Arena Launchpads */}
+        <div className="lg:col-span-5 flex flex-col gap-4">
+          {/* Evolution Rank Console */}
+          <button
+            type="button"
+            onClick={() => { haptic('light'); play('tap'); onNavigate('tasks'); }}
+            className="xvn-desk-panel rounded-xl p-5 text-left hover:border-xvn-teal/45 transition-colors btn-press flex-1 flex flex-col justify-between"
+          >
+            <div className="flex items-start justify-between gap-3 mb-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-lg xvn-desk-inset flex items-center justify-center shrink-0">
+                  <Shield size={16} className="text-xvn-volt" />
+                </div>
+                <div className="min-w-0">
+                  <p className="xvn-kicker-label">
+                    {copy.cmd_evolution_level.replace('{level}', String(progression.rank.level))}
+                  </p>
+                  <p className="font-display text-base font-bold text-white truncate">
+                    {copy.ranks[progression.rank.id]}
+                  </p>
+                </div>
+              </div>
+              <span className="font-mono text-xs font-bold text-xvn-volt tabular-nums shrink-0">
+                {progression.xp.toLocaleString()} XP
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 my-2">
+              <div className="xvn-desk-inset rounded-lg px-3 py-2 min-w-0">
+                <p className="text-[10px] font-mono uppercase tracking-wider text-gray-500 truncate">{copy.cmd_evolution_title}</p>
+                <p className="mt-0.5 font-mono text-xs font-bold text-xvn-volt tabular-nums">
+                  {Math.round(progression.progressPercent)}%
+                </p>
+              </div>
+              <div className="xvn-desk-inset rounded-lg px-3 py-2 min-w-0">
+                <p className="text-[10px] font-mono uppercase tracking-wider text-gray-500 truncate">{copy.arena_milestones_title}</p>
+                <p className="mt-0.5 font-mono text-xs font-bold text-white tabular-nums">
+                  {progression.unlockedCount}/{progression.milestones.length}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <div className="h-2 w-full rounded-sm bg-[var(--xvn-surface-inset)] overflow-hidden mb-2">
+                <div
+                  className="h-full rounded-sm bg-xvn-teal transition-all duration-500"
+                  style={{ width: `${Math.max(4, progression.progressPercent)}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[11px] text-gray-400">
+                <span className="truncate tabular-nums">
+                  {progression.nextRank
+                    ? copy.cmd_xp_to_next
+                        .replace('{xp}', String(progression.xpToNext))
+                        .replace('{next}', copy.ranks[progression.nextRank.id])
+                    : copy.cmd_max_rank}
+                </span>
+                <ChevronRight size={14} className="text-xvn-volt shrink-0" />
+              </div>
+            </div>
+          </button>
+
+          {/* Daily Arena Launchpads */}
+          <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={() => { haptic('light'); play('tap'); onNavigate('mining'); }}
-              className="text-xs font-semibold text-xvn-volt hover:text-xvn-teal inline-flex items-center gap-0.5 shrink-0 min-h-[36px]"
+              onClick={() => { haptic('light'); play('tap'); onNavigate('rewards'); }}
+              className="xvn-desk-panel rounded-xl p-4 text-left flex flex-col justify-between gap-2.5 hover:border-xvn-teal/45 transition-colors btn-press min-h-[104px]"
             >
-              <span>{copy.node_title}</span>
-              <ChevronRight size={14} />
+              <div className="flex items-center justify-between gap-2">
+                <div className="w-8 h-8 rounded-lg xvn-desk-inset flex items-center justify-center">
+                  <Flame size={16} className={dailyPulseClaimed ? 'text-gray-400' : 'text-amber-400'} />
+                </div>
+                <span className="font-mono text-xs font-bold text-white tabular-nums">{profile.daily_streak}d</span>
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white truncate">{copy.arena_daily_checkin}</p>
+                <p className={`text-[11px] truncate ${dailyPulseClaimed ? 'text-gray-400' : 'text-emerald-400 font-semibold'}`}>
+                  {dailyPulseClaimed ? copy.cmd_pulse_done : copy.cmd_pulse_ready}
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => { haptic('light'); play('tap'); onNavigate('spin'); }}
+              className="xvn-desk-panel rounded-xl p-4 text-left flex flex-col justify-between gap-2.5 hover:border-xvn-teal/45 transition-colors btn-press min-h-[104px]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="w-8 h-8 rounded-lg xvn-desk-inset flex items-center justify-center">
+                  <Disc3 size={16} className={wheelSpunToday ? 'text-gray-400' : 'text-xvn-volt'} />
+                </div>
+                <ChevronRight size={14} className="text-gray-500" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white truncate">{copy.arena_pulse_wheel}</p>
+                <p className={`text-[11px] truncate ${wheelSpunToday ? 'text-gray-400' : 'text-xvn-volt font-semibold'}`}>
+                  {wheelSpunToday ? copy.cmd_wheel_done : copy.cmd_wheel_ready}
+                </p>
+              </div>
             </button>
           </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => { haptic('medium'); play('tap'); connect(); }}
-            className="w-full min-h-[46px] mb-5 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl btn-xvn-primary font-semibold text-xs text-center btn-press"
-          >
-            <Wallet size={15} className="shrink-0" />
-            <span>{t.connect_wallet_to_mine}</span>
-          </button>
-        )}
-
-        {walletError && (
-          <div className="flex items-center gap-2 mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
-            <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
-            <p className="text-xs text-red-400 min-w-0 break-words">
-              {translateApiError(resolveWalletErrorMessage(walletError, t.wallet_in_use), t)}
-            </p>
-          </div>
-        )}
-
-        {/* Primary Action Strip */}
-        <div className="grid grid-cols-3 gap-2.5">
-          <button
-            type="button"
-            onClick={() => { haptic('medium'); play('tap'); onNavigate('deposit'); }}
-            className="min-w-0 min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl btn-xvn-primary px-2 py-2.5 text-xs font-semibold btn-press"
-          >
-            <ArrowDownLeft size={15} className="shrink-0" />
-            <span className="truncate">{copy.vault_fund}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => { haptic('medium'); play('tap'); onNavigate('swap'); }}
-            className="min-w-0 min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border border-xvn-silver/20 hover:border-xvn-teal/50 px-2 py-2.5 text-xs font-semibold text-gray-200 btn-press"
-          >
-            <ArrowRightLeft size={15} className="text-xvn-volt shrink-0" />
-            <span className="truncate">{copy.vault_convert}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => { haptic('medium'); play('tap'); onNavigate('withdraw'); }}
-            className="min-w-0 min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border border-xvn-silver/20 hover:border-xvn-teal/50 px-2 py-2.5 text-xs font-semibold text-gray-200 btn-press"
-          >
-            <ArrowUpRight size={15} className="text-xvn-volt shrink-0" />
-            <span className="truncate">{copy.vault_transfer}</span>
-          </button>
         </div>
-      </section>
+      </div>
 
-      {/* Inline Evolution Progress Ribbon */}
-      <button
-        type="button"
-        onClick={() => { haptic('light'); play('tap'); onNavigate('tasks'); }}
-        className="w-full py-4 border-b xvn-hairline-border text-left group transition-colors hover:bg-xvn-teal/[0.03]"
-      >
-        <div className="flex items-center justify-between gap-3 mb-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <Shield size={15} className="text-xvn-teal shrink-0" />
-            <span className="font-display text-sm font-bold text-white truncate">
-              {copy.ranks[progression.rank.id]}
-            </span>
-            <span className="text-[11px] font-mono text-xvn-volt shrink-0 tabular-nums">
-              · {copy.cmd_evolution_level.replace('{level}', String(progression.rank.level))}
-            </span>
-          </div>
-          <span className="text-xs font-mono font-semibold text-gray-300 tabular-nums shrink-0">
-            {progression.xp.toLocaleString()} XP
-          </span>
-        </div>
-        <div className="h-1.5 w-full rounded-full bg-navy-100 overflow-hidden mb-1.5">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-xvn-teal to-xvn-volt transition-all duration-500"
-            style={{ width: `${progression.progressPercent}%` }}
-          />
-        </div>
-        <div className="flex items-center justify-between gap-2 text-[11px] text-gray-400">
-          <span className="truncate tabular-nums">
-            {progression.nextRank
-              ? copy.cmd_xp_to_next
-                  .replace('{xp}', String(progression.xpToNext))
-                  .replace('{next}', copy.ranks[progression.nextRank.id])
-              : copy.cmd_max_rank}
-          </span>
-          <span className="font-mono text-xvn-volt shrink-0 tabular-nums">
-            {progression.unlockedCount}/{progression.milestones.length}
-          </span>
-        </div>
-      </button>
-
-      {/* Asymmetric Command Workspace Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-6 items-start">
-        {/* Left: Activity Telemetry Stream */}
-        <section className="lg:col-span-7 min-w-0">
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400 min-w-0 truncate">
-              {t.recent_activity}
-            </h2>
+      {/* Lower Workspace Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left 7 Cols: Activity Telemetry Stream */}
+        <section className="lg:col-span-7 min-w-0 xvn-desk-panel rounded-xl overflow-hidden">
+          <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b xvn-hairline-border">
+            <h2 className="xvn-kicker-label truncate">{t.recent_activity}</h2>
             <button
               type="button"
               onClick={() => { haptic('light'); play('tap'); onNavigate('earnings'); }}
-              className="min-h-[36px] px-1 text-xs font-semibold text-xvn-volt hover:text-xvn-teal shrink-0"
+              className="min-h-[44px] min-w-[44px] px-2 -my-2 -mr-2 inline-flex items-center justify-end rounded-md text-xs font-semibold text-xvn-volt hover:bg-xvn-teal/10 hover:text-xvn-teal shrink-0"
             >
               {t.view_all}
             </button>
           </div>
 
           {txLoading && recentTx.length === 0 ? (
-            <div className="py-10 flex items-center justify-center gap-2 border-y xvn-hairline-border text-xs text-gray-400">
+            <div className="py-12 flex items-center justify-center gap-2 text-xs text-gray-400">
               <Loader2 size={16} className="animate-spin text-xvn-volt" />
               <span>{t.loading_transactions}</span>
             </div>
           ) : txError && recentTx.length === 0 ? (
-            <div className="py-8 text-center border-y border-red-500/20">
+            <div className="py-10 px-4 text-center">
               <AlertCircle size={22} className="text-red-400 mx-auto mb-2" />
               <p className="text-sm text-red-300 mb-3">{txError}</p>
               <button
                 type="button"
                 onClick={() => void refreshRecentActivity({ showSpinner: true, bypassCache: true })}
-                className="btn-xvn-primary min-h-[40px] px-4 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 btn-press"
+                className="btn-xvn-primary min-h-[40px] px-4 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 btn-press"
               >
                 <RefreshCw size={13} /> {t.retry}
               </button>
             </div>
           ) : recentTx.length === 0 ? (
-            <div className="py-10 text-center border-y xvn-hairline-border">
+            <div className="py-12 px-4 text-center">
               <p className="text-sm text-gray-400">{t.no_transactions}</p>
               <p className="text-xs text-gray-500 mt-1">{t.start_mining}</p>
             </div>
           ) : (
-            <div className="xvn-divide-hairline border-y xvn-hairline-border">
+            <div className="xvn-divide-hairline">
               {recentTx.map((tx) => {
                 const Icon = transactionIcons[tx.type] || Gift;
                 const iconColor = transactionColors[tx.type] || 'text-gray-400';
@@ -458,9 +526,11 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
                   ? 'AVX'
                   : null;
                 return (
-                  <div key={tx.id} className="py-3.5 flex items-center justify-between gap-3 min-w-0">
+                  <div key={tx.id} className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 min-w-0">
                     <div className="flex items-center gap-3 min-w-0">
-                      <Icon size={16} className={`${iconColor} shrink-0`} />
+                      <div className="w-8 h-8 rounded-lg xvn-desk-inset flex items-center justify-center shrink-0">
+                        <Icon size={15} className={iconColor} />
+                      </div>
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-white truncate">{translateTransactionType(tx.type, t)}</p>
                         <p className="text-[11px] text-gray-500 truncate">
@@ -473,7 +543,7 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
                         </p>
                       </div>
                     </div>
-                    <span className={`text-sm font-bold flex-shrink-0 whitespace-nowrap tabular-nums ${tx.amount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                    <span className={`font-mono text-xs sm:text-sm font-bold flex-shrink-0 whitespace-nowrap tabular-nums ${tx.amount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                       {tx.amount > 0 ? '+' : ''}{formatBalance(tx.amount)}{txCurrency ? ` ${txCurrency}` : ''}
                     </span>
                   </div>
@@ -483,70 +553,30 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
           )}
         </section>
 
-        {/* Right: Daily Arena Launchers + Core Module Rail + Dispatches */}
-        <div className="lg:col-span-5 space-y-6">
-          {/* Interactive Daily Portals */}
-          <div className="grid grid-cols-2 divide-x xvn-hairline-border border-y xvn-hairline-border">
-            <button
-              type="button"
-              onClick={() => { haptic('light'); play('tap'); onNavigate('rewards'); }}
-              className="py-4 pr-3 text-left flex flex-col justify-between gap-2 hover:bg-xvn-teal/[0.04] transition-colors btn-press min-h-[88px]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <Flame size={17} className={dailyPulseClaimed ? 'text-gray-400' : 'text-amber-400'} />
-                <span className="text-xs font-mono font-bold text-white tabular-nums">{profile.daily_streak}d</span>
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-white truncate">{copy.arena_daily_checkin}</p>
-                <p className={`text-[11px] truncate ${dailyPulseClaimed ? 'text-gray-400' : 'text-emerald-400 font-medium'}`}>
-                  {dailyPulseClaimed ? copy.cmd_pulse_done : copy.cmd_pulse_ready}
-                </p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => { haptic('light'); play('tap'); onNavigate('spin'); }}
-              className="py-4 pl-3 text-left flex flex-col justify-between gap-2 hover:bg-xvn-teal/[0.04] transition-colors btn-press min-h-[88px]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <Disc3 size={17} className={wheelSpunToday ? 'text-gray-400' : 'text-xvn-volt'} />
-                <ChevronRight size={14} className="text-gray-500" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-white truncate">{copy.arena_pulse_wheel}</p>
-                <p className={`text-[11px] truncate ${wheelSpunToday ? 'text-gray-400' : 'text-xvn-volt font-medium'}`}>
-                  {wheelSpunToday ? copy.cmd_wheel_done : copy.cmd_wheel_ready}
-                </p>
-              </div>
-            </button>
-          </div>
-
-          {/* Core Modules Directory */}
+        {/* Right 5 Cols: Core Modules Matrix & Dispatches */}
+        <div className="lg:col-span-5 space-y-4">
           <div>
-            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400 mb-2">
-              {copy.cmd_quick_hub}
-            </h2>
-            <div className="xvn-divide-hairline border-y xvn-hairline-border">
-              <ModuleRow
+            <h2 className="xvn-kicker-label mb-2.5">{copy.cmd_quick_hub}</h2>
+            <div className="grid grid-cols-2 gap-2.5">
+              <ModuleTile
                 icon={Cpu}
                 title={copy.cmd_open_node}
                 meta={connected ? `${formatMiningRate(miningRate)} ${t.avx_per_hr}` : copy.cmd_node_standby}
                 onClick={() => { haptic('light'); play('tap'); onNavigate('mining'); }}
               />
-              <ModuleRow
+              <ModuleTile
                 icon={Wallet}
                 title={copy.cmd_open_vault}
-                meta={copy.vault_sub}
+                meta={copy.vault_title}
                 onClick={() => { haptic('light'); play('tap'); onNavigate('earnings'); }}
               />
-              <ModuleRow
+              <ModuleTile
                 icon={Gamepad2}
                 title={copy.cmd_open_arena}
-                meta={`${copy.arena_tab_quests} · ${copy.arena_tab_ranks}`}
+                meta={copy.arena_tab_quests}
                 onClick={() => { haptic('light'); play('tap'); onNavigate('tasks'); }}
               />
-              <ModuleRow
+              <ModuleTile
                 icon={Network}
                 title={copy.cmd_open_network}
                 meta={copy.network_title}
@@ -555,12 +585,11 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
             </div>
           </div>
 
-          {/* Dispatches & Utilities */}
-          <div>
-            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400 mb-2">
-              {copy.cmd_announcements_title}
-            </h2>
-            <div className="xvn-divide-hairline border-y xvn-hairline-border">
+          <div className="xvn-desk-panel rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b xvn-hairline-border">
+              <h2 className="xvn-kicker-label">{copy.cmd_announcements_title}</h2>
+            </div>
+            <div className="xvn-divide-hairline">
               <UtilityRow
                 icon={Bell}
                 label={t.notifications}
@@ -577,7 +606,7 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
   );
 }
 
-function ModuleRow({
+function ModuleTile({
   icon: Icon,
   title,
   meta,
@@ -592,16 +621,18 @@ function ModuleRow({
     <button
       type="button"
       onClick={onClick}
-      className="w-full min-h-[52px] py-3 flex items-center justify-between gap-3 text-left hover:bg-xvn-teal/[0.04] transition-colors btn-press"
+      className="xvn-desk-panel rounded-xl p-3.5 text-left hover:border-xvn-teal/45 transition-colors btn-press min-h-[84px] flex flex-col justify-between gap-2"
     >
-      <div className="flex items-center gap-3 min-w-0">
-        <Icon size={17} className="text-xvn-volt shrink-0" />
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-white truncate">{title}</p>
-          <p className="text-[11px] text-gray-500 truncate tabular-nums">{meta}</p>
+      <div className="flex items-center justify-between gap-2">
+        <div className="w-7 h-7 rounded-md xvn-desk-inset flex items-center justify-center shrink-0">
+          <Icon size={14} className="text-xvn-volt" />
         </div>
+        <ChevronRight size={13} className="text-gray-500 shrink-0" />
       </div>
-      <ChevronRight size={15} className="text-gray-500 shrink-0" />
+      <div className="min-w-0">
+        <p className="text-xs font-bold text-white truncate">{title}</p>
+        <p className="text-[11px] text-gray-500 truncate tabular-nums">{meta}</p>
+      </div>
     </button>
   );
 }
@@ -621,17 +652,17 @@ function UtilityRow({
     <button
       type="button"
       onClick={() => { haptic('light'); onClick(); }}
-      className="w-full min-h-[46px] py-2.5 flex items-center justify-between gap-3 hover:bg-xvn-teal/[0.04] transition-colors btn-press"
+      className="w-full min-h-[46px] px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-xvn-teal/[0.04] transition-colors btn-press"
     >
       <div className="flex items-center gap-3 min-w-0 flex-1 text-left">
-        <Icon size={16} className="text-xvn-volt shrink-0" />
+        <Icon size={15} className="text-xvn-volt shrink-0" />
         <span className="text-sm font-medium text-gray-200 truncate">{label}</span>
       </div>
       <div className="flex items-center gap-2 shrink-0">
         {badge && (
           <span className="text-xs font-mono font-bold text-red-400 tabular-nums">{badge}</span>
         )}
-        <ChevronRight size={15} className="text-gray-500" />
+        <ChevronRight size={14} className="text-gray-500" />
       </div>
     </button>
   );

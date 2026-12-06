@@ -155,7 +155,7 @@ async function lookupAndVerifyTransaction(
     }
 
     // 4. One of the outgoing internal messages must go to the configured
-    //    AUREVIX receiving address with the exact declared TON amount,
+    //    XEVION receiving address with the exact declared TON amount,
     //    compared as integer nanotons (no floating-point tolerance).
     const declaredNano = BigInt(Math.round(declaredAmount * 1e9));
     const outMsgs = Array.isArray(data.out_msgs) ? data.out_msgs : [];
