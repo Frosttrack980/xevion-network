@@ -290,7 +290,7 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
           <p className="text-[10px] text-gray-500 mt-0.5 truncate">{t.streak}</p>
         </div>
         <div className="glass-card rounded-2xl px-2.5 py-3.5 sm:p-3.5 text-center min-w-0 overflow-hidden">
-          <Crown size={18} className="text-aurevix-silver mx-auto mb-1.5" />
+          <Crown size={18} className="text-aurevix-electric mx-auto mb-1.5" />
           <p className="text-xs sm:text-sm font-bold text-white leading-tight break-words">{profile.total_deposited > 0 ? t.paid_member : t.free_member}</p>
           <p className="text-[10px] text-gray-500 mt-0.5 truncate">{t.membership}</p>
         </div>
