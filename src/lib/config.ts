@@ -23,8 +23,8 @@ function cleanUrl(value: string | undefined): string {
 }
 
 export const APP_CONFIG = {
-  brandName: 'AUREVIX',
-  tagline: 'Mine. Earn. Ascend.',
+  brandName: 'XEVION NETWORK',
+  tagline: 'Power. Mine. Evolve.',
   ticker: 'AVX',
   appUrl: cleanUrl(import.meta.env.VITE_APP_URL),
   telegramBotUsername: cleanHandle(import.meta.env.VITE_TELEGRAM_BOT_USERNAME),
@@ -38,11 +38,11 @@ export function getBotReferralLink(referralCode: string): string {
 }
 
 export function getBotHandle(): string {
-  return APP_CONFIG.telegramBotUsername ? `@${APP_CONFIG.telegramBotUsername}` : '@YOUR_AUREVIX_BOT';
+  return APP_CONFIG.telegramBotUsername ? `@${APP_CONFIG.telegramBotUsername}` : '@XevionNetworkBot';
 }
 
 export function getOfficialChannelHandle(): string {
-  return APP_CONFIG.officialChannelUsername ? `@${APP_CONFIG.officialChannelUsername}` : '@YOUR_AUREVIX_CHANNEL';
+  return APP_CONFIG.officialChannelUsername ? `@${APP_CONFIG.officialChannelUsername}` : '@XevionNetwork';
 }
 
 export function getOfficialChannelUrl(): string {

@@ -1,11 +1,28 @@
-import { LayoutDashboard, Pickaxe, Wallet, Gift, Users, Bell, HelpCircle, HeadphonesIcon, Settings } from 'lucide-react';
+import {
+  Compass,
+  Cpu,
+  Wallet,
+  Gamepad2,
+  Network,
+  Flame,
+  Disc3,
+  ArrowDownLeft,
+  ArrowRightLeft,
+  ArrowUpRight,
+  Bell,
+  HelpCircle,
+  HeadphonesIcon,
+  Settings,
+} from 'lucide-react';
 import { haptic } from '@/lib/telegram';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
-import { AurevixBrandLockup } from '@/components/Logo';
+import { XevionBrandLockup } from '@/components/Logo';
+import { getXevionCopy } from '@/lib/xevionCopy';
+import { getBotHandle } from '@/lib/config';
 import type { Screen } from '@/components/BottomNav';
 
-type SidebarItem = { screen: Screen; label: string; icon: typeof LayoutDashboard };
+type SidebarItem = { screen: Screen; label: string; icon: typeof Compass };
 
 export function DesktopSidebar({
   current,
@@ -14,18 +31,30 @@ export function DesktopSidebar({
   current: Screen;
   onNavigate: (s: Screen) => void;
 }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { play } = useSound();
+  const copy = getXevionCopy(lang);
 
-  const mainItems: SidebarItem[] = [
-    { screen: 'dashboard', label: t.nav_home, icon: LayoutDashboard },
-    { screen: 'mining', label: t.nav_mine, icon: Pickaxe },
-    { screen: 'earnings', label: t.nav_earn, icon: Wallet },
-    { screen: 'tasks', label: t.nav_tasks, icon: Gift },
-    { screen: 'referrals', label: t.nav_friends, icon: Users },
+  const ecosystemItems: SidebarItem[] = [
+    { screen: 'dashboard', label: t.nav_home, icon: Compass },
+    { screen: 'mining', label: copy.node_title, icon: Cpu },
+    { screen: 'earnings', label: copy.vault_title, icon: Wallet },
+    { screen: 'tasks', label: copy.arena_title, icon: Gamepad2 },
+    { screen: 'referrals', label: copy.network_title, icon: Network },
   ];
 
-  const secondaryItems: SidebarItem[] = [
+  const arenaItems: SidebarItem[] = [
+    { screen: 'rewards', label: copy.arena_daily_checkin, icon: Flame },
+    { screen: 'spin', label: copy.arena_pulse_wheel, icon: Disc3 },
+  ];
+
+  const treasuryItems: SidebarItem[] = [
+    { screen: 'deposit', label: copy.vault_fund, icon: ArrowDownLeft },
+    { screen: 'swap', label: copy.vault_convert, icon: ArrowRightLeft },
+    { screen: 'withdraw', label: copy.vault_transfer, icon: ArrowUpRight },
+  ];
+
+  const utilityItems: SidebarItem[] = [
     { screen: 'notifications', label: t.notifications, icon: Bell },
     { screen: 'support', label: t.support, icon: HeadphonesIcon },
     { screen: 'faq', label: t.faq, icon: HelpCircle },
@@ -38,35 +67,61 @@ export function DesktopSidebar({
     return (
       <button
         key={item.screen}
+        type="button"
         onClick={() => {
           haptic('light');
           play('tap');
           onNavigate(item.screen);
         }}
         aria-current={active ? 'page' : undefined}
-        className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition-all duration-150 ${
+        className={`flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2 text-left text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150 ${
           active
-            ? 'bg-aurevix-electric/15 text-aurevix-sky shadow-[inset_3px_0_0_0_#2589E8]'
-            : 'text-gray-400 hover:bg-white/5 hover:text-gray-200'
+            ? 'bg-aurevix-electric/15 text-aurevix-sky font-semibold'
+            : 'text-gray-400 hover:bg-white/[0.04] hover:text-gray-200'
         }`}
       >
-        <Icon size={18} className={active ? 'text-aurevix-electric' : ''} />
-        <span>{item.label}</span>
+        <span className="flex items-center gap-3 min-w-0">
+          <Icon size={17} strokeWidth={active ? 2.2 : 1.75} className={active ? 'text-aurevix-electric shrink-0' : 'shrink-0'} />
+          <span className="truncate">{item.label}</span>
+        </span>
+        {active && (
+          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-aurevix-electric shrink-0" />
+        )}
       </button>
     );
   };
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-aurevix-silver/15 bg-navy-200/95 backdrop-blur-xl lg:flex">
-      <div className="px-6 pb-6 pt-7">
-        <AurevixBrandLockup size={40} showTagline />
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r xvn-hairline-border bg-navy-300/95 backdrop-blur-xl lg:flex">
+      <div className="px-6 pb-5 pt-7 border-b xvn-hairline-border">
+        <XevionBrandLockup size={40} showTagline />
       </div>
 
-      <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-4 no-scrollbar" aria-label="Main">
-        {mainItems.map(renderItem)}
-        <div className="my-3 border-t border-aurevix-silver/10" />
-        {secondaryItems.map(renderItem)}
+      <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3.5 py-5 no-scrollbar" aria-label="Main">
+        <p className="px-3.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-500">
+          {copy.cmd_quick_hub}
+        </p>
+        {ecosystemItems.map(renderItem)}
+
+        <div className="my-3.5 border-t xvn-hairline-border" />
+        <p className="px-3.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-500">
+          {copy.arena_title}
+        </p>
+        {arenaItems.map(renderItem)}
+
+        <div className="my-3.5 border-t xvn-hairline-border" />
+        <p className="px-3.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-500">
+          {copy.vault_title}
+        </p>
+        {treasuryItems.map(renderItem)}
+
+        <div className="my-3.5 border-t xvn-hairline-border" />
+        {utilityItems.map(renderItem)}
       </nav>
+
+      <div className="px-5 py-3.5 border-t xvn-hairline-border text-[11px] font-mono text-gray-500">
+        {getBotHandle()}
+      </div>
     </aside>
   );
 }

@@ -10,7 +10,7 @@ function isUnconfiguredEnv(value: string | undefined): boolean {
 }
 
 function createMockSupabaseClient(): SupabaseClient {
-  console.warn('[AUREVIX] Supabase env vars not configured — using local demo client');
+  console.warn('[XEVION] Supabase env vars not configured — using local demo client');
 
   const demoPlans = [
     { id: 'plan-free', name: 'Free Plan', description: 'Starter cloud mining', icon: 'pickaxe', mining_rate: 0.05 / 24, price: 0, daily_roi: 5, duration_days: 0, is_active: true, sort_order: 0, created_at: new Date().toISOString() },
@@ -21,8 +21,8 @@ function createMockSupabaseClient(): SupabaseClient {
   ];
 
   const demoTasks = [
-    { id: 'task-1', title: 'Join AUREVIX Announcements', description: 'Stay updated with official AUREVIX news', reward: 25, reward_currency: 'AVX', action_url: getOfficialChannelUrl() || null, icon: 'send', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 1 },
-    { id: 'task-2', title: 'Follow AUREVIX on X', description: 'Follow our official X account', reward: 20, reward_currency: 'AVX', action_url: 'https://x.com', icon: 'twitter', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 2 },
+    { id: 'task-1', title: 'Join XEVION Announcements', description: 'Stay updated with official XEVION news', reward: 25, reward_currency: 'AVX', action_url: getOfficialChannelUrl() || null, icon: 'send', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 1 },
+    { id: 'task-2', title: 'Follow XEVION on X', description: 'Follow our official X account', reward: 20, reward_currency: 'AVX', action_url: 'https://x.com', icon: 'twitter', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 2 },
   ];
 
   const demoTableData: Record<string, unknown[]> = {
@@ -43,7 +43,7 @@ function createMockSupabaseClient(): SupabaseClient {
       min_swap_amount: 1,
       max_swap_amount: null,
     }],
-    deposit_settings: [{ id: 1, ton_receiving_address: 'REPLACE_WITH_AUREVIX_TON_ADDRESS' }],
+    deposit_settings: [{ id: 1, ton_receiving_address: 'REPLACE_WITH_XEVION_TON_ADDRESS' }],
     referral_settings: [{ id: 1, wallet_connection_required: false }],
   };
 

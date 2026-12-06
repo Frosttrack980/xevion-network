@@ -6,7 +6,18 @@ import { formatBalance, formatMiningRate } from '@/lib/format';
 import { haptic } from '@/lib/telegram';
 import { fetchInvestmentPlansResult, fetchInvestmentPlanById, purchasePlan } from '@/lib/api';
 import type { InvestmentPlan } from '@/lib/supabase';
-import { Pickaxe, Zap, Crown, Lock, Check, Loader2, Wallet, ArrowUp, AlertCircle, RefreshCw } from 'lucide-react';
+import {
+  Lock,
+  Check,
+  Loader2,
+  Wallet,
+  ArrowUp,
+  AlertCircle,
+  RefreshCw,
+  Activity,
+  ChevronRight,
+  ShieldCheck,
+} from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { getPlanName, getPlanDescription } from '@/lib/planNames';
 import { translateApiError } from '@/lib/localizeDynamic';
@@ -15,12 +26,18 @@ import { useSound } from '@/hooks/useSound';
 import { PageShell } from '@/components/PageShell';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
 import { resolveWalletErrorMessage } from '@/lib/walletHelpers';
+import { getXevionCopy } from '@/lib/xevionCopy';
+import { OrbitalComputeCore } from '@/components/xevion/OrbitalComputeCore';
+
+type NodeTab = 'core' | 'tiers' | 'protocol';
 
 export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
   const { profile, refresh, syncMiningRate, miningRate } = useProfile();
   const { connected, walletAddress, connect, walletError } = useWallet();
   const { t, lang } = useLanguage();
   const { play } = useSound();
+  const copy = getXevionCopy(lang);
+  const [activeTab, setActiveTab] = useState<NodeTab>('core');
   const [plans, setPlans] = useState<InvestmentPlan[]>([]);
   const [fallbackCurrentPlan, setFallbackCurrentPlan] = useState<InvestmentPlan | null>(null);
   const [plansLoading, setPlansLoading] = useState(true);
@@ -90,10 +107,14 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
     void loadPlans(false);
   });
 
-  // Mining accrual is now handled globally in AppContent so it continues on every screen
-
   const handlePurchasePlan = async (plan: InvestmentPlan) => {
     if (!profile) return;
+    if (!connected) {
+      haptic('medium');
+      play('tap');
+      connect();
+      return;
+    }
     if (profile.plan_id === plan.id) return;
 
     setPurchasing(plan.id);
@@ -122,233 +143,372 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
   const currentPlan = plans.find((p) => p.id === profile.plan_id)
     ?? (fallbackCurrentPlan && fallbackCurrentPlan.id === profile.plan_id ? fallbackCurrentPlan : undefined);
   const currentPlanPrice = currentPlan ? currentPlan.price : 0;
+  const currentDailyYield = (currentPlan ? currentPlan.mining_rate : miningRate) * 24;
+  const nextUpgradePlan = plans.find((p) => p.price > currentPlanPrice);
+  const utcNow = new Date();
+  const utcSecondsElapsed = utcNow.getUTCHours() * 3600 + utcNow.getUTCMinutes() * 60 + utcNow.getUTCSeconds();
+  const utcCycleProgress = Math.min(100, Math.max(0, (utcSecondsElapsed / 86400) * 100));
+  const dailyProjectedTotal = miningRate * 24;
+  const cycleAccruedEstimate = connected ? dailyProjectedTotal * (utcCycleProgress / 100) : 0;
+  const currentPlanLabel = currentPlan
+    ? getPlanName(currentPlan.name, lang)
+    : profile.plan_id && plansLoading
+      ? '...'
+      : profile.plan_id && plansError
+        ? '—'
+        : t.free;
 
-  // Wallet gate — must connect before mining
-  if (!connected) {
-    return (
-      <PageShell centered>
-        <div className="glass-card-cyan rounded-3xl p-8 text-center max-w-sm w-full">
-          <div className="w-16 h-16 rounded-2xl bg-aurevix-electric/15 border border-aurevix-electric/30 flex items-center justify-center mx-auto mb-4">
-            <Wallet size={30} className="text-aurevix-sky" />
-          </div>
-          <h2 className="text-xl font-bold text-white mb-2">{t.connect_wallet}</h2>
-          <p className="text-sm text-gray-400 mb-6">{t.connect_wallet_desc}</p>
-          <button
-            onClick={() => { haptic('medium'); connect(); }}
-            className="w-full py-3.5 rounded-xl btn-aurevix-primary font-bold btn-press flex items-center justify-center gap-2"
-          >
-            <Wallet size={18} />
-            {t.connect_ton_wallet}
-          </button>
-          {walletError && (
-            <div className="mt-4 flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
-              <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
-              <p className="text-xs text-red-400 text-left min-w-0 break-words">{translateApiError(resolveWalletErrorMessage(walletError, t.wallet_in_use), t)}</p>
-            </div>
-          )}
-        </div>
-      </PageShell>
-    );
-  }
+  const handleConnectWallet = () => {
+    haptic('medium');
+    play('tap');
+    connect();
+  };
 
   return (
     <PageShell>
-      {/* Title */}
-      <h1 className="text-2xl font-bold gradient-text mb-1.5 text-center">{t.auto_mining}</h1>
-      <p className="text-sm text-gray-400 mb-1 text-center">{t.mining_runs_247}</p>
-      <p className="text-[11px] text-aurevix-sky/80 mb-6 font-mono text-center">{walletAddress?.slice(0, 10)}...{walletAddress?.slice(-6)}</p>
-
-      {/* Live balance counter */}
-      <div className="glass-card-cyan rounded-3xl p-5 mb-5 w-full relative overflow-hidden">
-        <div className="absolute -top-12 -right-12 w-36 h-36 rounded-full bg-aurevix-electric/15 blur-3xl pointer-events-none" />
-        <div className="relative text-center">
-          <p className="text-xs text-gray-400 mb-1">{t.total_mined}</p>
-          <div className="inline-flex flex-wrap items-baseline justify-center gap-x-2 gap-y-0.5 max-w-full">
-            <span className="numeric-display font-display text-[clamp(1.75rem,8vw,2.25rem)] leading-tight font-bold text-white glow-aurevix tabular-nums break-all">{formatBalance(displayMined)}</span>
-            <span className="text-sm text-aurevix-sky font-bold tracking-wider flex-shrink-0">AVX</span>
+      {/* Telemetry Lab Header Bar (Distinct from Vault & Arena) */}
+      <header className="pb-4 border-b xvn-hairline-border">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] ${connected ? 'text-emerald-400' : 'text-gray-400'}`}>
+            <Activity size={13} className="shrink-0" />
+            <span>{connected ? copy.cmd_node_live : copy.cmd_node_standby}</span>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
-            <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-            <span className="numeric-display text-[11px] text-gray-400 tabular-nums">
-              {t.mining_at} {formatMiningRate(miningRate)} {t.avx_per_hr}
+          {connected && walletAddress ? (
+            <span className="font-mono text-[11px] text-aurevix-sky">
+              {walletAddress.slice(0, 6)}...{walletAddress.slice(-5)}
             </span>
+          ) : (
+            <button
+              type="button"
+              onClick={handleConnectWallet}
+              className="text-[11px] font-semibold text-aurevix-sky hover:text-aurevix-electric inline-flex items-center gap-1"
+            >
+              <Wallet size={12} />
+              <span>{t.connect_ton_wallet}</span>
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <div>
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold gradient-text">{copy.node_title}</h1>
+            <p className="text-xs text-gray-400 mt-0.5">{copy.node_sub}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-[10px] uppercase tracking-wider text-gray-500">{t.plan}</p>
+            <p className="text-sm font-bold text-white">{currentPlanLabel}</p>
           </div>
         </div>
-      </div>
+      </header>
 
-      {/* Current plan + stats */}
-      <div className="grid grid-cols-2 gap-3 w-full mb-4">
-        <div className="glass-card-cyan rounded-2xl p-3.5 text-center min-w-0 overflow-hidden">
-          <Zap size={18} className="text-aurevix-electric mx-auto mb-1" />
-          <p className="numeric-display text-xs font-bold text-white tabular-nums truncate">{formatMiningRate(miningRate)}</p>
-          <p className="text-[10px] text-gray-500 mt-0.5 truncate">{t.mnx_per_hour}</p>
-        </div>
-        <div className="glass-card rounded-2xl p-3.5 text-center min-w-0 overflow-hidden">
-          <Crown size={18} className="text-amber-400 mx-auto mb-1" />
-          <p className="text-xs font-bold text-white truncate">
-            {currentPlan
-              ? getPlanName(currentPlan.name, lang)
-              : profile.plan_id && plansLoading
-                ? '...'
-                : profile.plan_id && plansError
-                  ? '—'
-                  : t.free}
+      {/* Clean Underline Telemetry Switcher */}
+      <nav className="flex items-center gap-6 border-b xvn-hairline-border mb-6 overflow-x-auto no-scrollbar" role="tablist" aria-label={copy.node_title}>
+        {([
+          { id: 'core' as const, label: copy.node_tab_core },
+          { id: 'tiers' as const, label: copy.node_tab_tiers },
+          { id: 'protocol' as const, label: copy.node_tab_guide },
+        ]).map((tab) => {
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => { haptic('light'); play('tap'); setActiveTab(tab.id); }}
+              className={`relative min-h-[46px] py-3 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
+                selected ? 'text-aurevix-sky' : 'text-gray-400 hover:text-gray-200'
+              }`}
+            >
+              {tab.label}
+              {selected && (
+                <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-aurevix-electric" />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Purchase / Wallet Feedback */}
+      {walletError && (
+        <div className="mb-4 flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
+          <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
+          <p className="text-xs text-red-400 text-left min-w-0 break-words">
+            {translateApiError(resolveWalletErrorMessage(walletError, t.wallet_in_use), t)}
           </p>
-          <p className="text-[10px] text-gray-500 mt-0.5 truncate">{t.plan}</p>
         </div>
-      </div>
-
-      {/* AUREVIX Mining Core animation */}
-      <div className="relative w-40 h-40 mb-5 mx-auto flex items-center justify-center">
-        <div className="absolute inset-0 rounded-full bg-aurevix-electric/15 blur-2xl animate-pulse-slow" />
-        <div className="absolute inset-2 rounded-full border-2 border-dashed border-aurevix-electric/35 animate-spin-slow" />
-        <div className="absolute inset-6 rounded-full border border-aurevix-silver/25 animate-spin-slow" style={{ animationDirection: 'reverse' }} />
-        <div className="absolute inset-8 rounded-full mining-core-orb flex items-center justify-center shadow-aurevix">
-          <Pickaxe size={44} className="mining-core-icon" />
-        </div>
-      </div>
-
-      {/* Purchase feedback */}
+      )}
       {purchaseError && (
-        <div className="w-full bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-2 mb-3 text-center animate-slide-up">
+        <div className="w-full bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-2.5 mb-4 text-center animate-slide-up">
           <p className="text-xs text-red-400">{purchaseError}</p>
         </div>
       )}
       {purchaseSuccess && (
-        <div className="w-full bg-emerald-500/10 border border-emerald-500/25 rounded-xl px-4 py-2 mb-3 text-center animate-bounce-in">
-          <p className="text-xs text-emerald-400 flex items-center justify-center gap-1">
+        <div className="w-full bg-emerald-500/10 border border-emerald-500/25 rounded-xl px-4 py-2.5 mb-4 text-center animate-bounce-in">
+          <p className="text-xs text-emerald-400 flex items-center justify-center gap-1.5">
             <Check size={14} /> {purchaseSuccess}
           </p>
         </div>
       )}
 
-      {/* Investment Plans */}
-      <div className="w-full mt-2">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h2 className="text-sm font-semibold text-gray-300">{t.mining_plans}</h2>
-          <span className="text-[10px] text-gray-500">{t.upgrade_faster}</span>
-        </div>
-
-        {plansLoading && (
-          <div className="glass-card rounded-2xl p-6 text-center">
-            <Loader2 size={22} className="text-aurevix-sky animate-spin mx-auto mb-2" />
-            <p className="text-sm text-gray-400">{t.loading_plans}</p>
-          </div>
-        )}
-
-        {!plansLoading && plansError && (
-          <div className="glass-card rounded-2xl p-6 text-center border border-red-500/20">
-            <AlertCircle size={26} className="text-red-400 mx-auto mb-2" />
-            <p className="text-sm text-red-300 mb-4">{plansError}</p>
-            <button
-              type="button"
-              onClick={() => void loadPlans()}
-              className="btn-aurevix-primary px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 btn-press"
-            >
-              <RefreshCw size={14} /> {t.retry}
-            </button>
-          </div>
-        )}
-
-        {!plansLoading && !plansError && plans.length === 0 && (
-          <div className="glass-card rounded-2xl p-6 text-center">
-            <div className="w-12 h-12 rounded-xl bg-aurevix-electric/10 border border-aurevix-electric/20 flex items-center justify-center mx-auto mb-3">
-              <Pickaxe size={22} className="text-aurevix-sky" />
+      {activeTab === 'core' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Compute Core & 24h Telemetry Projection Stage */}
+          <section className="lg:col-span-7 xvn-stage-spotlight xvn-telemetry-grid rounded-3xl border xvn-hairline-border p-6">
+            <div className="text-center mb-5">
+              <p className="text-[11px] uppercase tracking-[0.14em] text-gray-400 mb-1">{t.total_mined}</p>
+              <div className="inline-flex flex-wrap items-baseline justify-center gap-x-2 max-w-full">
+                <span className="numeric-display font-display text-[clamp(2rem,8.5vw,2.85rem)] leading-tight font-extrabold text-white glow-aurevix tabular-nums break-all">
+                  {formatBalance(displayMined)}
+                </span>
+                <span className="text-sm text-aurevix-sky font-bold tracking-wider">AVX</span>
+              </div>
             </div>
-            <p className="text-sm font-semibold text-white mb-1">{t.no_plans_title}</p>
-            <p className="text-xs text-gray-400 mb-4">{t.no_plans_desc}</p>
-            <button
-              type="button"
-              onClick={() => void loadPlans()}
-              className="px-4 py-2 rounded-xl border border-aurevix-silver/20 text-xs font-semibold text-aurevix-sky hover:border-aurevix-electric/40 inline-flex items-center gap-1.5 btn-press"
-            >
-              <RefreshCw size={14} /> {t.retry}
-            </button>
-          </div>
-        )}
 
-        <div className="space-y-2.5">
-          {plans.map((plan) => {
-            const Icon = resolvePlanIcon(plan.icon, plan.name, plan.sort_order);
-            const colors = getPlanCardColors(plan.name);
-            const isCurrent = profile.plan_id === plan.id;
-            const canAfford = plan.price === 0 || profile.ton_balance >= plan.price;
-            const isPurchasing = purchasing === plan.id;
-            const isLowerOrEqualTier = plan.price > 0 && plan.price <= currentPlanPrice && !isCurrent;
+            <OrbitalComputeCore
+              miningRate={miningRate}
+              connected={connected}
+              rateUnit={t.avx_per_hr}
+              dailyUnit={t.avx_per_daily}
+            />
 
-            return (
-              <div
-                key={plan.id}
-                className={`rounded-2xl p-3.5 flex items-center justify-between gap-2 border transition-all ${
-                  isCurrent
-                    ? 'glass-card-cyan border-aurevix-electric/50 shadow-aurevix'
-                    : isLowerOrEqualTier
-                    ? 'glass-card border-gray-600/35 opacity-85'
-                    : `glass-card ${colors.border}`
-                }`}
-              >
-                <div className="flex items-center gap-3 flex-1 min-w-0">
-                  <div className={`w-11 h-11 rounded-xl ${colors.bg} flex items-center justify-center flex-shrink-0`}>
-                    <Icon size={20} className={colors.text} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="text-sm font-semibold text-white truncate">{getPlanName(plan.name, lang)}</p>
-                      {isCurrent && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-bold flex items-center gap-0.5 shrink-0">
-                          <Check size={10} /> {t.active}
-                        </span>
-                      )}
-                      {isLowerOrEqualTier && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-gray-600/20 text-gray-500 font-bold flex items-center gap-0.5 shrink-0">
-                          <Lock size={10} /> {t.locked}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[10px] text-gray-500 truncate">{getPlanDescription(plan.description, lang)}</p>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
-                      <span className="numeric-display text-[10px] text-aurevix-sky font-mono tabular-nums">{formatMiningRate(plan.mining_rate * 24)} {t.avx_per_daily}</span>
-                      {plan.daily_roi > 0 && (
-                        <span className="numeric-display text-[10px] text-amber-400 tabular-nums">{plan.daily_roi}% {t.daily_roi}</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => handlePurchasePlan(plan)}
-                  disabled={isCurrent || isPurchasing || isLowerOrEqualTier || (!canAfford && plan.price > 0)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold btn-press flex-shrink-0 ${
-                    isCurrent
-                      ? 'bg-emerald-500/15 text-emerald-400'
-                      : isLowerOrEqualTier
-                      ? 'bg-gray-600/20 text-gray-400'
-                      : !canAfford && plan.price > 0
-                      ? 'bg-navy-100 text-gray-500 border border-aurevix-silver/15'
-                      : 'btn-aurevix-primary'
+            {/* 24h UTC Accrual Cycle Bar */}
+            <div className="mt-5 pt-4 border-t xvn-hairline-border">
+              <div className="flex items-center justify-between gap-2 text-xs mb-2">
+                <span className="font-semibold uppercase tracking-[0.1em] text-gray-400">
+                  {copy.node_telemetry_window}
+                </span>
+                <span className="font-mono font-bold text-aurevix-sky tabular-nums">
+                  {connected ? `${formatMiningRate(cycleAccruedEstimate)} / ${formatMiningRate(dailyProjectedTotal)} AVX` : `${utcCycleProgress.toFixed(0)}% UTC`}
+                </span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-navy-100 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    connected ? 'bg-gradient-to-r from-aurevix-electric to-aurevix-sky' : 'bg-gray-500/40'
                   }`}
+                  style={{ width: `${Math.max(4, utcCycleProgress)}%` }}
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Right: Hairline Hardware Specifications & Tier Action */}
+          <aside className="lg:col-span-5 space-y-5">
+            {!connected && (
+              <div className="pb-4 border-b xvn-hairline-border space-y-3">
+                <p className="text-xs text-gray-400 leading-relaxed">{t.connect_wallet_desc}</p>
+                <button
+                  type="button"
+                  onClick={handleConnectWallet}
+                  className="w-full min-h-[46px] py-2.5 px-4 rounded-xl btn-aurevix-primary font-bold text-sm btn-press flex items-center justify-center gap-2"
                 >
-                  {isCurrent ? (
-                    <span className="flex items-center gap-1"><Check size={12} /> {t.active}</span>
-                  ) : isLowerOrEqualTier ? (
-                    <span className="flex items-center gap-1"><Lock size={12} /></span>
-                  ) : isPurchasing ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : plan.price === 0 ? (
-                    <span className="flex items-center gap-1">{t.free}</span>
-                  ) : !canAfford ? (
-                    <span className="flex items-center gap-1 tabular-nums"><Lock size={12} /> {plan.price}</span>
-                  ) : (
-                    <span className="flex items-center gap-1 tabular-nums"><ArrowUp size={12} /> {plan.price}</span>
-                  )}
+                  <Wallet size={16} />
+                  <span>{t.connect_ton_wallet}</span>
                 </button>
               </div>
-            );
-          })}
-        </div>
-      </div>
+            )}
 
-      <p className="text-[11px] text-gray-600 text-center mt-4 max-w-sm">{t.mining_desc}</p>
+            <div className="xvn-divide-hairline border-y xvn-hairline-border">
+              <div className="py-3.5 flex items-center justify-between gap-3">
+                <span className="text-xs text-gray-400">{copy.node_capacity}</span>
+                <span className="text-sm font-mono font-bold text-white tabular-nums">
+                  {formatMiningRate(miningRate)} {t.avx_per_hr}
+                </span>
+              </div>
+              <div className="py-3.5 flex items-center justify-between gap-3">
+                <span className="text-xs text-gray-400">{copy.node_daily_projection}</span>
+                <span className="text-sm font-mono font-bold text-aurevix-sky tabular-nums">
+                  {formatMiningRate(miningRate * 24)} {t.avx_per_daily}
+                </span>
+              </div>
+              <div className="py-3.5 flex items-center justify-between gap-3">
+                <span className="text-xs text-gray-400">{t.plan}</span>
+                <span className="text-sm font-bold text-white truncate">{currentPlanLabel}</span>
+              </div>
+              <div className="py-3.5 flex items-center justify-between gap-3">
+                <span className="text-xs text-gray-400">{t.auto_mining}</span>
+                <span className={`text-xs font-semibold ${connected ? 'text-emerald-400' : 'text-gray-400'}`}>
+                  {connected ? copy.cmd_node_live : copy.cmd_node_standby}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => { haptic('light'); play('tap'); setActiveTab('tiers'); }}
+              className={`w-full min-h-[48px] rounded-2xl px-5 py-3 text-sm font-bold flex items-center justify-between btn-press ${
+                connected
+                  ? 'btn-aurevix-primary'
+                  : 'border border-aurevix-electric/35 text-aurevix-sky hover:bg-aurevix-electric/10'
+              }`}
+            >
+              <span>{t.mining_plans}</span>
+              <ChevronRight size={18} />
+            </button>
+          </aside>
+        </div>
+      )}
+
+      {activeTab === 'tiers' && (
+        <div className="w-full">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">{t.mining_plans}</h2>
+            <span className="text-xs text-gray-400">{t.upgrade_faster}</span>
+          </div>
+
+          {plansLoading && (
+            <div className="py-10 text-center border-y xvn-hairline-border">
+              <Loader2 size={22} className="text-aurevix-sky animate-spin mx-auto mb-2" />
+              <p className="text-sm text-gray-400">{t.loading_plans}</p>
+            </div>
+          )}
+
+          {!plansLoading && plansError && (
+            <div className="py-8 text-center border-y border-red-500/20">
+              <AlertCircle size={26} className="text-red-400 mx-auto mb-2" />
+              <p className="text-sm text-red-300 mb-4">{plansError}</p>
+              <button
+                type="button"
+                onClick={() => void loadPlans(true)}
+                className="btn-aurevix-primary px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 btn-press min-h-[44px]"
+              >
+                <RefreshCw size={14} /> {t.retry}
+              </button>
+            </div>
+          )}
+
+          {!plansLoading && !plansError && plans.length === 0 && (
+            <div className="py-10 text-center border-y xvn-hairline-border">
+              <p className="text-sm font-semibold text-white mb-1">{t.no_plans_title}</p>
+              <p className="text-xs text-gray-400 mb-4">{t.no_plans_desc}</p>
+              <button
+                type="button"
+                onClick={() => void loadPlans(true)}
+                className="px-4 py-2 rounded-xl border border-aurevix-silver/20 text-xs font-semibold text-aurevix-sky hover:border-aurevix-electric/40 inline-flex items-center gap-1.5 btn-press min-h-[44px]"
+              >
+                <RefreshCw size={14} /> {t.retry}
+              </button>
+            </div>
+          )}
+
+          {/* Hairline Rig Matrix Table */}
+          {plans.length > 0 && (
+            <div className="xvn-divide-hairline border-y xvn-hairline-border">
+              {plans.map((plan) => {
+                const Icon = resolvePlanIcon(plan.icon, plan.name, plan.sort_order);
+                const colors = getPlanCardColors(plan.name);
+                const isCurrent = profile.plan_id === plan.id;
+                const canAfford = plan.price === 0 || profile.ton_balance >= plan.price;
+                const isPurchasing = purchasing === plan.id;
+                const isLowerOrEqualTier = plan.price > 0 && plan.price <= currentPlanPrice && !isCurrent;
+                const isNextTier = nextUpgradePlan?.id === plan.id;
+                const dailyYield = plan.mining_rate * 24;
+                const dailyDelta = dailyYield - currentDailyYield;
+
+                return (
+                  <div
+                    key={plan.id}
+                    className={`py-4 flex items-center justify-between gap-3 transition-colors ${
+                      isCurrent
+                        ? 'bg-aurevix-electric/[0.08] px-3 -mx-3 rounded-xl'
+                        : isNextTier
+                        ? 'bg-aurevix-electric/[0.03] px-3 -mx-3 rounded-xl'
+                        : isLowerOrEqualTier
+                        ? 'opacity-80'
+                        : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-3.5 flex-1 min-w-0">
+                      <div className={`w-10 h-10 rounded-xl ${colors.bg} flex items-center justify-center flex-shrink-0`}>
+                        <Icon size={18} className={colors.text} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-bold text-white truncate">{getPlanName(plan.name, lang)}</p>
+                          {isCurrent && (
+                            <span className="text-[10px] text-emerald-400 font-bold flex items-center gap-0.5 shrink-0">
+                              <Check size={10} /> {t.active}
+                            </span>
+                          )}
+                          {isNextTier && !isCurrent && (
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-aurevix-sky shrink-0">
+                              {copy.rewards_next_unlock}
+                            </span>
+                          )}
+                          {isLowerOrEqualTier && (
+                            <span className="text-[10px] text-gray-500 font-bold flex items-center gap-0.5 shrink-0">
+                              <Lock size={10} /> {t.locked}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-gray-500 truncate">{getPlanDescription(plan.description, lang)}</p>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1">
+                          <span className="numeric-display text-[11px] text-aurevix-sky font-mono tabular-nums">
+                            {formatMiningRate(dailyYield)} {t.avx_per_daily}
+                          </span>
+                          {!isCurrent && !isLowerOrEqualTier && dailyDelta > 0 && (
+                            <span className="numeric-display text-[11px] text-emerald-400 font-mono tabular-nums">
+                              +{formatMiningRate(dailyDelta)}
+                            </span>
+                          )}
+                          {plan.daily_roi > 0 && (
+                            <span className="numeric-display text-[11px] text-amber-400 tabular-nums">
+                              {plan.daily_roi}% {t.daily_roi}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handlePurchasePlan(plan)}
+                      disabled={isCurrent || isPurchasing || isLowerOrEqualTier || (!canAfford && plan.price > 0)}
+                      className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold btn-press flex-shrink-0 ${
+                        isCurrent
+                          ? 'bg-emerald-500/15 text-emerald-400'
+                          : isLowerOrEqualTier
+                          ? 'bg-gray-600/20 text-gray-400'
+                          : !canAfford && plan.price > 0
+                          ? 'border border-aurevix-silver/20 text-gray-400'
+                          : 'btn-aurevix-primary'
+                      }`}
+                    >
+                      {isCurrent ? (
+                        <span className="flex items-center gap-1"><Check size={12} /> {t.active}</span>
+                      ) : isLowerOrEqualTier ? (
+                        <span className="flex items-center gap-1"><Lock size={12} /></span>
+                      ) : isPurchasing ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : plan.price === 0 ? (
+                        <span>{t.free}</span>
+                      ) : !canAfford ? (
+                        <span className="flex items-center gap-1 tabular-nums"><Lock size={12} /> {plan.price}</span>
+                      ) : (
+                        <span className="flex items-center gap-1 tabular-nums"><ArrowUp size={12} /> {plan.price}</span>
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'protocol' && (
+        <section className="max-w-2xl space-y-5 py-2">
+          <div className="flex items-center gap-2.5 text-aurevix-sky">
+            <ShieldCheck size={20} className="shrink-0" />
+            <h2 className="font-display text-xl font-bold text-white">{copy.node_protocol_title}</h2>
+          </div>
+          <div className="xvn-divide-hairline border-y xvn-hairline-border">
+            <p className="py-4 text-sm text-gray-300 leading-relaxed">{copy.node_protocol_p1}</p>
+            <p className="py-4 text-sm text-gray-400 leading-relaxed">{copy.node_protocol_p2}</p>
+            <p className="py-4 text-xs text-gray-500 leading-relaxed">{t.mining_desc}</p>
+          </div>
+        </section>
+      )}
     </PageShell>
   );
 }

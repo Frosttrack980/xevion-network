@@ -133,63 +133,63 @@ export function formatFaqMiningPlansAnswer(
   switch (lang) {
     case 'ru':
       intro = count === 1
-        ? 'AUREVIX предлагает один тариф со своей дневной доходностью и фиксированным выходом AVX в день.'
-        : `AUREVIX предлагает ${countWord} ${ruPlanNoun(count)}, каждый со своей дневной доходностью и фиксированным выходом AVX в день.`;
+        ? 'XEVION предлагает один тариф со своей дневной доходностью и фиксированным выходом AVX в день.'
+        : `XEVION предлагает ${countWord} ${ruPlanNoun(count)}, каждый со своей дневной доходностью и фиксированным выходом AVX в день.`;
       break;
     case 'es':
       intro = count === 1
-        ? 'AUREVIX ofrece un plan con una tasa de retorno diario y una producción fija de AVX por día.'
-        : `AUREVIX ofrece ${countWord} planes, cada uno con una tasa de retorno diario y una producción fija de AVX por día.`;
+        ? 'XEVION ofrece un plan con una tasa de retorno diario y una producción fija de AVX por día.'
+        : `XEVION ofrece ${countWord} planes, cada uno con una tasa de retorno diario y una producción fija de AVX por día.`;
       break;
     case 'hi':
       intro = count === 1
-        ? 'AUREVIX दैनिक रिटर्न दर और निश्चित प्रतिदिन AVX आउटपुट वाला एक प्लान प्रदान करता है।'
-        : `AUREVIX ${countWord} प्लान प्रदान करता है, जिनमें प्रत्येक की अपनी दैनिक रिटर्न दर और निश्चित प्रतिदिन AVX आउटपुट होता है।`;
+        ? 'XEVION दैनिक रिटर्न दर और निश्चित प्रतिदिन AVX आउटपुट वाला एक प्लान प्रदान करता है।'
+        : `XEVION ${countWord} प्लान प्रदान करता है, जिनमें प्रत्येक की अपनी दैनिक रिटर्न दर और निश्चित प्रतिदिन AVX आउटपुट होता है।`;
       break;
     case 'id':
       intro = count === 1
-        ? 'AUREVIX menawarkan satu paket dengan tingkat imbal hasil harian dan hasil AVX per hari yang tetap.'
-        : `AUREVIX menawarkan ${countWord} paket, masing-masing dengan tingkat imbal hasil harian dan hasil AVX per hari yang tetap.`;
+        ? 'XEVION menawarkan satu paket dengan tingkat imbal hasil harian dan hasil AVX per hari yang tetap.'
+        : `XEVION menawarkan ${countWord} paket, masing-masing dengan tingkat imbal hasil harian dan hasil AVX per hari yang tetap.`;
       break;
     case 'pt-BR':
       intro = count === 1
-        ? 'A AUREVIX oferece um plano com taxa de retorno diária e produção fixa de AVX por dia.'
-        : `A AUREVIX oferece ${countWord} planos, cada um com sua taxa de retorno diária e produção fixa de AVX por dia.`;
+        ? 'A XEVION oferece um plano com taxa de retorno diária e produção fixa de AVX por dia.'
+        : `A XEVION oferece ${countWord} planos, cada um com sua taxa de retorno diária e produção fixa de AVX por dia.`;
       break;
     case 'fr':
       intro = count === 1
-        ? 'AUREVIX propose un plan avec un taux de rendement quotidien et une production fixe d’AVX par jour.'
-        : `AUREVIX propose ${countWord} plans, chacun avec un taux de rendement quotidien et une production fixe d’AVX par jour.`;
+        ? 'XEVION propose un plan avec un taux de rendement quotidien et une production fixe d’AVX par jour.'
+        : `XEVION propose ${countWord} plans, chacun avec un taux de rendement quotidien et une production fixe d’AVX par jour.`;
       break;
     case 'vi':
       intro = count === 1
-        ? 'AUREVIX cung cấp một gói với tỷ lệ hoàn vốn hằng ngày và sản lượng AVX cố định mỗi ngày.'
-        : `AUREVIX cung cấp ${countWord} gói, mỗi gói có tỷ lệ hoàn vốn hằng ngày và sản lượng AVX cố định mỗi ngày.`;
+        ? 'XEVION cung cấp một gói với tỷ lệ hoàn vốn hằng ngày và sản lượng AVX cố định mỗi ngày.'
+        : `XEVION cung cấp ${countWord} gói, mỗi gói có tỷ lệ hoàn vốn hằng ngày và sản lượng AVX cố định mỗi ngày.`;
       break;
     case 'de':
       intro = count === 1
-        ? 'AUREVIX bietet einen Tarif mit fester täglicher Rendite und fester AVX-Tagesleistung.'
-        : `AUREVIX bietet ${countWord} Tarife, jeweils mit eigener täglicher Rendite und fester AVX-Tagesleistung.`;
+        ? 'XEVION bietet einen Tarif mit fester täglicher Rendite und fester AVX-Tagesleistung.'
+        : `XEVION bietet ${countWord} Tarife, jeweils mit eigener täglicher Rendite und fester AVX-Tagesleistung.`;
       break;
     case 'uk':
       intro = count === 1
-        ? 'AUREVIX пропонує один тариф зі своєю денною дохідністю та фіксованим видобутком AVX на день.'
-        : `AUREVIX пропонує ${countWord} ${ukPlanNoun(count)}, кожен зі своєю денною дохідністю та фіксованим видобутком AVX на день.`;
+        ? 'XEVION пропонує один тариф зі своєю денною дохідністю та фіксованим видобутком AVX на день.'
+        : `XEVION пропонує ${countWord} ${ukPlanNoun(count)}, кожен зі своєю денною дохідністю та фіксованим видобутком AVX на день.`;
       break;
     case 'tr':
       intro = count === 1
-        ? 'AUREVIX, günlük getiri oranına ve sabit günlük AVX üretimine sahip bir plan sunar.'
-        : `AUREVIX, her biri günlük getiri oranına ve sabit günlük AVX üretimine sahip ${countWord} plan sunar.`;
+        ? 'XEVION, günlük getiri oranına ve sabit günlük AVX üretimine sahip bir plan sunar.'
+        : `XEVION, her biri günlük getiri oranına ve sabit günlük AVX üretimine sahip ${countWord} plan sunar.`;
       break;
     case 'bn':
       intro = count === 1
-        ? 'AUREVIX দৈনিক রিটার্ন রেট এবং নির্দিষ্ট দৈনিক AVX উৎপাদনসহ একটি প্ল্যান অফার করে।'
-        : `AUREVIX ${countWord} প্ল্যান অফার করে, প্রতিটিতে দৈনিক রিটার্ন রেট এবং নির্দিষ্ট দৈনিক AVX উৎপাদন রয়েছে।`;
+        ? 'XEVION দৈনিক রিটার্ন রেট এবং নির্দিষ্ট দৈনিক AVX উৎপাদনসহ একটি প্ল্যান অফার করে।'
+        : `XEVION ${countWord} প্ল্যান অফার করে, প্রতিটিতে দৈনিক রিটার্ন রেট এবং নির্দিষ্ট দৈনিক AVX উৎপাদন রয়েছে।`;
       break;
     default:
       intro = count === 1
-        ? 'AUREVIX offers one plan with a daily return rate and a fixed AVX-per-day output.'
-        : `AUREVIX offers ${countWord} plans, each with a daily return rate and a fixed AVX-per-day output.`;
+        ? 'XEVION offers one plan with a daily return rate and a fixed AVX-per-day output.'
+        : `XEVION offers ${countWord} plans, each with a daily return rate and a fixed AVX-per-day output.`;
       break;
   }
 

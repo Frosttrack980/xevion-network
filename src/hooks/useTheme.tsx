@@ -52,7 +52,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
     root.style.colorScheme = isDark ? 'dark' : 'light';
 
-    const themeBg = isDark ? '#101B30' : '#F3F6FB';
+    const themeBg = isDark ? '#080B10' : '#F4F7FA';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', themeBg);
 

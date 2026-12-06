@@ -18,7 +18,7 @@ function fallbackMessageForHttpStatus(statusCode: number): string {
     case 400:
       return 'Invalid deposit submission. Please verify the address and amount.';
     case 401:
-      return 'Telegram session expired. Please reopen AUREVIX and try again.';
+      return 'Telegram session expired. Please reopen XEVION and try again.';
     case 403:
       return 'Deposit verification was denied for this account.';
     case 429:

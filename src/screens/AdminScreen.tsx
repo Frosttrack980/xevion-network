@@ -69,7 +69,7 @@ import {
   type NotificationCampaign,
 } from '@/lib/adminNotifications';
 import { isPlaceholderTonAddress } from '@/lib/config';
-import { AurevixLogo } from '@/components/Logo';
+import { XevionLogo } from '@/components/Logo';
 
 type AdminTab = 'overview' | 'users' | 'special-access' | 'bonus-spins' | 'deposits' | 'withdrawals' | 'transactions' | 'tasks' | 'task-completions' | 'referrals' | 'plans' | 'spins-management' | 'spins' | 'support' | 'notifications' | 'settings';
 
@@ -138,10 +138,10 @@ export function AdminScreen({ onExit }: { onExit: () => void }) {
       <div className="min-h-screen bg-navy-300 bg-gradient-animated flex flex-col items-center justify-center px-6">
         <div className="glass-card rounded-3xl p-8 w-full max-w-sm border-aurevix-electric/25 shadow-aurevix">
           <div className="flex items-center gap-3.5 mb-6">
-            <AurevixLogo size={40} />
+            <XevionLogo size={40} />
             <div>
               <h1 className="font-display text-xl font-bold text-white tracking-tight">Admin Panel</h1>
-              <p className="text-xs text-aurevix-silver">AUREVIX Control Center</p>
+              <p className="text-xs text-aurevix-silver">XEVION Control Center</p>
             </div>
           </div>
 
@@ -237,8 +237,8 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
       <div className="sticky top-0 z-40 bg-navy-200/95 backdrop-blur-xl border-b border-aurevix-electric/20">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <AurevixLogo size={32} />
-            <span className="font-display text-sm font-bold text-white tracking-tight">AUREVIX Admin</span>
+            <XevionLogo size={32} />
+            <span className="font-display text-sm font-bold text-white tracking-tight">XEVION Admin</span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -867,7 +867,7 @@ function AdminSettingsTab() {
           <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200">
             <AlertTriangle size={16} className="mt-0.5 flex-shrink-0 text-red-400" />
             <span>
-              The active deposit receiving address is an unconfigured placeholder or legacy address. Deposits are blocked in the app until you activate a valid AUREVIX TON wallet address below.
+              The active deposit receiving address is an unconfigured placeholder or legacy address. Deposits are blocked in the app until you activate a valid XEVION TON wallet address below.
             </span>
           </div>
         )}
@@ -1796,7 +1796,7 @@ function AdminSettingsTab() {
         {channelVerificationType === 'channel_join' && (
           <>
             <label className="mb-1 block text-[11px] text-gray-500">Channel username</label>
-            <input value={channelUsername} onChange={event => setChannelUsername(event.target.value)} placeholder="AurevixOfficial" className="mb-3 w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60" />
+            <input value={channelUsername} onChange={event => setChannelUsername(event.target.value)} placeholder="XevionNetwork" className="mb-3 w-full rounded-xl border border-white/10 bg-navy-50 px-3 py-2.5 text-sm text-white outline-none focus:border-aurevix-electric/60" />
           </>
         )}
         <label className="mb-1 block text-[11px] text-gray-500">Channel ID</label>
@@ -4564,7 +4564,7 @@ function TasksTab() {
                 value={newTitle}
                 onChange={(event) => { setNewTitle(event.target.value); setCreateError(null); }}
                 maxLength={120}
-                placeholder="Join AUREVIX Official Channel"
+                placeholder="Join XEVION Official Channel"
                 className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
               />
               <label className="text-xs text-gray-400 mb-1 block">Description</label>
@@ -4682,7 +4682,7 @@ function TasksTab() {
                       <input
                         value={newChannelUsername}
                         onChange={(event) => setNewChannelUsername(event.target.value)}
-                        placeholder="AurevixOfficial"
+                        placeholder="XevionNetwork"
                         className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-3 focus:border-aurevix-electric/60 focus:outline-none"
                       />
                     </>
@@ -4854,7 +4854,7 @@ function TasksTab() {
                       <input
                         value={editChannelUsername}
                         onChange={(event) => setEditChannelUsername(event.target.value)}
-                        placeholder="AurevixOfficial"
+                        placeholder="XevionNetwork"
                         className="w-full bg-navy-50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white mb-2 focus:border-aurevix-electric/60 focus:outline-none"
                       />
                     </>

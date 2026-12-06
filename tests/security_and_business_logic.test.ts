@@ -1802,15 +1802,15 @@ describe('TON deposit fixes (validation, error classification, retries, and admi
 });
 
 describe('Pre-launch remediation invariants & regression suite', () => {
-  test('public/tonconnect-manifest.json preserves https://aurevix.app identity and Cloudflare Pages iconUrl', async () => {
+  test('public/tonconnect-manifest.json preserves https://xevion.network identity and Cloudflare Pages iconUrl', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
     const raw = fs.readFileSync(path.join(process.cwd(), 'public/tonconnect-manifest.json'), 'utf8');
     const manifest = JSON.parse(raw) as { url?: string; name?: string; iconUrl?: string };
 
-    expect(manifest.url).toBe('https://aurevix.app');
-    expect(manifest.name).toBe('AUREVIX');
-    expect(manifest.iconUrl).toBe('https://aurevix-app.pages.dev/tonconnect-icon.png');
+    expect(manifest.url).toBe('https://xevion.network');
+    expect(manifest.name).toBe('XEVION');
+    expect(manifest.iconUrl).toBe('https://xevion-network.pages.dev/xevion-icon.svg');
   });
 
   test('migration 20261206000000 accrues mining before plan upgrade, enforces upgrade-only tier check, and preserves idempotency', async () => {
@@ -3749,7 +3749,7 @@ describe('Dynamic FAQ Mining Plans answer', () => {
 
     const enText = formatFaqMiningPlansAnswer(plans, 'en', 'Loading...', 'Unavailable');
     expect(enText).toBe(
-      'AUREVIX offers three plans, each with a daily return rate and a fixed AVX-per-day output. ' +
+      'XEVION offers three plans, each with a daily return rate and a fixed AVX-per-day output. ' +
       'Free Plan costs 0 TON and outputs 0.05 AVX/day at 5%. ' +
       'Starter costs 5 TON, 0.30 AVX/day at 6%. ' +
       'Gold Boost 75 TON, 12.00 AVX/day at 8.25%.',
@@ -3758,7 +3758,7 @@ describe('Dynamic FAQ Mining Plans answer', () => {
 
     const ruText = formatFaqMiningPlansAnswer(plans, 'ru', 'Загрузка...', 'Недоступно');
     expect(ruText).toBe(
-      'AUREVIX предлагает три тарифа, каждый со своей дневной доходностью и фиксированным выходом AVX в день. ' +
+      'XEVION предлагает три тарифа, каждый со своей дневной доходностью и фиксированным выходом AVX в день. ' +
       'Бесплатный тариф: 0 TON, 0.05 AVX/день, 5%. ' +
       'Starter: 5 TON, 0.30 AVX/день, 6%. ' +
       'Gold Boost: 75 TON, 12.00 AVX/день, 8.25%.',
@@ -3767,7 +3767,7 @@ describe('Dynamic FAQ Mining Plans answer', () => {
 
     const esText = formatFaqMiningPlansAnswer(plans, 'es', 'Cargando...', 'No disponible');
     expect(esText).toBe(
-      'AUREVIX ofrece tres planes, cada uno con una tasa de retorno diario y una producción fija de AVX por día. ' +
+      'XEVION ofrece tres planes, cada uno con una tasa de retorno diario y una producción fija de AVX por día. ' +
       'Plan Gratis: 0 TON, 0.05 AVX/día, 5%. ' +
       'Starter: 5 TON, 0.30 AVX/día, 6%. ' +
       'Gold Boost: 75 TON, 12.00 AVX/día, 8.25%.',
@@ -5552,7 +5552,7 @@ describe('12-Language AUREVIX i18n System & Dynamic Localization', () => {
         expect(freeName).not.toBe('Free Plan');
         expect(getPlanDescription('Starter cloud mining', code)).not.toBe('Starter cloud mining');
         expect(getPlanDescription('Basic auto-mining for all members', code)).not.toBe('Basic auto-mining for all members');
-        expect(translateTaskText({ title: 'Join AUREVIX Announcements', description: 'Stay updated with official AUREVIX news' }, t).title).not.toBe('Join AUREVIX Announcements');
+        expect(translateTaskText({ title: 'Join XEVION Announcements', description: 'Stay updated with official XEVION news' }, t).title).not.toBe('Join XEVION Announcements');
         expect(translateApiError('Insufficient AVX balance', t)).not.toBe('Insufficient AVX balance');
         expect(translateTransactionType('withdraw', t)).not.toBe('Withdraw');
         expect(translateTransactionType('deposit', t).trim().length).toBeGreaterThan(0);
@@ -5586,7 +5586,7 @@ describe('12-Language AUREVIX i18n System & Dynamic Localization', () => {
 
       expect(t.wd_chat_paid_3).toContain('{txHash}');
       expect(translateApiError('Request could not be completed', t)).toBe(t.err_load_failed);
-      expect(translateApiError('Open AUREVIX in Telegram to continue.', t)).toBe(t.err_telegram_feature);
+      expect(translateApiError('Open XEVION in Telegram to continue.', t)).toBe(t.err_telegram_feature);
       expect(translateApiError('Telegram session is invalid or expired', t)).toBe(t.wd_err_identity);
       expect(translateApiError('Telegram verification service is unavailable', t)).toBe(t.err_verification_unavailable);
       expect(translateApiError('Telegram account could not be verified', t)).toBe(t.verification_failed);
@@ -5672,7 +5672,7 @@ describe('12-Language AUREVIX i18n System & Dynamic Localization', () => {
     );
     expect(faqTranslations.en[16].q).toBe('What are tasks?');
     expect(faqTranslations.en[16].a).toBe(
-      'Tasks are activities published by AUREVIX, such as joining our official channel @AurevixEarn or completing a social action. Open the Tasks section to view available tasks, follow the provided link when required, and claim the displayed AVX or TON reward. Channel-join tasks are verified automatically, so you must actually join the channel before the reward can be credited. Once completed, a task is marked as completed and cannot be claimed again.',
+      'Tasks are activities published by XEVION, such as joining our official channel @XevionNetwork or completing a social action. Open the Tasks section to view available tasks, follow the provided link when required, and claim the displayed AVX or TON reward. Channel-join tasks are verified automatically, so you must actually join the channel before the reward can be credited. Once completed, a task is marked as completed and cannot be claimed again.',
     );
 
     const removedWalletSwapPhrases = [
@@ -5701,7 +5701,7 @@ describe('12-Language AUREVIX i18n System & Dynamic Localization', () => {
         expect(walletFaq.a.toLowerCase()).not.toContain(phrase.toLowerCase());
       }
 
-      expect(tasksFaq.a).toContain('@AurevixEarn');
+      expect(tasksFaq.a).toContain('@XevionNetwork');
       expect(tasksFaq.a).toContain('AVX');
       expect(tasksFaq.a).toContain('TON');
     }
@@ -5762,7 +5762,7 @@ describe('Final production-readiness audit invariants', () => {
       const localizedDeposit = translateTransactionDescription('Verified TON deposit', t, code);
       const localizedPlan = translateTransactionDescription('Mining plan purchase: Gold', t, code);
       const localizedRefTx = translateTransactionDescription('15% referral bonus from deposit', t, code);
-      const localizedTaskTx = translateTransactionDescription('Task: Follow AUREVIX on X', t, code);
+      const localizedTaskTx = translateTransactionDescription('Task: Follow XEVION on X', t, code);
       const localizedSwap1 = translateTransactionDescription('Swap AVX->TON', t, code);
       const localizedSwap2 = translateTransactionDescription('Swap TON->AVX', t, code);
       const localizedDailyTx = translateTransactionDescription('Daily reward - Day 3', t, code);
@@ -5784,7 +5784,7 @@ describe('Final production-readiness audit invariants', () => {
       );
       const localizedSupportBody = translateNotificationMessage(
         '💬 New Support Reply',
-        'The AUREVIX Support Team has replied to your message.',
+        'The XEVION Support Team has replied to your message.',
         t,
         code,
       );
@@ -5797,7 +5797,7 @@ describe('Final production-readiness audit invariants', () => {
         expect(localizedDeposit).not.toBe('Verified TON deposit');
         expect(localizedPlan).not.toBe('Mining plan purchase: Gold');
         expect(localizedRefTx).not.toBe('15% referral bonus from deposit');
-        expect(localizedTaskTx).not.toBe('Task: Follow AUREVIX on X');
+        expect(localizedTaskTx).not.toBe('Task: Follow XEVION on X');
         expect(localizedSwap1).not.toBe('Swap AVX->TON');
         expect(localizedSwap2).not.toBe('Swap TON->AVX');
         expect(localizedDailyTx).not.toBe('Daily reward - Day 3');
@@ -5806,7 +5806,7 @@ describe('Final production-readiness audit invariants', () => {
         expect(localizedWdTitle).not.toBe('Withdrawal Request Received');
         expect(localizedDepositBody).not.toContain('has been verified on the TON blockchain');
         expect(localizedRefBody).not.toContain('made an eligible deposit');
-        expect(localizedSupportBody).not.toBe('The AUREVIX Support Team has replied to your message.');
+        expect(localizedSupportBody).not.toBe('The XEVION Support Team has replied to your message.');
       }
     }
   });
@@ -5816,8 +5816,8 @@ describe('Final production-readiness audit invariants', () => {
     const path = await import('node:path');
     const telegramSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/telegram.ts'), 'utf8');
     expect(telegramSrc).not.toContain('#0a0e27');
-    expect(telegramSrc).toContain('#F3F6FB');
-    expect(telegramSrc).toContain('#101B30');
+    expect(telegramSrc).toContain('#F4F7FA');
+    expect(telegramSrc).toContain('#080B10');
   });
 
   test('ALREADY_PROCESSING deposits return pending without HTTP 500 or failed monitor retries while preserving legitimate pending retries', () => {

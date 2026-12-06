@@ -16,7 +16,7 @@ import { computeSwapQuote, DEFAULT_SWAP_SETTINGS, normalizeSwapSettings } from '
 import { miningClaimProfilePatch, miningClaimRate, walletMutationProfilePatch, type MiningClaimResult, type WalletMutationResult } from './miningHelpers';
 
 const DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
-const DEMO_ACTION_ERROR = 'Open AUREVIX in Telegram to use this feature.';
+const DEMO_ACTION_ERROR = 'Open XEVION in Telegram to use this feature.';
 const REFERRAL_KEY = 'aurevix_referral_code';
 
 const FAST_REQUEST_TIMEOUT_MS = 12_000;
@@ -155,8 +155,8 @@ function getDemoPlans(): InvestmentPlan[] {
 
 function getDemoTasks(): Task[] {
   return [
-    { id: 'task-1', title: 'Join AUREVIX Announcements', description: 'Stay updated with official AUREVIX news', reward: 0.5, reward_currency: 'AVX', action_url: getOfficialChannelUrl() || null, icon: 'send', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 1 },
-    { id: 'task-2', title: 'Follow AUREVIX on X', description: 'Follow our official X account', reward: 0.3, reward_currency: 'AVX', action_url: 'https://x.com', icon: 'twitter', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 2 },
+    { id: 'task-1', title: 'Join XEVION Announcements', description: 'Stay updated with official XEVION news', reward: 0.5, reward_currency: 'AVX', action_url: getOfficialChannelUrl() || null, icon: 'send', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 1 },
+    { id: 'task-2', title: 'Follow XEVION on X', description: 'Follow our official X account', reward: 0.3, reward_currency: 'AVX', action_url: 'https://x.com', icon: 'twitter', is_active: true, verification_type: null, verification_channel_id: null, verification_channel_username: null, verification_requirement: null, sort_order: 2 },
   ];
 }
 
@@ -168,7 +168,7 @@ async function invokePublicCatalog<T extends Record<string, unknown>>(
 ): Promise<{ data: T | null; error: string | null }> {
   const initData = getInitData();
   if (!initData) {
-    return { data: null, error: 'Open AUREVIX in Telegram to continue.' };
+    return { data: null, error: 'Open XEVION in Telegram to continue.' };
   }
   const cacheKey = extra?.planId ? `${resource}:${extra.planId}` : resource;
   const result = await catalogCache.run(
@@ -276,7 +276,7 @@ export async function getOrCreateProfile(): Promise<Profile | null> {
   initTelegram();
   const initData = getInitData();
   if (!isInsideTelegram()) return getDemoProfile();
-  if (!initData) throw new Error('Telegram session data is missing. Open AUREVIX from the bot menu.');
+  if (!initData) throw new Error('Telegram session data is missing. Open XEVION from the bot menu.');
 
   const tgUser = getTGUser();
 
@@ -368,7 +368,7 @@ export async function getOrCreateProfile(): Promise<Profile | null> {
   // New Telegram users have their profile created server-side by verify-auth
   // (profiles INSERT is no longer granted to anon/authenticated). If verify-auth
   // could not create it, we cannot proceed.
-  throw new Error('Could not create your profile. Please reopen AUREVIX from Telegram and try again.');
+  throw new Error('Could not create your profile. Please reopen XEVION from Telegram and try again.');
 }
 
 let resumeTimeZoneSyncInFlight: Promise<string | null> | null = null;
@@ -436,7 +436,7 @@ export async function fetchNotifications(profileId: string): Promise<{ data: Not
       data: [{
         id: 'demo-welcome-notification',
         profile_id: profileId,
-        title: 'Welcome to AUREVIX',
+        title: 'Welcome to XEVION',
         message: 'Your notifications will appear here. Stay tuned for rewards, updates, and account activity.',
         type: 'info',
         delivery_channel: 'both',
@@ -1043,7 +1043,7 @@ export async function submitDeposit(
   if (!txHash) return { error: 'Transaction hash required' };
 
   const initData = getInitData();
-  if (!initData) return { error: 'Open AUREVIX in Telegram to submit a deposit.' };
+  if (!initData) return { error: 'Open XEVION in Telegram to submit a deposit.' };
 
   savePendingDepositSubmission({
     profileId,
@@ -1120,7 +1120,7 @@ export async function fetchInvestmentPlanById(
 
 export async function fetchDepositSettingsResult(): Promise<{ data: DepositSettings | null; error: string | null }> {
   if (isDemoMode()) {
-    return { data: { id: 1, ton_receiving_address: 'REPLACE_WITH_AUREVIX_TON_ADDRESS' }, error: null };
+    return { data: { id: 1, ton_receiving_address: 'REPLACE_WITH_XEVION_TON_ADDRESS' }, error: null };
   }
   const { data, error } = await invokePublicCatalog<{ item?: DepositSettings | null }>(
     'deposit_settings',

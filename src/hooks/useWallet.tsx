@@ -30,7 +30,10 @@ type WalletContextValue = {
 
 const WalletContext = createContext<WalletContextValue | null>(null);
 
-const OFFICIAL_MANIFEST_URL = 'https://aurevix-app.pages.dev/tonconnect-manifest.json';
+const OFFICIAL_MANIFEST_URL =
+  typeof window !== 'undefined'
+    ? `${window.location.origin}/tonconnect-manifest.json`
+    : 'https://xevion-network.pages.dev/tonconnect-manifest.json';
 const MANIFEST_URL = APP_CONFIG.tonConnectManifestUrl || OFFICIAL_MANIFEST_URL;
 const WALLETS_LIST_URL = 'https://config.ton.org/wallets-v2.json';
 const STAGING_WALLETS_LIST_URL =

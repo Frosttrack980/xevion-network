@@ -8,17 +8,35 @@ import { translateTransactionDescription, translateTransactionStatus, translateT
 import { haptic } from '@/lib/telegram';
 import { useSound } from '@/hooks/useSound';
 import type { SwapTransaction, Transaction, WithdrawalRequest } from '@/lib/supabase';
-import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Gift, Users, Target, Trophy, Pickaxe, Wallet } from 'lucide-react';
+import {
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowUpFromLine,
+  ArrowUpRight,
+  Gift,
+  Network,
+  Target,
+  Trophy,
+  Cpu,
+  Wallet,
+  Flame,
+  ChevronRight,
+} from 'lucide-react';
 import type { Screen } from '@/components/BottomNav';
 import { PageShell } from '@/components/PageShell';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
+import { getXevionCopy } from '@/lib/xevionCopy';
+import { VaultAllocationBar } from '@/components/xevion/VaultAllocationBar';
+
+type VaultTab = 'balances' | 'operations' | 'ledger';
 
 const typeIcons: Record<string, typeof Gift> = {
-  deposit: ArrowDownToLine,
-  withdraw: ArrowUpFromLine,
-  mining: Pickaxe,
-  referral: Users,
-  daily: Gift,
+  deposit: ArrowDownLeft,
+  withdraw: ArrowUpRight,
+  mining: Cpu,
+  referral: Network,
+  daily: Flame,
   spin: Trophy,
   task: Target,
   plan: Wallet,
@@ -42,6 +60,8 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
   const { connected } = useWallet();
   const { t, lang } = useLanguage();
   const { play } = useSound();
+  const copy = getXevionCopy(lang);
+  const [activeTab, setActiveTab] = useState<VaultTab>('balances');
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [swapHistory, setSwapHistory] = useState<SwapTransaction[]>([]);
   const [withdrawalRequests, setWithdrawalRequests] = useState<WithdrawalRequest[]>([]);
@@ -96,6 +116,13 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
     };
   }, [profile?.id, profile?.tg_id, isActive]);
 
+  const liveBalance = useLiveCounter(
+    profile?.balance ?? 0,
+    miningRate,
+    Boolean(profile && connected),
+    profile?.last_mine_at,
+    true,
+  );
   const liveTotalMined = useLiveCounter(
     profile?.total_mined ?? 0,
     miningRate,
@@ -123,6 +150,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
       candidate.created_at,
     ].join('|') === transactionKey);
   });
+
   const withdrawalTransactions: Transaction[] = withdrawalRequests.map((request) => ({
     id: `withdrawal-${request.id}`,
     profile_id: request.profile_id,
@@ -135,6 +163,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
     token: request.token,
     admin_note: request.admin_note,
   }));
+
   const swapTransactions: Transaction[] = swapHistory.map((swap) => {
     const fromToken = swap.direction === 'mnx_to_ton' ? 'AVX' : 'TON';
     const toToken = swap.direction === 'mnx_to_ton' ? 'TON' : 'AVX';
@@ -153,11 +182,12 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
       admin_note: null,
     };
   });
+
   const nonWithdrawalTransactions = uniqueTransactions.filter((transaction) => transaction.type !== 'withdraw' && transaction.type !== 'swap');
   const displayTransactions = [...nonWithdrawalTransactions, ...swapTransactions, ...withdrawalTransactions].sort(
     (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
   );
-  const filtered = filter === 'all' ? displayTransactions : displayTransactions.filter((t) => t.type === filter);
+  const filtered = filter === 'all' ? displayTransactions : displayTransactions.filter((item) => item.type === filter);
   const liveMiningAccrual = Math.max(liveTotalMined - profile.total_mined, 0);
   const nonMiningEarnings = loading ? null : nonWithdrawalTransactions
     .filter((transaction) => (
@@ -177,75 +207,31 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
 
   const filters = ['all', 'mining', 'deposit', 'plan', 'swap', 'withdraw', 'referral', 'daily', 'spin', 'task'];
 
-  return (
-    <PageShell>
-      <h1 className="text-2xl font-bold gradient-text mb-6">{t.earnings_title}</h1>
-
-      {/* Summary Cards */}
-      <div className="grid grid-cols-2 gap-3 mb-4">
-        <div className="glass-card rounded-2xl p-4 min-w-0 overflow-hidden">
-          <ArrowDownToLine size={20} className="text-emerald-400 mb-2" />
-          <p className="text-base sm:text-lg font-bold text-white tabular-nums break-words">{totalEarnings === null ? '…' : `${formatBalance(totalEarnings)} AVX`}</p>
-          <p className="text-[11px] text-gray-500 truncate">{t.total_earned}</p>
+  const renderLedgerList = (rows: Transaction[]) => {
+    if (loading) {
+      return (
+        <div className="py-10 text-center border-y xvn-hairline-border">
+          <p className="text-sm text-gray-500">{t.loading_transactions}</p>
         </div>
-        <div className="glass-card-cyan rounded-2xl p-4 min-w-0 overflow-hidden">
-          <ArrowUpFromLine size={20} className="text-aurevix-sky mb-2" />
-          <p className="text-base sm:text-lg font-bold text-white tabular-nums break-words">{totalWithdrawals === null ? '…' : `${formatBalance(totalWithdrawals)} TON`}</p>
-          <p className="text-[11px] text-gray-500 truncate">{t.withdrawn}</p>
+      );
+    }
+    if (error) {
+      return (
+        <div className="py-10 text-center border-y xvn-hairline-border">
+          <p className="text-sm text-red-400">{t.failed_load}</p>
         </div>
-      </div>
-
-      {/* Action buttons */}
-      <div className="grid grid-cols-2 gap-3 mb-6">
-        <button
-          onClick={() => { haptic('medium'); play('tap'); onNavigate('deposit'); }}
-          className="min-w-0 px-3 py-3 rounded-xl btn-aurevix-primary font-semibold text-sm btn-press flex items-center justify-center gap-2"
-        >
-          <ArrowDownToLine size={16} className="shrink-0" /> <span className="truncate">{t.deposit}</span>
-        </button>
-        <button
-          onClick={() => { haptic('medium'); play('tap'); onNavigate('withdraw'); }}
-          className="min-w-0 px-3 py-3 rounded-xl btn-aurevix-primary font-semibold text-sm btn-press flex items-center justify-center gap-2"
-        >
-          <ArrowUpFromLine size={16} className="shrink-0" /> <span className="truncate">{t.withdraw}</span>
-        </button>
-      </div>
-
-      {/* Filter Tabs */}
-      <div className="flex gap-2 overflow-x-auto no-scrollbar mb-4">
-        {filters.map((f) => (
-          <button
-            key={f}
-            onClick={() => { haptic('light'); play('tap'); setFilter(f); }}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-              filter === f
-                ? 'bg-aurevix-electric/20 text-aurevix-sky border border-aurevix-electric/40'
-                : 'bg-navy-100/70 text-gray-400 border border-aurevix-silver/10 hover:text-aurevix-silver'
-            }`}
-          >
-            {translateTransactionType(f, t)}
-          </button>
-        ))}
-      </div>
-
-      {/* Transaction List */}
-      <div className="space-y-2">
-        {loading && (
-          <div className="glass-card rounded-xl p-6 text-center">
-            <p className="text-sm text-gray-500">{t.loading_transactions}</p>
-          </div>
-        )}
-        {error && (
-          <div className="glass-card rounded-xl p-6 text-center">
-            <p className="text-sm text-red-400">{t.failed_load}</p>
-          </div>
-        )}
-        {!loading && !error && filtered.length === 0 && (
-          <div className="glass-card rounded-xl p-6 text-center">
-            <p className="text-sm text-gray-500">{t.no_transactions_found}</p>
-          </div>
-        )}
-        {filtered.map((tx) => {
+      );
+    }
+    if (rows.length === 0) {
+      return (
+        <div className="py-10 text-center border-y xvn-hairline-border">
+          <p className="text-sm text-gray-500">{t.no_transactions_found}</p>
+        </div>
+      );
+    }
+    return (
+      <div className="xvn-divide-hairline border-y xvn-hairline-border">
+        {rows.map((tx) => {
           const Icon = typeIcons[tx.type] || Gift;
           const color = typeColors[tx.type] || 'text-gray-400';
           const swap = tx.type === 'swap'
@@ -255,26 +241,21 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
           if (swap) {
             const fromToken = swap.direction === 'mnx_to_ton' ? 'AVX' : 'TON';
             const toToken = swap.direction === 'mnx_to_ton' ? 'TON' : 'AVX';
-            const fromColor = 'text-white';
-            const toColor = 'text-white';
-
             return (
-              <div key={tx.id} className="glass-card flex min-w-0 items-start gap-3 rounded-xl p-3 sm:gap-4 sm:p-4">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-navy-100/80 border border-aurevix-silver/15">
-                  <Icon size={18} className={color} />
-                </div>
+              <div key={tx.id} className="flex min-w-0 items-start gap-3 py-3.5 sm:gap-4">
+                <Icon size={17} className={`${color} mt-0.5 shrink-0`} />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-white">{t.tx_type_swap}</p>
                   <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 text-[11px] font-semibold tabular-nums sm:text-[12px]">
-                    <span className={`min-w-0 truncate ${fromColor}`}>
+                    <span className="min-w-0 truncate text-white">
                       {formatBalance(Number(swap.amount_in))} {fromToken}
                     </span>
                     <span className="shrink-0 text-white" aria-hidden="true">→</span>
-                    <span className={`min-w-0 truncate ${toColor}`}>
+                    <span className="min-w-0 truncate text-white">
                       {formatBalance(Number(swap.amount_out))} {toToken}
                     </span>
                   </div>
-                  <div className="mt-1 flex min-w-0 items-center gap-2 text-[10px] text-gray-600">
+                  <div className="mt-1 flex min-w-0 items-center gap-2 text-[10px] text-gray-500">
                     <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{formatDateTime(tx.created_at, lang)}</span>
                     {tx.status !== 'completed' && <span className="shrink-0 text-red-400">{translateTransactionStatus(tx.status, t)}</span>}
                   </div>
@@ -293,28 +274,26 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
             : null;
 
           return (
-            <div key={tx.id} className="glass-card rounded-xl p-3 flex items-center justify-between gap-3 min-w-0">
+            <div key={tx.id} className="py-3.5 flex items-center justify-between gap-3 min-w-0">
               <div className="flex items-center gap-3 min-w-0 flex-1">
-                <div className="w-10 h-10 rounded-xl bg-navy-100/80 border border-aurevix-silver/15 flex items-center justify-center shrink-0">
-                  <Icon size={18} className={color} />
-                </div>
+                <Icon size={17} className={`${color} shrink-0`} />
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-white">{translateTransactionType(tx.type, t)}</p>
-                  <p className="text-[10px] text-gray-500 break-words">
+                  <p className="text-sm font-medium text-white truncate">{translateTransactionType(tx.type, t)}</p>
+                  <p className="text-[11px] text-gray-500 break-words">
                     {translateTransactionDescription(
-                      tx.description ? tx.description.replace(/\bMNX\b/g, 'AVX').replace(/\bMintrix\b/gi, 'AUREVIX') : '',
+                      tx.description ? tx.description.replace(/\bMNX\b/g, 'AVX').replace(/\bMintrix\b/gi, 'XEVION') : '',
                       t,
                       lang,
                       tx.type,
-                    )} - {formatDateTime(tx.created_at, lang)}
+                    )} · {formatDateTime(tx.created_at, lang)}
                   </p>
                   {tx.status !== 'completed' && (
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded mt-0.5 inline-block ${
-                      tx.status === 'pending' ? 'bg-amber-500/15 text-amber-400'
-                      : tx.status === 'approved' ? 'bg-aurevix-electric/15 text-aurevix-sky'
-                      : tx.status === 'paid' ? 'bg-emerald-500/15 text-emerald-400'
-                      : tx.status === 'rejected' || tx.status === 'failed' ? 'bg-red-500/15 text-red-400'
-                      : 'bg-gray-500/20 text-gray-400'
+                    <span className={`text-[10px] font-semibold mt-0.5 inline-block ${
+                      tx.status === 'pending' ? 'text-amber-400'
+                      : tx.status === 'approved' ? 'text-aurevix-sky'
+                      : tx.status === 'paid' ? 'text-emerald-400'
+                      : tx.status === 'rejected' || tx.status === 'failed' ? 'text-red-400'
+                      : 'text-gray-400'
                     }`}>
                       {translateTransactionStatus(tx.status, t)}
                     </span>
@@ -328,6 +307,187 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
           );
         })}
       </div>
+    );
+  };
+
+  return (
+    <PageShell>
+      <ScreenHeader kicker={copy.cmd_treasury_label} title={copy.vault_title} subtitle={copy.vault_sub} />
+
+      {/* Open Atelier Split Dual-Asset Balance Header */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x xvn-hairline-border pb-5">
+        <div className="pb-4 sm:pb-0 sm:pr-6 min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-gray-400 mb-1.5">
+            AVX {t.total_balance}
+          </p>
+          <p className="font-display text-3xl sm:text-[2.15rem] font-extrabold text-white tabular-nums break-all leading-tight">
+            {formatBalance(liveBalance)} <span className="text-sm font-bold text-aurevix-sky">AVX</span>
+          </p>
+        </div>
+        <div className="pt-4 sm:pt-0 sm:pl-6 min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-gray-400 mb-1.5">
+            {t.ton_balance}
+          </p>
+          <p className="font-display text-3xl sm:text-[2.15rem] font-extrabold text-aurevix-sky tabular-nums break-all leading-tight">
+            {formatBalance(profile.ton_balance)} <span className="text-sm font-bold text-gray-400">TON</span>
+          </p>
+        </div>
+      </section>
+
+      <VaultAllocationBar
+        avxBalance={liveBalance}
+        tonBalance={profile.ton_balance}
+        totalEarned={totalEarnings}
+        totalWithdrawn={totalWithdrawals}
+        earnedLabel={t.total_earned}
+        withdrawnLabel={t.withdrawn}
+      />
+
+      {/* Treasury Rail Actions */}
+      <div className="grid grid-cols-3 gap-2.5 py-5">
+        <button
+          type="button"
+          onClick={() => { haptic('medium'); play('tap'); onNavigate('deposit'); }}
+          className="min-w-0 min-h-[46px] px-3 py-2.5 rounded-xl btn-aurevix-primary font-semibold text-xs btn-press flex items-center justify-center gap-1.5"
+        >
+          <ArrowDownLeft size={15} className="shrink-0" />
+          <span className="truncate">{copy.vault_fund}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => { haptic('medium'); play('tap'); onNavigate('swap'); }}
+          className="min-w-0 min-h-[46px] px-3 py-2.5 rounded-xl border border-aurevix-silver/20 hover:border-aurevix-electric/45 font-semibold text-xs text-gray-200 btn-press flex items-center justify-center gap-1.5"
+        >
+          <ArrowLeftRight size={15} className="text-aurevix-sky shrink-0" />
+          <span className="truncate">{copy.vault_convert}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => { haptic('medium'); play('tap'); onNavigate('withdraw'); }}
+          className="min-w-0 min-h-[46px] px-3 py-2.5 rounded-xl border border-aurevix-silver/20 hover:border-aurevix-electric/45 font-semibold text-xs text-gray-200 btn-press flex items-center justify-center gap-1.5"
+        >
+          <ArrowUpFromLine size={15} className="text-aurevix-sky shrink-0" />
+          <span className="truncate">{copy.vault_transfer}</span>
+        </button>
+      </div>
+
+      {/* Underline Workspace View Selector */}
+      <nav className="flex items-center gap-6 border-b xvn-hairline-border mb-5" role="tablist" aria-label={copy.vault_title}>
+        {([
+          { id: 'balances' as const, label: t.recent_activity },
+          { id: 'ledger' as const, label: copy.vault_tab_ledger },
+          { id: 'operations' as const, label: copy.vault_tab_actions },
+        ]).map((tab) => {
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => { haptic('light'); play('tap'); setActiveTab(tab.id); }}
+              className={`relative min-h-[44px] py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
+                selected ? 'text-aurevix-sky' : 'text-gray-400 hover:text-gray-200'
+              }`}
+            >
+              {tab.label}
+              {selected && (
+                <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-aurevix-electric" />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {activeTab === 'balances' && (
+        <div>
+          <div className="flex items-center justify-between gap-3 mb-2">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">{t.recent_activity}</h2>
+            <button
+              type="button"
+              onClick={() => { haptic('light'); play('tap'); setActiveTab('ledger'); }}
+              className="text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric"
+            >
+              {t.view_all}
+            </button>
+          </div>
+          {renderLedgerList(displayTransactions.slice(0, 6))}
+        </div>
+      )}
+
+      {activeTab === 'operations' && (
+        <div className="xvn-divide-hairline border-y xvn-hairline-border">
+          <VaultActionRow
+            icon={ArrowDownLeft}
+            title={copy.vault_fund}
+            description={t.deposit_title}
+            onClick={() => { haptic('medium'); play('tap'); onNavigate('deposit'); }}
+          />
+          <VaultActionRow
+            icon={ArrowLeftRight}
+            title={copy.vault_convert}
+            description={t.swap_title}
+            onClick={() => { haptic('medium'); play('tap'); onNavigate('swap'); }}
+          />
+          <VaultActionRow
+            icon={ArrowUpRight}
+            title={copy.vault_transfer}
+            description={t.withdraw_title}
+            onClick={() => { haptic('medium'); play('tap'); onNavigate('withdraw'); }}
+          />
+        </div>
+      )}
+
+      {activeTab === 'ledger' && (
+        <div>
+          <div className="flex gap-2 overflow-x-auto no-scrollbar mb-4 pb-1">
+            {filters.map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => { haptic('light'); play('tap'); setFilter(f); }}
+                className={`min-h-[38px] px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors ${
+                  filter === f
+                    ? 'bg-aurevix-electric/20 text-aurevix-sky border-aurevix-electric/45'
+                    : 'border-aurevix-silver/15 text-gray-400 hover:text-aurevix-silver'
+                }`}
+              >
+                {translateTransactionType(f, t)}
+              </button>
+            ))}
+          </div>
+          {renderLedgerList(filtered)}
+        </div>
+      )}
     </PageShell>
+  );
+}
+
+function VaultActionRow({
+  icon: Icon,
+  title,
+  description,
+  onClick,
+}: {
+  icon: typeof ArrowDownLeft;
+  title: string;
+  description: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full py-4 text-left flex items-center justify-between gap-4 hover:bg-aurevix-electric/[0.04] transition-colors btn-press"
+    >
+      <div className="flex items-center gap-3.5 min-w-0">
+        <Icon size={20} className="text-aurevix-sky shrink-0" />
+        <div className="min-w-0">
+          <p className="font-display text-base font-bold text-white truncate">{title}</p>
+          <p className="text-xs text-gray-400 truncate mt-0.5">{description}</p>
+        </div>
+      </div>
+      <ChevronRight size={17} className="text-gray-500 shrink-0" />
+    </button>
   );
 }

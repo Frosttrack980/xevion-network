@@ -9,17 +9,18 @@ import { translateApiError, translateTransactionDescription, translateTransactio
 import { haptic } from '@/lib/telegram';
 import { fetchNotifications, fetchTransactions, fetchInvestmentPlanById } from '@/lib/api';
 import { useSound } from '@/hooks/useSound';
-import { AurevixLogo } from '@/components/Logo';
+import { XevionLogo } from '@/components/Logo';
 import { resolveWalletErrorMessage } from '@/lib/walletHelpers';
+import { getXevionCopy } from '@/lib/xevionCopy';
+import { computeXevionProgression } from '@/lib/xevionProgression';
 import {
-  Pickaxe,
+  Cpu,
   Gift,
-  Users,
+  Network,
   Trophy,
-  TrendingUp,
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  ArrowDownUp,
+  ArrowDownLeft,
+  ArrowUpRight,
+  ArrowRightLeft,
   Settings,
   Bell,
   ChevronRight,
@@ -27,9 +28,12 @@ import {
   HelpCircle,
   HeadphonesIcon,
   Flame,
-  Crown,
   Wallet,
   AlertCircle,
+  Activity,
+  Disc3,
+  Gamepad2,
+  Shield,
 } from 'lucide-react';
 import type { Screen } from '@/components/BottomNav';
 import { supabase } from '@/lib/supabase';
@@ -37,13 +41,12 @@ import { PageShell } from '@/components/PageShell';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
 import type { Transaction } from '@/lib/supabase';
 
-
 const transactionIcons: Record<string, typeof Gift> = {
-  deposit: ArrowDownToLine,
-  withdraw: ArrowUpFromLine,
-  mining: Pickaxe,
-  referral: Users,
-  daily: Gift,
+  deposit: ArrowDownLeft,
+  withdraw: ArrowUpRight,
+  mining: Cpu,
+  referral: Network,
+  daily: Flame,
   spin: Trophy,
   task: Target,
   plan: Wallet,
@@ -60,11 +63,24 @@ const transactionColors: Record<string, string> = {
   plan: 'text-aurevix-silver',
 };
 
+function isSameUtcDay(iso: string | null | undefined): boolean {
+  if (!iso) return false;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return false;
+  const now = new Date();
+  return (
+    date.getUTCFullYear() === now.getUTCFullYear() &&
+    date.getUTCMonth() === now.getUTCMonth() &&
+    date.getUTCDate() === now.getUTCDate()
+  );
+}
+
 export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (s: Screen) => void; isActive?: boolean }) {
   const { profile, miningRate, syncMiningRate } = useProfile();
   const { connected, connect, walletError } = useWallet();
   const { t, lang } = useLanguage();
   const { play } = useSound();
+  const copy = getXevionCopy(lang);
   const [recentTx, setRecentTx] = useState<Transaction[]>([]);
   const [planName, setPlanName] = useState(t.free);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
@@ -111,8 +127,6 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
 
     window.addEventListener('aurevix:notifications-changed', handleLocalNotificationChange);
 
-    // Realtime broadcast from admin actions (e.g. support reply/delete) for
-    // instant badge refresh without waiting for the next poll.
     const channel = supabase
       .channel(`dashboard-user-events:${profile.id}`)
       .on('broadcast', { event: 'notifications:changed' }, () => refreshUnread())
@@ -146,7 +160,6 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
       });
     };
 
-    // Poll recent activity only while Dashboard is active and tab is visible.
     refreshRecentActivity();
     const interval = window.setInterval(() => {
       if (document.visibilityState === 'visible') refreshRecentActivity();
@@ -164,230 +177,413 @@ export function DashboardScreen({ onNavigate, isActive = true }: { onNavigate: (
 
   if (!profile) return null;
 
-  const quickActions: { label: string; icon: typeof Pickaxe; screen: Screen; color: string }[] = [
-    { label: t.nav_mine, icon: Pickaxe, screen: 'mining', color: 'text-aurevix-electric' },
-    { label: t.daily_reward, icon: Gift, screen: 'rewards', color: 'text-aurevix-sky' },
-    { label: t.spin_title, icon: Trophy, screen: 'spin', color: 'text-amber-400' },
-    { label: t.nav_tasks, icon: Target, screen: 'tasks', color: 'text-emerald-400' },
-    { label: t.nav_friends, icon: Users, screen: 'referrals', color: 'text-indigo-400' },
-    { label: t.earnings_title, icon: TrendingUp, screen: 'earnings', color: 'text-aurevix-electric' },
-  ];
+  const operatorName = profile.first_name || (profile.username ? `@${profile.username}` : 'Operator');
+  const progression = computeXevionProgression(profile, { walletConnected: connected });
+  const dailyPulseClaimed = isSameUtcDay(profile.last_daily_claim);
+  const wheelSpunToday = isSameUtcDay(profile.last_spin_at);
 
   return (
     <PageShell>
-      {/* Header */}
-      <div className="flex items-center justify-between gap-3 mb-6">
+      {/* Bare Operator Header */}
+      <header className="flex items-center justify-between gap-3 pb-5 border-b xvn-hairline-border">
         <div className="flex items-center gap-3 min-w-0">
-          <AurevixLogo size={44} className="shrink-0" />
+          <XevionLogo size={38} className="shrink-0" />
           <div className="min-w-0">
-            <h1 className="text-xl font-bold gradient-text leading-tight">AUREVIX</h1>
-            <p className="text-[11px] text-gray-400 truncate">{profile.username ? `@${profile.username}` : profile.first_name}</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-aurevix-sky truncate">
+              {copy.cmd_kicker}
+            </p>
+            <h1 className="font-display text-lg sm:text-xl font-bold text-white leading-tight truncate">
+              {copy.cmd_welcome.replace('{name}', operatorName)}
+            </h1>
+            <p className="text-[11px] text-gray-400 truncate">
+              {profile.username ? `@${profile.username}` : `ID ${profile.tg_id}`}
+              {' · '}
+              {profile.total_deposited > 0 ? t.paid_member : t.free_member}
+            </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <button
+            type="button"
             onClick={() => { haptic('light'); play('tap'); onNavigate('notifications'); }}
-            className="relative p-2.5 rounded-xl glass-card btn-press"
+            className="relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-aurevix-electric/10 transition-colors btn-press"
             aria-label={t.notifications}
           >
-            <Bell size={20} className="text-aurevix-sky" />
+            <Bell size={19} className="text-aurevix-sky" />
             {unreadNotifications > 0 && (
-              <span className="text-on-accent absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-red-500 text-[9px] font-bold flex items-center justify-center">
+              <span className="text-on-accent absolute top-1.5 right-1.5 min-w-4 h-4 px-1 rounded-full bg-red-500 text-[9px] font-bold flex items-center justify-center tabular-nums">
                 {unreadNotifications > 99 ? '99+' : unreadNotifications}
               </span>
             )}
           </button>
           <button
+            type="button"
             onClick={() => { haptic('light'); play('tap'); onNavigate('settings'); }}
-            className="p-2.5 rounded-xl glass-card btn-press"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-aurevix-electric/10 transition-colors btn-press"
             aria-label={t.settings}
           >
-            <Settings size={20} className="text-aurevix-silver" />
+            <Settings size={19} className="text-aurevix-silver" />
           </button>
         </div>
-      </div>
+      </header>
 
-      <div className="lg:grid lg:grid-cols-5 lg:gap-5">
-      {/* Balance Card */}
-      <div className="glass-card-cyan rounded-3xl p-5 mb-5 lg:col-span-3 relative overflow-hidden">
-        <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-aurevix-electric/15 blur-3xl pointer-events-none" />
-        <div className="relative">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-2">
-            <p className="text-xs font-medium text-gray-400 min-w-0">{t.total_balance}</p>
-            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-aurevix-silver/70 shrink-0">{t.brand_tagline}</span>
-          </div>
-          <div className="mb-3.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 max-w-full">
-            <span className="numeric-display font-display text-[clamp(1.75rem,8vw,2.25rem)] leading-tight font-bold text-white glow-aurevix tabular-nums break-all">{formatBalance(displayBalance)}</span>
-            <span className="text-sm font-bold tracking-wider text-aurevix-sky flex-shrink-0">AVX</span>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
-            {connected ? (
-              <>
-                <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                  <span className="text-xs text-gray-400 tabular-nums leading-snug">{t.auto_mining_at} {formatMiningRate(miningRate)} {t.avx_per_hr}</span>
-                </div>
-                <span className="text-[10px] px-2.5 py-0.5 rounded-md bg-aurevix-electric/15 border border-aurevix-electric/30 text-aurevix-sky font-semibold shrink-0">{getPlanName(planName, lang)}</span>
-              </>
-            ) : (
-              <button
-                onClick={() => { haptic('medium'); play('tap'); connect(); }}
-                className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl btn-aurevix-primary font-semibold text-xs text-center leading-snug btn-press"
-              >
-                <Wallet size={14} className="shrink-0" />
-                <span className="min-w-0">{t.connect_wallet_to_mine}</span>
-              </button>
-            )}
-          </div>
-          {walletError && (
-            <div className="flex items-center gap-2 mb-3 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
-              <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
-              <p className="text-xs text-red-400 min-w-0 break-words">{translateApiError(resolveWalletErrorMessage(walletError, t.wallet_in_use), t)}</p>
-            </div>
-          )}
-
-          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-aurevix-silver/20 bg-navy-200/70 px-3.5 py-2.5">
-            <span className="text-xs text-gray-400">{t.ton_balance}</span>
-            <span className="text-sm font-bold text-aurevix-sky tabular-nums">{formatBalance(profile.ton_balance)} TON</span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              onClick={() => { haptic('medium'); play('tap'); onNavigate('deposit'); }}
-              className="min-w-0 flex items-center justify-center gap-1.5 rounded-xl btn-aurevix-primary px-2 py-2.5 text-xs font-semibold btn-press"
-            >
-              <ArrowDownToLine size={15} className="shrink-0" />
-              <span className="truncate">{t.deposit}</span>
-            </button>
-            <button
-              onClick={() => { haptic('medium'); play('tap'); onNavigate('swap'); }}
-              className="min-w-0 flex items-center justify-center gap-1.5 rounded-xl btn-aurevix-primary px-2 py-2.5 text-xs font-semibold btn-press"
-            >
-              <ArrowDownUp size={15} className="shrink-0" />
-              <span className="truncate">{t.swap_mnx_ton}</span>
-            </button>
-            <button
-              onClick={() => { haptic('medium'); play('tap'); onNavigate('withdraw'); }}
-              className="min-w-0 flex items-center justify-center gap-1.5 rounded-xl btn-aurevix-primary px-2 py-2.5 text-xs font-semibold btn-press"
-            >
-              <ArrowUpFromLine size={15} className="shrink-0" />
-              <span className="truncate">{t.withdraw}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Stats Row */}
-      <div className="grid grid-cols-3 gap-2.5 sm:gap-3 mb-5 lg:col-span-2 lg:self-start">
-        <div className="glass-card rounded-2xl px-2.5 py-3.5 sm:p-3.5 text-center min-w-0 overflow-hidden">
-          <Pickaxe size={18} className="text-aurevix-electric mx-auto mb-1.5" />
-          <p className="numeric-display text-xs sm:text-sm font-bold text-white tabular-nums truncate">{formatBalance(displayMined)}</p>
-          <p className="text-[10px] text-gray-500 mt-0.5 truncate">{t.mined}</p>
-        </div>
-        <div className="glass-card-cyan rounded-2xl px-2.5 py-3.5 sm:p-3.5 text-center min-w-0 overflow-hidden">
-          <Flame size={18} className="text-amber-400 mx-auto mb-1.5" />
-          <p className="numeric-display text-xs sm:text-sm font-bold text-white tabular-nums truncate">{profile.daily_streak}</p>
-          <p className="text-[10px] text-gray-500 mt-0.5 truncate">{t.streak}</p>
-        </div>
-        <div className="glass-card rounded-2xl px-2.5 py-3.5 sm:p-3.5 text-center min-w-0 overflow-hidden">
-          <Crown size={18} className="text-aurevix-electric mx-auto mb-1.5" />
-          <p className="text-xs sm:text-sm font-bold text-white leading-tight break-words">{profile.total_deposited > 0 ? t.paid_member : t.free_member}</p>
-          <p className="text-[10px] text-gray-500 mt-0.5 truncate">{t.membership}</p>
-        </div>
-      </div>
-      </div>
-
-      {/* Quick Actions */}
-      <h2 className="text-sm font-semibold text-gray-300 mb-3">{t.quick_actions}</h2>
-      <div className="grid grid-cols-3 gap-2.5 sm:gap-3 mb-6 lg:grid-cols-6">
-        {quickActions.map((action) => {
-          const Icon = action.icon;
-          return (
-            <button
-              key={action.label}
-              onClick={() => { haptic('light'); play('tap'); onNavigate(action.screen); }}
-              className="min-w-0 glass-card rounded-2xl p-3 sm:p-4 flex flex-col items-center justify-center gap-2 btn-press hover:border-aurevix-electric/40 transition-all"
-            >
-              <Icon size={22} className={`${action.color} shrink-0`} />
-              <span className="text-xs font-medium text-gray-300 text-center leading-tight break-words w-full">{action.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start">
-      <div className="min-w-0">
-      {/* Recent Activity */}
-      <div className="flex items-center justify-between gap-3 mb-3">
-        <h2 className="text-sm font-semibold text-gray-300 min-w-0 truncate">{t.recent_activity}</h2>
-        <button onClick={() => { haptic('light'); play('tap'); onNavigate('earnings'); }} className="text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric shrink-0">
-          {t.view_all}
-        </button>
-      </div>
-      <div className="space-y-2">
-        {recentTx.length === 0 && (
-          <div className="glass-card rounded-2xl p-6 text-center">
-            <p className="text-sm text-gray-500">{t.no_transactions}</p>
-            <p className="text-xs text-gray-600 mt-1">{t.start_mining}</p>
-          </div>
-        )}
-        {recentTx.map((tx) => {
-          const Icon = transactionIcons[tx.type] || Gift;
-          const iconColor = transactionColors[tx.type] || 'text-gray-400';
-          const txCurrency = tx.token
-            ? (tx.token.toUpperCase() === 'MNX' ? 'AVX' : tx.token.toUpperCase())
-            : tx.type === 'task' || tx.type === 'daily' || tx.type === 'spin' || tx.type === 'mining'
-            ? 'AVX'
-            : null;
-          return (
-          <div key={tx.id} className="glass-card rounded-xl p-3 flex items-center justify-between gap-3 min-w-0">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-navy-100/80 border border-aurevix-silver/15 flex items-center justify-center shrink-0">
-                <Icon size={16} className={iconColor} />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-white">{translateTransactionType(tx.type, t)}</p>
-                <p className="text-[10px] text-gray-500 break-words">
-                  {translateTransactionDescription(
-                    tx.description ? tx.description.replace(/\bMNX\b/g, 'AVX').replace(/\bMintrix\b/gi, 'AUREVIX') : '',
-                    t,
-                    lang,
-                    tx.type,
-                  )}
-                </p>
-              </div>
-            </div>
-            <span className={`text-sm font-bold flex-shrink-0 whitespace-nowrap tabular-nums ${tx.amount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-              {tx.amount > 0 ? '+' : ''}{formatBalance(tx.amount)}{txCurrency ? ` ${txCurrency}` : ''}
+      {/* Open-Canvas Balance Stage (No Outer Card Box) */}
+      <section className="xvn-stage-spotlight py-7 border-b xvn-hairline-border">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">
+            {copy.cmd_treasury_label}
+          </span>
+          <div className="flex items-center gap-1.5 text-xs font-semibold">
+            <Activity size={13} className={connected ? 'text-emerald-400 shrink-0' : 'text-gray-500 shrink-0'} />
+            <span className={connected ? 'text-emerald-400' : 'text-gray-400'}>
+              {connected ? copy.cmd_node_live : copy.cmd_node_standby}
             </span>
           </div>
-          );
-        })}
-      </div>
+        </div>
 
-      </div>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 mb-6">
+          <span className="numeric-display font-display text-[clamp(2.25rem,9.5vw,3.45rem)] leading-none font-extrabold text-white glow-aurevix tabular-nums break-all">
+            {formatBalance(displayBalance)}
+          </span>
+          <span className="text-base font-bold tracking-[0.16em] text-aurevix-sky shrink-0">AVX</span>
+        </div>
 
-      {/* Menu Links */}
-      <div className="mt-5 space-y-2 lg:mt-0">
-        <MenuLink icon={HelpCircle} label={t.faq} onClick={() => onNavigate('faq')} />
-        <MenuLink icon={HeadphonesIcon} label={t.support} onClick={() => onNavigate('support')} />
-      </div>
+        {/* Hairline 3-Stat Telemetry Ribbon */}
+        <div className="grid grid-cols-3 divide-x xvn-hairline-border py-3.5 border-y xvn-hairline-border mb-5">
+          <div className="pr-2 sm:pr-3 min-w-0">
+            <p className="text-[10px] uppercase tracking-wider text-gray-500 truncate">{t.ton_balance}</p>
+            <p className="mt-0.5 text-[13px] sm:text-base font-bold text-aurevix-sky tabular-nums leading-snug">
+              {formatBalance(profile.ton_balance)}
+              <span className="block sm:inline sm:ml-1 text-[10px] font-semibold text-gray-500">TON</span>
+            </p>
+          </div>
+          <div className="px-2 sm:px-3 min-w-0">
+            <p className="text-[10px] uppercase tracking-wider text-gray-500 truncate">{t.mined}</p>
+            <p className="mt-0.5 text-[13px] sm:text-base font-bold text-white tabular-nums leading-snug">
+              {formatBalance(displayMined)}
+              <span className="block sm:inline sm:ml-1 text-[10px] font-semibold text-gray-500">AVX</span>
+            </p>
+          </div>
+          <div className="pl-2 sm:pl-3 min-w-0">
+            <p className="text-[10px] uppercase tracking-wider text-gray-500 truncate">{t.plan}</p>
+            <p className="mt-0.5 text-[13px] sm:text-base font-bold text-white truncate leading-snug">
+              {getPlanName(planName, lang)}
+            </p>
+          </div>
+        </div>
+
+        {/* Stream Status or Direct Connect Trigger */}
+        {connected ? (
+          <div className="flex items-center justify-between gap-3 mb-5 text-xs text-gray-300">
+            <span className="truncate tabular-nums">
+              {t.auto_mining_at} <strong className="text-aurevix-sky font-mono">{formatMiningRate(miningRate)} {t.avx_per_hr}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => { haptic('light'); play('tap'); onNavigate('mining'); }}
+              className="text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric inline-flex items-center gap-0.5 shrink-0"
+            >
+              <span>{copy.node_title}</span>
+              <ChevronRight size={14} />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => { haptic('medium'); play('tap'); connect(); }}
+            className="w-full min-h-[46px] mb-5 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl btn-aurevix-primary font-semibold text-xs text-center btn-press"
+          >
+            <Wallet size={15} className="shrink-0" />
+            <span>{t.connect_wallet_to_mine}</span>
+          </button>
+        )}
+
+        {walletError && (
+          <div className="flex items-center gap-2 mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
+            <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
+            <p className="text-xs text-red-400 min-w-0 break-words">
+              {translateApiError(resolveWalletErrorMessage(walletError, t.wallet_in_use), t)}
+            </p>
+          </div>
+        )}
+
+        {/* Primary Action Strip */}
+        <div className="grid grid-cols-3 gap-2.5">
+          <button
+            type="button"
+            onClick={() => { haptic('medium'); play('tap'); onNavigate('deposit'); }}
+            className="min-w-0 min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl btn-aurevix-primary px-2 py-2.5 text-xs font-semibold btn-press"
+          >
+            <ArrowDownLeft size={15} className="shrink-0" />
+            <span className="truncate">{copy.vault_fund}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { haptic('medium'); play('tap'); onNavigate('swap'); }}
+            className="min-w-0 min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border border-aurevix-silver/20 hover:border-aurevix-electric/50 px-2 py-2.5 text-xs font-semibold text-gray-200 btn-press"
+          >
+            <ArrowRightLeft size={15} className="text-aurevix-sky shrink-0" />
+            <span className="truncate">{copy.vault_convert}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { haptic('medium'); play('tap'); onNavigate('withdraw'); }}
+            className="min-w-0 min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border border-aurevix-silver/20 hover:border-aurevix-electric/50 px-2 py-2.5 text-xs font-semibold text-gray-200 btn-press"
+          >
+            <ArrowUpRight size={15} className="text-aurevix-sky shrink-0" />
+            <span className="truncate">{copy.vault_transfer}</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Inline Evolution Progress Ribbon */}
+      <button
+        type="button"
+        onClick={() => { haptic('light'); play('tap'); onNavigate('tasks'); }}
+        className="w-full py-4 border-b xvn-hairline-border text-left group transition-colors hover:bg-aurevix-electric/[0.03]"
+      >
+        <div className="flex items-center justify-between gap-3 mb-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Shield size={15} className="text-aurevix-electric shrink-0" />
+            <span className="font-display text-sm font-bold text-white truncate">
+              {copy.ranks[progression.rank.id]}
+            </span>
+            <span className="text-[11px] font-mono text-aurevix-sky shrink-0 tabular-nums">
+              · {copy.cmd_evolution_level.replace('{level}', String(progression.rank.level))}
+            </span>
+          </div>
+          <span className="text-xs font-mono font-semibold text-gray-300 tabular-nums shrink-0">
+            {progression.xp.toLocaleString()} XP
+          </span>
+        </div>
+        <div className="h-1.5 w-full rounded-full bg-navy-100 overflow-hidden mb-1.5">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-aurevix-electric to-aurevix-sky transition-all duration-500"
+            style={{ width: `${progression.progressPercent}%` }}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-2 text-[11px] text-gray-400">
+          <span className="truncate tabular-nums">
+            {progression.nextRank
+              ? copy.cmd_xp_to_next
+                  .replace('{xp}', String(progression.xpToNext))
+                  .replace('{next}', copy.ranks[progression.nextRank.id])
+              : copy.cmd_max_rank}
+          </span>
+          <span className="font-mono text-aurevix-sky shrink-0 tabular-nums">
+            {progression.unlockedCount}/{progression.milestones.length}
+          </span>
+        </div>
+      </button>
+
+      {/* Asymmetric Command Workspace Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-6 items-start">
+        {/* Left: Activity Telemetry Stream */}
+        <section className="lg:col-span-7 min-w-0">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400 min-w-0 truncate">
+              {t.recent_activity}
+            </h2>
+            <button
+              type="button"
+              onClick={() => { haptic('light'); play('tap'); onNavigate('earnings'); }}
+              className="min-h-[36px] px-1 text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric shrink-0"
+            >
+              {t.view_all}
+            </button>
+          </div>
+
+          {recentTx.length === 0 ? (
+            <div className="py-10 text-center border-y xvn-hairline-border">
+              <p className="text-sm text-gray-400">{t.no_transactions}</p>
+              <p className="text-xs text-gray-500 mt-1">{t.start_mining}</p>
+            </div>
+          ) : (
+            <div className="xvn-divide-hairline border-y xvn-hairline-border">
+              {recentTx.map((tx) => {
+                const Icon = transactionIcons[tx.type] || Gift;
+                const iconColor = transactionColors[tx.type] || 'text-gray-400';
+                const txCurrency = tx.token
+                  ? (tx.token.toUpperCase() === 'MNX' ? 'AVX' : tx.token.toUpperCase())
+                  : tx.type === 'task' || tx.type === 'daily' || tx.type === 'spin' || tx.type === 'mining'
+                  ? 'AVX'
+                  : null;
+                return (
+                  <div key={tx.id} className="py-3.5 flex items-center justify-between gap-3 min-w-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Icon size={16} className={`${iconColor} shrink-0`} />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-white truncate">{translateTransactionType(tx.type, t)}</p>
+                        <p className="text-[11px] text-gray-500 truncate">
+                          {translateTransactionDescription(
+                            tx.description ? tx.description.replace(/\bMNX\b/g, 'AVX').replace(/\bMintrix\b/gi, 'XEVION') : '',
+                            t,
+                            lang,
+                            tx.type,
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <span className={`text-sm font-bold flex-shrink-0 whitespace-nowrap tabular-nums ${tx.amount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                      {tx.amount > 0 ? '+' : ''}{formatBalance(tx.amount)}{txCurrency ? ` ${txCurrency}` : ''}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Right: Daily Arena Launchers + Core Module Rail + Dispatches */}
+        <div className="lg:col-span-5 space-y-6">
+          {/* Interactive Daily Portals */}
+          <div className="grid grid-cols-2 divide-x xvn-hairline-border border-y xvn-hairline-border">
+            <button
+              type="button"
+              onClick={() => { haptic('light'); play('tap'); onNavigate('rewards'); }}
+              className="py-4 pr-3 text-left flex flex-col justify-between gap-2 hover:bg-aurevix-electric/[0.04] transition-colors btn-press min-h-[88px]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <Flame size={17} className={dailyPulseClaimed ? 'text-gray-400' : 'text-amber-400'} />
+                <span className="text-xs font-mono font-bold text-white tabular-nums">{profile.daily_streak}d</span>
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white truncate">{copy.arena_daily_checkin}</p>
+                <p className={`text-[11px] truncate ${dailyPulseClaimed ? 'text-gray-400' : 'text-emerald-400 font-medium'}`}>
+                  {dailyPulseClaimed ? copy.cmd_pulse_done : copy.cmd_pulse_ready}
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => { haptic('light'); play('tap'); onNavigate('spin'); }}
+              className="py-4 pl-3 text-left flex flex-col justify-between gap-2 hover:bg-aurevix-electric/[0.04] transition-colors btn-press min-h-[88px]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <Disc3 size={17} className={wheelSpunToday ? 'text-gray-400' : 'text-aurevix-sky'} />
+                <ChevronRight size={14} className="text-gray-500" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white truncate">{copy.arena_pulse_wheel}</p>
+                <p className={`text-[11px] truncate ${wheelSpunToday ? 'text-gray-400' : 'text-aurevix-sky font-medium'}`}>
+                  {wheelSpunToday ? copy.cmd_wheel_done : copy.cmd_wheel_ready}
+                </p>
+              </div>
+            </button>
+          </div>
+
+          {/* Core Modules Directory */}
+          <div>
+            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400 mb-2">
+              {copy.cmd_quick_hub}
+            </h2>
+            <div className="xvn-divide-hairline border-y xvn-hairline-border">
+              <ModuleRow
+                icon={Cpu}
+                title={copy.cmd_open_node}
+                meta={connected ? `${formatMiningRate(miningRate)} ${t.avx_per_hr}` : copy.cmd_node_standby}
+                onClick={() => { haptic('light'); play('tap'); onNavigate('mining'); }}
+              />
+              <ModuleRow
+                icon={Wallet}
+                title={copy.cmd_open_vault}
+                meta={copy.vault_sub}
+                onClick={() => { haptic('light'); play('tap'); onNavigate('earnings'); }}
+              />
+              <ModuleRow
+                icon={Gamepad2}
+                title={copy.cmd_open_arena}
+                meta={`${copy.arena_tab_quests} · ${copy.arena_tab_dice}`}
+                onClick={() => { haptic('light'); play('tap'); onNavigate('tasks'); }}
+              />
+              <ModuleRow
+                icon={Network}
+                title={copy.cmd_open_network}
+                meta={copy.network_title}
+                onClick={() => { haptic('light'); play('tap'); onNavigate('referrals'); }}
+              />
+            </div>
+          </div>
+
+          {/* Dispatches & Utilities */}
+          <div>
+            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400 mb-2">
+              {copy.cmd_announcements_title}
+            </h2>
+            <div className="xvn-divide-hairline border-y xvn-hairline-border">
+              <UtilityRow
+                icon={Bell}
+                label={t.notifications}
+                badge={unreadNotifications > 0 ? String(unreadNotifications) : undefined}
+                onClick={() => onNavigate('notifications')}
+              />
+              <UtilityRow icon={HelpCircle} label={t.faq} onClick={() => onNavigate('faq')} />
+              <UtilityRow icon={HeadphonesIcon} label={t.support} onClick={() => onNavigate('support')} />
+            </div>
+          </div>
+        </div>
       </div>
     </PageShell>
   );
 }
 
-function MenuLink({ icon: Icon, label, onClick }: { icon: typeof Settings; label: string; onClick: () => void }) {
+function ModuleRow({
+  icon: Icon,
+  title,
+  meta,
+  onClick,
+}: {
+  icon: typeof Cpu;
+  title: string;
+  meta: string;
+  onClick: () => void;
+}) {
   return (
     <button
+      type="button"
+      onClick={onClick}
+      className="w-full min-h-[52px] py-3 flex items-center justify-between gap-3 text-left hover:bg-aurevix-electric/[0.04] transition-colors btn-press"
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <Icon size={17} className="text-aurevix-sky shrink-0" />
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-white truncate">{title}</p>
+          <p className="text-[11px] text-gray-500 truncate tabular-nums">{meta}</p>
+        </div>
+      </div>
+      <ChevronRight size={15} className="text-gray-500 shrink-0" />
+    </button>
+  );
+}
+
+function UtilityRow({
+  icon: Icon,
+  label,
+  badge,
+  onClick,
+}: {
+  icon: typeof Settings;
+  label: string;
+  badge?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
       onClick={() => { haptic('light'); onClick(); }}
-      className="w-full glass-card rounded-xl p-3 flex items-center justify-between gap-3 btn-press"
+      className="w-full min-h-[46px] py-2.5 flex items-center justify-between gap-3 hover:bg-aurevix-electric/[0.04] transition-colors btn-press"
     >
       <div className="flex items-center gap-3 min-w-0 flex-1 text-left">
-        <Icon size={18} className="text-gray-400 shrink-0" />
-        <span className="text-sm font-medium text-gray-200 break-words">{label}</span>
+        <Icon size={16} className="text-aurevix-sky shrink-0" />
+        <span className="text-sm font-medium text-gray-200 truncate">{label}</span>
       </div>
-      <ChevronRight size={18} className="text-gray-600 shrink-0" />
+      <div className="flex items-center gap-2 shrink-0">
+        {badge && (
+          <span className="text-xs font-mono font-bold text-red-400 tabular-nums">{badge}</span>
+        )}
+        <ChevronRight size={15} className="text-gray-500" />
+      </div>
     </button>
   );
 }

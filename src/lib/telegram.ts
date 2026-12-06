@@ -250,20 +250,20 @@ export function isInsideTelegram(): boolean {
 function resolveActiveTelegramThemeColor(): string {
   try {
     if (typeof document !== 'undefined' && document.documentElement?.classList) {
-      if (document.documentElement.classList.contains('light')) return '#F3F6FB';
-      if (document.documentElement.classList.contains('dark')) return '#101B30';
+      if (document.documentElement.classList.contains('light')) return '#F4F7FA';
+      if (document.documentElement.classList.contains('dark')) return '#080B10';
     }
     if (typeof localStorage !== 'undefined') {
       const saved = localStorage.getItem('aurevix_theme');
-      if (saved === 'light') return '#F3F6FB';
+      if (saved === 'light') return '#F4F7FA';
       if (saved === 'system' && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-        return window.matchMedia('(prefers-color-scheme: dark)').matches ? '#101B30' : '#F3F6FB';
+        return window.matchMedia('(prefers-color-scheme: dark)').matches ? '#080B10' : '#F4F7FA';
       }
     }
   } catch {
     // Fallback to dark background in restricted environments.
   }
-  return '#101B30';
+  return '#080B10';
 }
 
 export function initTelegram() {

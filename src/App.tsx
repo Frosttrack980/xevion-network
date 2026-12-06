@@ -24,7 +24,7 @@ const NotificationsScreen = lazy(() => import('@/screens/NotificationsScreen').t
 const FaqScreen = lazy(() => import('@/screens/FaqScreen').then((m) => ({ default: m.FaqScreen })));
 const SupportScreen = lazy(() => import('@/screens/SupportScreen').then((m) => ({ default: m.SupportScreen })));
 const AdminScreen = lazy(() => import('@/screens/AdminScreen').then((m) => ({ default: m.AdminScreen })));
-import { AurevixBrandLockup, AurevixLogo } from '@/components/Logo';
+import { XevionBrandLockup, XevionLogo } from '@/components/Logo';
 import { APP_CONFIG, getBotHandle } from '@/lib/config';
 import { getInitData, isInsideTelegram, openTelegramLink } from '@/lib/telegram';
 import {
@@ -230,7 +230,7 @@ function AppContent() {
   );
 
   const renderVisitedScreen = (target: Screen, content: React.ReactNode) => (
-    <div className={screen === target ? 'block' : 'hidden'}>
+    <div className={screen === target ? 'block screen-enter' : 'hidden'}>
       {visitedScreens.includes(target) ? (
         target === 'dashboard' ? content : <Suspense fallback={screenFallback}>{content}</Suspense>
       ) : null}
@@ -264,16 +264,16 @@ function AppContent() {
     return (
       <div className="min-h-screen bg-gradient-animated flex flex-col items-center justify-center gap-5 px-6">
         <div className="animate-float">
-          <AurevixLogo size={68} />
+          <XevionLogo size={68} />
         </div>
         <div className="text-center">
-          <p className="font-display text-xl font-bold tracking-tight gradient-text">AUREVIX</p>
-          <p className="mt-1 text-[11px] uppercase tracking-[0.18em] text-aurevix-silver/75">
+          <p className="font-display text-xl font-bold tracking-tight gradient-text">XEVION</p>
+          <p className="mt-1 text-[11px] uppercase tracking-[0.16em] text-aurevix-silver/75">
             {t.brand_tagline}
           </p>
         </div>
-        <div className="relative h-1 w-28 overflow-hidden rounded-full bg-navy-100">
-          <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-aurevix-electric via-aurevix-sky to-aurevix-electric animate-loading-sweep" />
+        <div className="relative h-1 w-28 overflow-hidden rounded-sm bg-navy-100">
+          <div className="h-full w-1/2 rounded-sm bg-gradient-to-r from-aurevix-electric via-aurevix-sky to-aurevix-electric animate-loading-sweep" />
         </div>
       </div>
     );
@@ -289,7 +289,7 @@ function AppContent() {
 
     return (
       <div className="min-h-screen bg-gradient-animated flex flex-col items-center justify-center gap-5 px-6 text-center">
-        <AurevixBrandLockup size={54} showTagline />
+        <XevionBrandLockup size={54} showTagline />
         <p className="text-gray-300 text-sm max-w-xs leading-relaxed">
           {showVerificationError
             ? translateApiError(error, t)
@@ -330,7 +330,7 @@ function AppContent() {
       {renderVisitedScreen('dashboard', <DashboardScreen onNavigate={navigate} isActive={screen === 'dashboard'} />)}
       {renderVisitedScreen('mining', <MiningScreen isActive={screen === 'mining'} />)}
       {renderVisitedScreen('earnings', <EarningsScreen onNavigate={navigate} isActive={screen === 'earnings'} />)}
-      {renderVisitedScreen('tasks', <TasksScreen isActive={screen === 'tasks'} />)}
+      {renderVisitedScreen('tasks', <TasksScreen onNavigate={navigate} isActive={screen === 'tasks'} />)}
       {renderVisitedScreen('referrals', <ReferralsScreen isActive={screen === 'referrals'} />)}
       {renderVisitedScreen('rewards', <RewardsScreen onBack={goBack} />)}
       {renderVisitedScreen('spin', <SpinScreen onBack={goBack} isActive={screen === 'spin'} />)}
@@ -351,7 +351,7 @@ function AppContent() {
       }} onOpenReferrals={() => {
         navigate('referrals');
       }} />)}
-      {renderVisitedScreen('faq', <FaqScreen onBack={goBack} isActive={screen === 'faq'} />)}
+      {renderVisitedScreen('faq', <FaqScreen onBack={goBack} onNavigate={navigate} isActive={screen === 'faq'} />)}
       {renderVisitedScreen('support', <SupportScreen onBack={goBack} focusMessageId={supportMessageId} />)}
       </div>
       {showBottomNav && (

@@ -28,13 +28,14 @@ import {
 } from '@/lib/planUpgradeHelpers';
 import type { InvestmentPlan, Task, TaskCompletion, WithdrawalRequest } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { getXevionCopy } from '@/lib/xevionCopy';
 import { resolveWalletErrorMessage } from '@/lib/walletHelpers';
 import { translateApiError } from '@/lib/localizeDynamic';
 import {
-  ArrowLeft, Wallet, Check, Copy, AlertCircle,
-  Clock, XCircle, Loader2,
+  Wallet, Check, Copy, AlertCircle,
+  Clock, XCircle, Loader2, ShieldCheck,
 } from 'lucide-react';
-
 
 function statusBadge(status: WithdrawalRequest['status'], t: ReturnType<typeof useLanguage>['t']) {
   switch (status) {
@@ -71,8 +72,8 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
   const { connected, walletAddress, rawAddress, connect, walletError } = useWallet();
   const { t, lang } = useLanguage();
   const { play } = useSound();
+  const copy = getXevionCopy(lang);
 
-  // Withdrawal state
   const [amount, setAmount] = useState('');
   const [wallet, setWallet] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -217,7 +218,6 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
     };
   }, [profileId, profileTgId]);
 
-  // Load withdrawal requests and settings
   useEffect(() => {
     if (!isActive) {
       setWithdrawalInitiated(false);
@@ -305,9 +305,29 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
     setTimeout(() => setCopiedHistoryField(null), 2000);
   };
 
-  // Withdrawal handlers
+  const resetClearanceFlags = () => {
+    setError(null);
+    setBlockedByDeposit(false);
+    setBlockedUpgradeInfo(null);
+    setBlockedTaskInfo(null);
+    setBlockedTaskUpgradeInfo(null);
+    setWithdrawalInitiated(false);
+  };
+
   const amountNum = parseFloat(amount) || 0;
   const withdrawableLimit = Math.floor((Math.min(tonBalance, eligibleTon) + Number.EPSILON) * 10000) / 10000;
+  const eligibleRatioPct = tonBalance > 0
+    ? Math.min(100, Math.round((withdrawableLimit / tonBalance) * 100))
+    : 0;
+
+  const handleUseConnectedWallet = () => {
+    const friendly = rawAddress ? toUserFriendlyAddress(rawAddress, false) : walletAddress;
+    if (!friendly) return;
+    haptic('light');
+    play('tap');
+    setWallet(friendly);
+    resetClearanceFlags();
+  };
 
   const handleSubmit = async () => {
     if (!profile) return;
@@ -649,7 +669,6 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
     setSubmitting(false);
   };
 
-
   if (!profile) return null;
 
   const { currentPlan, nextPlan } = resolveNextUpgradePlan(plans, profile.plan_id, fallbackCurrentPlan);
@@ -782,11 +801,10 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
     </div>
   ) : null;
 
-  // === Success screens ===
   if (success) {
     return (
       <PageShell centered>
-        <div className="glass-card-cyan rounded-3xl p-8 text-center max-w-sm w-full animate-bounce-in">
+        <div className="xvn-stage-spotlight rounded-3xl border xvn-hairline-border p-8 text-center max-w-sm w-full animate-bounce-in">
           <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center mx-auto mb-4">
             <Check size={32} className="text-emerald-400" />
           </div>
@@ -795,7 +813,8 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
             {t.withdrawal_requested_desc.replace('{amount}', formatBalance(amountNum))}
           </p>
           <button
-            onClick={() => { setSuccess(false); setWithdrawalInitiated(false); setBlockedByDeposit(false); setBlockedUpgradeInfo(null); setBlockedTaskInfo(null); setBlockedTaskUpgradeInfo(null); setAmount(''); onBack(); }}
+            type="button"
+            onClick={() => { setSuccess(false); resetClearanceFlags(); setAmount(''); onBack(); }}
             className="w-full py-3 rounded-xl btn-aurevix-primary font-bold btn-press"
           >
             {t.done}
@@ -805,241 +824,309 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
     );
   }
 
-  // === Confirm withdrawal ===
   if (confirming) {
     return (
       <PageShell>
-        <div className="flex items-center gap-3 mb-6">
-          <button onClick={() => { setConfirming(false); setWithdrawalInitiated(false); setBlockedByDeposit(false); setBlockedUpgradeInfo(null); setBlockedTaskInfo(null); setBlockedTaskUpgradeInfo(null); }} className="p-2 rounded-xl glass-card btn-press">
-            <ArrowLeft size={20} className="text-aurevix-sky" />
+        <ScreenHeader
+          kicker={copy.vault_title}
+          title={t.confirm_withdrawal}
+          onBack={() => { setConfirming(false); setWithdrawalInitiated(false); setBlockedByDeposit(false); setBlockedUpgradeInfo(null); setBlockedTaskInfo(null); setBlockedTaskUpgradeInfo(null); }}
+        />
+
+        <div className="max-w-lg mx-auto">
+          <div className="rounded-3xl border xvn-hairline-border xvn-stage-spotlight p-5 sm:p-6 mb-5">
+            <div className="xvn-divide-hairline border-y xvn-hairline-border">
+              <div className="py-3.5 flex items-center justify-between gap-3">
+                <span className="text-sm text-gray-500 shrink-0">{t.amount}</span>
+                <span className="text-base font-bold text-white text-right tabular-nums">{formatBalance(amountNum)} TON</span>
+              </div>
+              <div className="py-3.5 flex items-start justify-between gap-4">
+                <span className="text-sm text-gray-500 shrink-0">{t.address}</span>
+                <span className="max-w-[65%] break-all text-right text-xs font-mono text-white">{toUserFriendlyAddress(wallet.trim(), false)}</span>
+              </div>
+              <div className="py-3.5 flex items-center justify-between gap-3">
+                <span className="text-sm text-gray-500 shrink-0">{t.network}</span>
+                <span className="text-base font-semibold text-aurevix-sky text-right">TON</span>
+              </div>
+            </div>
+          </div>
+
+          {activeWarning}
+
+          <button
+            type="button"
+            onClick={handleConfirm}
+            disabled={submitting || hasBlockingWarning}
+            className="w-full min-h-[50px] py-4 rounded-2xl font-bold text-base btn-press btn-aurevix-primary disabled:opacity-50"
+          >
+            {submitting ? (
+              <span className="flex items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /> {t.processing_dots}</span>
+            ) : t.confirm_withdrawal}
           </button>
-          <h1 className="text-2xl font-bold gradient-text">{t.confirm_withdrawal}</h1>
         </div>
-
-        <div className="glass-card rounded-3xl p-5 mb-4 space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-sm text-gray-500 shrink-0">{t.amount}</span>
-            <span className="text-base font-bold text-white text-right tabular-nums">{formatBalance(amountNum)} TON</span>
-          </div>
-          <div className="flex items-start justify-between gap-4">
-            <span className="text-sm text-gray-500 shrink-0">{t.address}</span>
-            <span className="max-w-[65%] break-all text-right text-xs font-mono text-white">{toUserFriendlyAddress(wallet.trim(), false)}</span>
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-sm text-gray-500 shrink-0">{t.network}</span>
-            <span className="text-base font-semibold text-aurevix-sky text-right">TON</span>
-          </div>
-        </div>
-
-        {activeWarning}
-
-        <button
-          onClick={handleConfirm}
-          disabled={submitting || hasBlockingWarning}
-          className="w-full py-4 rounded-2xl font-bold text-base btn-press btn-aurevix-primary disabled:opacity-50"
-        >
-          {submitting ? (
-            <span className="flex items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /> {t.processing_dots}</span>
-          ) : t.confirm_withdrawal}
-        </button>
       </PageShell>
     );
   }
 
   return (
     <PageShell>
-      <div className="flex items-center gap-3 mb-6">
-        <button onClick={() => { setWithdrawalInitiated(false); setBlockedByDeposit(false); setBlockedUpgradeInfo(null); setBlockedTaskInfo(null); setBlockedTaskUpgradeInfo(null); onBack(); }} className="p-2 rounded-xl glass-card btn-press">
-          <ArrowLeft size={20} className="text-aurevix-sky" />
-        </button>
-        <h1 className="text-2xl font-bold gradient-text">{t.withdraw_title}</h1>
-      </div>
+      <ScreenHeader
+        kicker={copy.vault_title}
+        title={copy.vault_transfer}
+        subtitle={t.withdraw_title}
+        onBack={() => { setWithdrawalInitiated(false); setBlockedByDeposit(false); setBlockedUpgradeInfo(null); setBlockedTaskInfo(null); setBlockedTaskUpgradeInfo(null); onBack(); }}
+      />
 
-      {/* Balance Card */}
-      <div className="glass-card-cyan mb-4 rounded-2xl p-4">
-        <p className="text-[11px] text-gray-500">{t.ton_balance}</p>
-        <p className="numeric-display balance-value text-xl sm:text-2xl font-bold text-aurevix-sky glow-aurevix break-words">{formatBalance(tonBalance)} TON</p>
-        <p className="mt-1 text-[11px] text-gray-500">{t.only_ton_withdrawable}</p>
-      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left: Eligibility Telemetry & Withdrawal Form */}
+        <div className="lg:col-span-7 min-w-0 space-y-5">
+          {/* Liquidity & Clearance Telemetry Card */}
+          <div className="rounded-3xl border xvn-hairline-border xvn-stage-spotlight p-5">
+            <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+              <div className="min-w-0">
+                <p className="text-[11px] uppercase tracking-wider text-gray-500">{t.ton_balance}</p>
+                <p className="font-display numeric-display balance-value text-2xl sm:text-3xl font-extrabold text-aurevix-sky mt-0.5">
+                  {formatBalance(tonBalance)} TON
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-[11px] uppercase tracking-wider text-gray-500">{copy.wd_withdrawable_cap}</p>
+                <p className="font-display text-lg sm:text-xl font-bold text-emerald-400 tabular-nums">
+                  {formatBalance(withdrawableLimit)} TON
+                </p>
+              </div>
+            </div>
 
-      {/* Wallet connection */}
-      {!connected ? (
-        <button
-          onClick={() => { haptic('medium'); connect(); }}
-          className="w-full py-3 rounded-xl mb-4 btn-aurevix-primary font-semibold text-sm btn-press flex items-center justify-center gap-2"
-        >
-          <Wallet size={16} className="shrink-0" /> {t.connect_ton_wallet}
-        </button>
-      ) : (
-        <div className="glass-card rounded-xl p-3 mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-            <p className="text-xs text-gray-300">{t.wallet_connected_label}</p>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-gray-400">
+                <span>{copy.wd_eligibility_title}</span>
+                <span className="font-mono text-aurevix-sky tabular-nums">{eligibleRatioPct}%</span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-navy-100 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-aurevix-electric to-emerald-400 transition-all duration-500"
+                  style={{ width: `${eligibleRatioPct}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-gray-500">{t.only_ton_withdrawable}</p>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => void handleCopyWallet()}
-            className="flex items-center gap-1.5 text-[10px] text-aurevix-sky font-mono btn-press shrink-0"
-            title={walletCopied ? t.copied : t.copy}
-          >
-            <span>{walletAddress?.slice(0, 8)}...{walletAddress?.slice(-6)}</span>
-            {walletCopied ? <Check size={13} /> : <Copy size={13} />}
-          </button>
-        </div>
-      )}
 
-      {walletError && (
-        <div className="flex items-center gap-2 mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
-          <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
-          <p className="text-xs text-red-400 min-w-0 break-words">{translateApiError(resolveWalletErrorMessage(walletError, t.wallet_in_use), t)}</p>
-        </div>
-      )}
+          {!connected ? (
+            <button
+              type="button"
+              onClick={() => { haptic('medium'); connect(); }}
+              className="w-full min-h-[48px] py-3 rounded-xl btn-aurevix-primary font-semibold text-sm btn-press flex items-center justify-center gap-2"
+            >
+              <Wallet size={16} className="shrink-0" /> {t.connect_ton_wallet}
+            </button>
+          ) : (
+            <div className="pb-4 border-b xvn-hairline-border flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Wallet size={14} className="text-emerald-400 shrink-0" />
+                <p className="text-xs text-gray-300">{t.wallet_connected_label}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopyWallet()}
+                className="flex items-center gap-1.5 text-[11px] text-aurevix-sky font-mono btn-press shrink-0"
+                title={walletCopied ? t.copied : t.copy}
+              >
+                <span>{walletAddress?.slice(0, 8)}...{walletAddress?.slice(-6)}</span>
+                {walletCopied ? <Check size={13} /> : <Copy size={13} />}
+              </button>
+            </div>
+          )}
 
-      {/* Amount input */}
-      <h2 className="text-sm font-semibold text-gray-300 mb-2">{t.amount}</h2>
-      <div className="glass-card rounded-2xl p-4 mb-2">
-        <div className="flex items-center gap-3">
-          <input
-            type="number"
-            inputMode="decimal"
-            value={amount}
-            onChange={(e) => {
-              setAmount(e.target.value);
-              setError(null);
-              setBlockedByDeposit(false);
-              setBlockedUpgradeInfo(null);
-              setBlockedTaskInfo(null);
-              setBlockedTaskUpgradeInfo(null);
-              setWithdrawalInitiated(false);
-            }}
-            placeholder={t.enter_amount}
-            className="min-w-0 flex-1 bg-transparent text-2xl font-bold text-white outline-none placeholder:text-gray-600"
-          />
-          <span className="shrink-0 pl-1 text-sm font-bold text-aurevix-sky">TON</span>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <span className={`text-[11px] min-w-0 ${minWithdrawal === null ? 'text-red-400' : 'text-gray-600'}`}>
-          {minWithdrawal === undefined
-            ? t.loading_dots
-            : minWithdrawal === null
-              ? t.min_withdrawal_unavailable
-              : t.min_withdrawal.replace('{amount}', String(minWithdrawal))}
-        </span>
-        <button
-          onClick={() => {
-            haptic('light');
-            setAmount(formatBalance(withdrawableLimit));
-            setError(null);
-            setBlockedByDeposit(false);
-            setBlockedUpgradeInfo(null);
-            setBlockedTaskInfo(null);
-            setBlockedTaskUpgradeInfo(null);
-            setWithdrawalInitiated(false);
-          }}
-          className="text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric shrink-0"
-        >
-          {t.withdraw_max.replace('{amount}', formatBalance(withdrawableLimit))}
-        </button>
-      </div>
+          {walletError && (
+            <div className="flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
+              <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
+              <p className="text-xs text-red-400 min-w-0 break-words">{translateApiError(resolveWalletErrorMessage(walletError, t.wallet_in_use), t)}</p>
+            </div>
+          )}
 
-      {/* Wallet address */}
-      <h2 className="text-sm font-semibold text-gray-300 mb-2">{t.ton_wallet_address}</h2>
-      <div className="glass-card rounded-2xl p-4 mb-4">
-        <input
-          type="text"
-          value={wallet}
-          onChange={(e) => {
-            setWallet(e.target.value);
-            setError(null);
-            setBlockedByDeposit(false);
-            setBlockedUpgradeInfo(null);
-            setBlockedTaskInfo(null);
-            setBlockedTaskUpgradeInfo(null);
-            setWithdrawalInitiated(false);
-          }}
-          placeholder={t.your_wallet}
-          className="w-full bg-transparent text-sm text-white outline-none placeholder:text-gray-600 font-mono"
-        />
-      </div>
+          {/* Amount Input + Quick Percentages */}
+          <div className="rounded-3xl border xvn-hairline-border p-4 sm:p-5 space-y-4">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">{t.amount}</h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic('light');
+                    setAmount(formatBalance(withdrawableLimit));
+                    resetClearanceFlags();
+                  }}
+                  className="text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric"
+                >
+                  {t.withdraw_max.replace('{amount}', formatBalance(withdrawableLimit))}
+                </button>
+              </div>
+              <div className="py-2 border-b xvn-hairline-border flex items-center gap-3">
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(e) => {
+                    setAmount(e.target.value);
+                    resetClearanceFlags();
+                  }}
+                  placeholder={t.enter_amount}
+                  className="min-w-0 flex-1 bg-transparent font-display text-3xl font-extrabold text-white outline-none placeholder:text-gray-600 tabular-nums"
+                />
+                <span className="shrink-0 pl-1 text-sm font-bold text-aurevix-sky">TON</span>
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                {[
+                  { label: '25%', frac: 0.25 },
+                  { label: '50%', frac: 0.5 },
+                  { label: 'MAX', frac: 1 },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      haptic('light');
+                      setAmount(formatBalance(Math.max(0, withdrawableLimit * preset.frac)));
+                      resetClearanceFlags();
+                    }}
+                    className="min-h-[40px] rounded-xl border xvn-hairline-border text-xs font-semibold text-gray-300 hover:border-aurevix-electric/50 btn-press"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+              <p className={`text-[11px] mt-2 ${minWithdrawal === null ? 'text-red-400' : 'text-gray-500'}`}>
+                {minWithdrawal === undefined
+                  ? t.loading_dots
+                  : minWithdrawal === null
+                    ? t.min_withdrawal_unavailable
+                    : t.min_withdrawal.replace('{amount}', String(minWithdrawal))}
+              </p>
+            </div>
 
-      {/* Summary */}
-      {amountNum > 0 && (
-        <div className="glass-card rounded-xl p-3 mb-4 space-y-1.5">
-          <div className="flex justify-between gap-3 text-xs"><span className="text-gray-500 shrink-0">{t.amount}</span><span className="text-white text-right tabular-nums">{formatBalance(amountNum)} TON</span></div>
-          <div className="flex justify-between gap-3 text-xs"><span className="text-gray-500 shrink-0">{t.processing}</span><span className="text-amber-400 text-right">{t.manual_24h}</span></div>
-          <div className="flex justify-between gap-3 text-xs"><span className="text-gray-500 shrink-0">{t.network}</span><span className="text-white text-right">TON</span></div>
-        </div>
-      )}
-
-      {activeWarning}
-
-      <button
-        onClick={handleSubmit}
-        disabled={submitting || minWithdrawal === undefined || minWithdrawal === null || !amount || !wallet.trim() || !connected || !rawAddress}
-        className="w-full py-4 rounded-2xl font-bold text-base btn-press btn-aurevix-primary disabled:opacity-50"
-      >
-        {submitting ? (
-          <span className="flex items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /> {t.processing_dots}</span>
-        ) : t.request_withdrawal}
-      </button>
-
-      <p className="text-[11px] text-gray-600 text-center mt-3">
-        {t.withdrawals_manual_note}
-      </p>
-
-      {/* ===== WITHDRAWAL HISTORY ===== */}
-      <div className="mt-6">
-        <p className="text-sm font-semibold text-gray-300 mb-2">{t.withdrawal_history}</p>
-        {historyError ? (
-          <div className="glass-card rounded-xl p-4 text-center">
-            <p className="text-xs text-red-400">{t.wd_err_history}</p>
-          </div>
-        ) : requests.length === 0 ? (
-          <div className="glass-card rounded-xl p-4 text-center">
-            <p className="text-xs text-gray-500">{t.withdrawal_no_history}</p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {requests.map((req) => (
-              <div key={req.id} id={`withdrawal-${req.id}`} className={`glass-card rounded-xl p-3 transition-all ${focusRequestId === req.id ? 'ring-2 ring-aurevix-electric/50 border-aurevix-electric/40' : ''}`}>
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <p className="numeric-display text-xs font-bold text-white min-w-0 truncate">{formatBalance(req.amount)} TON</p>
-                  <div className="shrink-0">{statusBadge(req.status, t)}</div>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[10px] text-gray-500 font-mono min-w-0 truncate">{(() => { const a = toUserFriendlyAddress(req.wallet_address, false); return a.slice(0, 10) + '...' + a.slice(-6); })()}</p>
-                  <p className="text-[10px] text-gray-600 shrink-0">{new Date(req.created_at).toLocaleDateString(getLocaleTag(lang))}</p>
-                </div>
-                {req.admin_note && (
-                  <p className="text-[10px] text-gray-400 mt-1 italic">{req.admin_note}</p>
-                )}
-                <div className="mt-2 space-y-1.5 border-t border-white/5 pt-2">
+            {/* Destination Wallet with quick-fill */}
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">{t.ton_wallet_address}</h2>
+                {connected && (rawAddress || walletAddress) && (
                   <button
                     type="button"
-                    onClick={() => void handleCopyHistoryField(`${req.id}-address`, toUserFriendlyAddress(req.wallet_address, false))}
-                    className="flex w-full items-center justify-between gap-2 text-left text-[10px] text-gray-400 font-mono btn-press"
-                    title={t.address}
+                    onClick={handleUseConnectedWallet}
+                    className="text-xs font-semibold text-aurevix-sky hover:text-aurevix-electric"
                   >
-                    <span className="min-w-0 truncate">{t.address}: {(() => { const a = toUserFriendlyAddress(req.wallet_address, false); return a.slice(0, 10) + '...' + a.slice(-6); })()}</span>
-                    {copiedHistoryField === `${req.id}-address` ? <Check size={13} className="shrink-0 text-emerald-400" /> : <Copy size={13} className="shrink-0 text-aurevix-sky" />}
+                    {copy.wd_use_connected}
                   </button>
-                  {req.status === 'paid' && req.tx_hash && (
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyHistoryField(`${req.id}-tx`, req.tx_hash as string)}
-                      className="flex w-full items-center justify-between gap-2 text-left text-[10px] text-aurevix-sky font-mono btn-press"
-                      title="TX"
-                    >
-                      <span className="min-w-0 truncate">TX: {req.tx_hash.slice(0, 16)}...{req.tx_hash.slice(-8)}</span>
-                      {copiedHistoryField === `${req.id}-tx` ? <Check size={13} className="shrink-0 text-emerald-400" /> : <Copy size={13} className="shrink-0" />}
-                    </button>
-                  )}
-                </div>
+                )}
               </div>
-            ))}
+              <div className="py-2.5 px-3 rounded-xl border xvn-hairline-border bg-navy-200/40">
+                <input
+                  type="text"
+                  value={wallet}
+                  onChange={(e) => {
+                    setWallet(e.target.value);
+                    resetClearanceFlags();
+                  }}
+                  placeholder={t.your_wallet}
+                  className="w-full bg-transparent text-sm text-white outline-none placeholder:text-gray-600 font-mono"
+                />
+              </div>
+            </div>
+
+            {activeWarning}
+
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={submitting || minWithdrawal === undefined || minWithdrawal === null || !amount || !wallet.trim() || !connected || !rawAddress}
+              className="w-full min-h-[50px] py-3.5 rounded-2xl font-bold text-base btn-press btn-aurevix-primary disabled:opacity-50"
+            >
+              {submitting ? (
+                <span className="flex items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /> {t.processing_dots}</span>
+              ) : t.request_withdrawal}
+            </button>
           </div>
-        )}
+        </div>
+
+        {/* Right: Clearance Rules Checklist & Withdrawal History Timeline */}
+        <aside className="lg:col-span-5 space-y-6 min-w-0">
+          <div className="rounded-3xl border xvn-hairline-border p-5 space-y-3">
+            <div className="flex items-center gap-2 text-aurevix-sky">
+              <ShieldCheck size={16} />
+              <h2 className="text-xs font-semibold uppercase tracking-[0.12em]">{copy.wd_summary_title}</h2>
+            </div>
+            <div className="xvn-divide-hairline border-t xvn-hairline-border">
+              <div className="py-2.5 flex justify-between gap-3 text-xs">
+                <span className="text-gray-500">{t.processing}</span>
+                <span className="text-amber-400 font-semibold">{t.manual_24h}</span>
+              </div>
+              <div className="py-2.5 flex justify-between gap-3 text-xs">
+                <span className="text-gray-500">{t.network}</span>
+                <span className="text-white font-semibold">TON</span>
+              </div>
+              {amountNum > 0 && (
+                <div className="py-2.5 flex justify-between gap-3 text-xs">
+                  <span className="text-gray-500">{t.amount}</span>
+                  <span className="text-emerald-400 font-bold tabular-nums">{formatBalance(amountNum)} TON</span>
+                </div>
+              )}
+            </div>
+            <p className="text-[11px] text-gray-500 leading-relaxed pt-1">{t.withdrawals_manual_note}</p>
+          </div>
+
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400 mb-2">{t.withdrawal_history}</p>
+            {historyError ? (
+              <div className="py-6 text-center border-y xvn-hairline-border">
+                <p className="text-xs text-red-400">{t.wd_err_history}</p>
+              </div>
+            ) : requests.length === 0 ? (
+              <div className="py-6 text-center border-y xvn-hairline-border">
+                <p className="text-xs text-gray-500">{t.withdrawal_no_history}</p>
+              </div>
+            ) : (
+              <div className="xvn-divide-hairline border-y xvn-hairline-border">
+                {requests.map((req) => (
+                  <div key={req.id} id={`withdrawal-${req.id}`} className={`py-3.5 transition-all ${focusRequestId === req.id ? 'bg-aurevix-electric/10 px-2 -mx-2 rounded-xl' : ''}`}>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <p className="numeric-display text-xs font-bold text-white min-w-0 truncate">{formatBalance(req.amount)} TON</p>
+                      <div className="shrink-0">{statusBadge(req.status, t)}</div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[10px] text-gray-500 font-mono min-w-0 truncate">{(() => { const a = toUserFriendlyAddress(req.wallet_address, false); return a.slice(0, 10) + '...' + a.slice(-6); })()}</p>
+                      <p className="text-[10px] text-gray-600 shrink-0">{new Date(req.created_at).toLocaleDateString(getLocaleTag(lang))}</p>
+                    </div>
+                    {req.admin_note && (
+                      <p className="text-[10px] text-gray-400 mt-1 italic">{req.admin_note}</p>
+                    )}
+                    <div className="mt-2 space-y-1.5 pt-2 border-t xvn-hairline-border">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyHistoryField(`${req.id}-address`, toUserFriendlyAddress(req.wallet_address, false))}
+                        className="flex w-full items-center justify-between gap-2 text-left text-[10px] text-gray-400 font-mono btn-press"
+                        title={t.address}
+                      >
+                        <span className="min-w-0 truncate">{t.address}: {(() => { const a = toUserFriendlyAddress(req.wallet_address, false); return a.slice(0, 10) + '...' + a.slice(-6); })()}</span>
+                        {copiedHistoryField === `${req.id}-address` ? <Check size={13} className="shrink-0 text-emerald-400" /> : <Copy size={13} className="shrink-0 text-aurevix-sky" />}
+                      </button>
+                      {req.status === 'paid' && req.tx_hash && (
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyHistoryField(`${req.id}-tx`, req.tx_hash as string)}
+                          className="flex w-full items-center justify-between gap-2 text-left text-[10px] text-aurevix-sky font-mono btn-press"
+                          title="TX"
+                        >
+                          <span className="min-w-0 truncate">TX: {req.tx_hash.slice(0, 16)}...{req.tx_hash.slice(-8)}</span>
+                          {copiedHistoryField === `${req.id}-tx` ? <Check size={13} className="shrink-0 text-emerald-400" /> : <Copy size={13} />}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </aside>
       </div>
     </PageShell>
   );

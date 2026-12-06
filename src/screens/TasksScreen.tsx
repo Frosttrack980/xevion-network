@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useProfile } from '@/hooks/useProfile';
+import { useWallet } from '@/hooks/useWallet';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useSound } from '@/hooks/useSound';
 import {
@@ -31,6 +32,7 @@ import { formatBalance } from '@/lib/format';
 import { translateApiError, translateTaskText } from '@/lib/localizeDynamic';
 import { haptic, isInsideTelegram, openExternalLink, openTelegramLink } from '@/lib/telegram';
 import type { Task, TaskCompletion } from '@/lib/supabase';
+import type { Screen } from '@/components/BottomNav';
 import {
   Check,
   ExternalLink,
@@ -46,8 +48,19 @@ import {
   Repeat2,
   RefreshCw,
   Lock,
+  Flame,
+  Disc3,
+  ChevronRight,
 } from 'lucide-react';
 import { PageShell } from '@/components/PageShell';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { XevionDiceCard } from '@/components/XevionDiceCard';
+import { computeXevionProgression } from '@/lib/xevionProgression';
+import { getXevionCopy } from '@/lib/xevionCopy';
+import { EvolutionArcGauge } from '@/components/xevion/EvolutionArcGauge';
+
+type ArenaTab = 'missions' | 'dice' | 'evolution';
+type MissionFilter = 'all' | 'active' | 'done';
 
 const iconMap: Record<string, typeof Check> = {
   'check-square': CheckSquare,
@@ -78,10 +91,20 @@ const EMPTY_PROGRESS_LOADED: TaskProgressLoadedMap = {
   referral_deposit_count: false,
 };
 
-export function TasksScreen({ isActive = true }: { isActive?: boolean } = {}) {
+export function TasksScreen({
+  isActive = true,
+  onNavigate,
+}: {
+  isActive?: boolean;
+  onNavigate?: (s: Screen) => void;
+} = {}) {
   const { profile, refresh } = useProfile();
-  const { t } = useLanguage();
+  const { connected } = useWallet();
+  const { t, lang } = useLanguage();
   const { play } = useSound();
+  const copy = getXevionCopy(lang);
+  const [arenaTab, setArenaTab] = useState<ArenaTab>('missions');
+  const [missionFilter, setMissionFilter] = useState<MissionFilter>('all');
   const [tasks, setTasks] = useState<Task[]>([]);
   const [completions, setCompletions] = useState<TaskCompletion[]>([]);
   const [progressSnapshot, setProgressSnapshot] = useState<TaskProgressSnapshot>(EMPTY_PROGRESS_SNAPSHOT);
@@ -239,7 +262,6 @@ export function TasksScreen({ isActive = true }: { isActive?: boolean } = {}) {
       return;
     }
 
-    // For channel verification tasks, open the channel first, then verify
     if (isChannelVerificationTask(task)) {
       if (!isInsideTelegram()) {
         setError(t.telegram_required);
@@ -297,7 +319,6 @@ export function TasksScreen({ isActive = true }: { isActive?: boolean } = {}) {
       return;
     }
 
-    // Standard link tasks require visiting the link first, then tapping Claim upon returning
     const hasSafeLink = !reqProgress && Boolean(task.action_url && isSafeTaskActionUrl(task.action_url));
     if (hasSafeLink && task.action_url && !visitedLinkTasks[task.id]) {
       haptic('light');
@@ -326,7 +347,7 @@ export function TasksScreen({ isActive = true }: { isActive?: boolean } = {}) {
       const [, nextCompletions] = await Promise.all([
         refresh(),
         fetchTaskCompletions(profile.id, profile.tg_id),
-        fetchProgressState(profile.id, profile.tg_id),
+        fetchProgressState(profile.id, profileTgId ?? profile.tg_id),
       ]);
       setCompletions(nextCompletions);
       setTimeout(() => setSuccess(null), 3000);
@@ -343,163 +364,345 @@ export function TasksScreen({ isActive = true }: { isActive?: boolean } = {}) {
   if (!profile) return null;
 
   const availableTaskCount = countAvailableTasks(tasks, completions);
+  const filteredTasks = tasks.filter((task) => {
+    const done = isTaskCompleted(task, completions);
+    if (missionFilter === 'active') return !done;
+    if (missionFilter === 'done') return done;
+    return true;
+  });
+  const progression = computeXevionProgression(profile, { walletConnected: connected });
+  const nextRankHint = progression.nextRank
+    ? copy.cmd_xp_to_next
+        .replace('{xp}', String(progression.xpToNext))
+        .replace('{next}', copy.ranks[progression.nextRank.id])
+    : copy.cmd_max_rank;
 
   return (
     <PageShell>
-      <h1 className="text-2xl font-bold gradient-text mb-2">{t.tasks_title}</h1>
-      <p className="text-sm text-gray-400 mb-6">{t.tasks_desc}</p>
+      <ScreenHeader kicker={copy.arena_title} title={copy.arena_title} subtitle={copy.arena_sub} />
 
-      {/* Total earned from tasks */}
-      <div className="glass-card-cyan rounded-2xl p-4 mb-6 flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-[11px] text-gray-500">{t.tasks_completed}</p>
-          <p className="font-display text-2xl font-bold text-emerald-400 tabular-nums">{completions.length}</p>
-        </div>
-        <div className="text-right min-w-0">
-          <p className="text-[11px] text-gray-500">{t.available}</p>
-          <p className="font-display text-2xl font-bold text-white tabular-nums">{availableTaskCount}</p>
-        </div>
-      </div>
-
-      {error && (
-        <div className="flex items-center gap-2 mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-xl animate-slide-up">
-          <AlertCircle size={16} className="text-red-400 flex-shrink-0" />
-          <p className="text-sm text-red-400">{error}</p>
-        </div>
-      )}
-
-      {success && (
-        <div className="flex items-center gap-2 mb-4 p-3 bg-emerald-500/10 border border-emerald-500/25 rounded-xl animate-bounce-in">
-          <Check size={16} className="text-emerald-400 flex-shrink-0" />
-          <p className="text-sm text-emerald-400">{success}</p>
-        </div>
-      )}
-
-      {loading && (
-        <div className="glass-card rounded-xl p-6 text-center">
-          <p className="text-sm text-gray-500">{t.loading_tasks}</p>
-        </div>
-      )}
-
-      {!loading && loadError && (
-        <div className="glass-card rounded-2xl p-6 text-center border border-red-500/20">
-          <AlertCircle size={28} className="text-red-400 mx-auto mb-2" />
-          <p className="text-sm text-red-300 mb-4">{loadError}</p>
+      {/* Arcade Portal Strip: Streak Vault & Pulse Wheel */}
+      {onNavigate && (
+        <div className="grid grid-cols-2 divide-x xvn-hairline-border border-b xvn-hairline-border pb-4 mb-2">
           <button
             type="button"
-            onClick={() => void loadTasksData()}
-            className="btn-aurevix-primary px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 btn-press"
+            onClick={() => { haptic('light'); play('tap'); onNavigate('rewards'); }}
+            className="pr-3 py-2 flex items-center justify-between gap-2 hover:bg-aurevix-electric/[0.04] rounded-l-xl transition-colors btn-press min-h-[54px]"
           >
-            <RefreshCw size={14} /> {t.retry}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Flame size={20} className="text-amber-400 shrink-0" />
+              <div className="min-w-0 text-left">
+                <p className="text-xs sm:text-sm font-bold text-white truncate">{copy.arena_daily_checkin}</p>
+                <p className="text-[11px] font-mono text-gray-400 tabular-nums">{profile.daily_streak}d {t.streak}</p>
+              </div>
+            </div>
+            <ChevronRight size={15} className="text-gray-500 shrink-0" />
+          </button>
+          <button
+            type="button"
+            onClick={() => { haptic('light'); play('tap'); onNavigate('spin'); }}
+            className="pl-3 py-2 flex items-center justify-between gap-2 hover:bg-aurevix-electric/[0.04] rounded-r-xl transition-colors btn-press min-h-[54px]"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Disc3 size={20} className="text-aurevix-sky shrink-0" />
+              <div className="min-w-0 text-left">
+                <p className="text-xs sm:text-sm font-bold text-white truncate">{copy.arena_pulse_wheel}</p>
+                <p className="text-[11px] text-aurevix-sky truncate">{t.spin_label}</p>
+              </div>
+            </div>
+            <ChevronRight size={15} className="text-gray-500 shrink-0" />
           </button>
         </div>
       )}
 
-      {!loading && !loadError && tasks.length === 0 && (
-        <div className="glass-card rounded-2xl p-6 text-center">
-          <div className="w-12 h-12 rounded-xl bg-aurevix-electric/10 border border-aurevix-electric/20 flex items-center justify-center mx-auto mb-3">
-            <CheckSquare size={22} className="text-aurevix-sky" />
+      {/* Arena Underline Switcher */}
+      <nav className="flex items-center gap-6 border-b xvn-hairline-border mb-6 overflow-x-auto no-scrollbar" role="tablist" aria-label={copy.arena_title}>
+        {([
+          { id: 'missions' as const, label: copy.arena_tab_quests },
+          { id: 'dice' as const, label: copy.arena_tab_dice },
+          { id: 'evolution' as const, label: copy.arena_tab_ranks },
+        ]).map((tab) => {
+          const selected = arenaTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => { haptic('light'); play('tap'); setArenaTab(tab.id); }}
+              className={`relative min-h-[46px] py-3 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
+                selected ? 'text-aurevix-sky' : 'text-gray-400 hover:text-gray-200'
+              }`}
+            >
+              {tab.label}
+              {selected && (
+                <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-aurevix-electric" />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {arenaTab === 'missions' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left on Desktop: Mission Telemetry Summary & Underline Filter */}
+          <aside className="lg:col-span-4 space-y-5">
+            <div className="grid grid-cols-2 divide-x xvn-hairline-border rounded-2xl border xvn-hairline-border xvn-stage-spotlight p-4">
+              <div className="pr-3 min-w-0">
+                <p className="text-[11px] uppercase tracking-wider text-gray-400 truncate">{t.tasks_completed}</p>
+                <p className="font-display text-2xl font-extrabold text-emerald-400 tabular-nums mt-0.5">{completions.length}</p>
+              </div>
+              <div className="pl-3 min-w-0">
+                <p className="text-[11px] uppercase tracking-wider text-gray-400 truncate">{t.available}</p>
+                <p className="font-display text-2xl font-extrabold text-white tabular-nums mt-0.5">{availableTaskCount}</p>
+              </div>
+            </div>
+
+            {/* Mission Filter Tabs */}
+            <div className="flex lg:flex-col gap-2 border-b lg:border-b-0 xvn-hairline-border pb-3 lg:pb-0">
+              {([
+                { id: 'all' as const, label: copy.tasks_filter_all, count: tasks.length },
+                { id: 'active' as const, label: copy.tasks_filter_ready, count: availableTaskCount },
+                { id: 'done' as const, label: copy.tasks_filter_done, count: completions.length },
+              ]).map((f) => {
+                const selected = missionFilter === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => { haptic('light'); play('tap'); setMissionFilter(f.id); }}
+                    className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition-colors btn-press ${
+                      selected
+                        ? 'bg-aurevix-electric/15 text-aurevix-sky border border-aurevix-electric/40'
+                        : 'border xvn-hairline-border text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    <span>{f.label}</span>
+                    <span className="font-mono text-[11px] tabular-nums opacity-80">{f.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+
+          {/* Right on Desktop: Mission Stream */}
+          <div className="lg:col-span-8 min-w-0">
+            {error && (
+              <div className="flex items-center gap-2 mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-xl animate-slide-up">
+                <AlertCircle size={16} className="text-red-400 flex-shrink-0" />
+                <p className="text-sm text-red-400">{error}</p>
+              </div>
+            )}
+
+            {success && (
+              <div className="flex items-center gap-2 mb-4 p-3 bg-emerald-500/10 border border-emerald-500/25 rounded-xl animate-bounce-in">
+                <Check size={16} className="text-emerald-400 flex-shrink-0" />
+                <p className="text-sm text-emerald-400">{success}</p>
+              </div>
+            )}
+
+            {loading && (
+              <div className="py-10 text-center">
+                <p className="text-sm text-gray-500">{t.loading_tasks}</p>
+              </div>
+            )}
+
+            {!loading && loadError && (
+              <div className="py-8 text-center border-y border-red-500/20">
+                <AlertCircle size={28} className="text-red-400 mx-auto mb-2" />
+                <p className="text-sm text-red-300 mb-4">{loadError}</p>
+                <button
+                  type="button"
+                  onClick={() => void loadTasksData()}
+                  className="btn-aurevix-primary px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 btn-press min-h-[44px]"
+                >
+                  <RefreshCw size={14} /> {t.retry}
+                </button>
+              </div>
+            )}
+
+            {!loading && !loadError && tasks.length === 0 && (
+              <div className="py-10 text-center">
+                <CheckSquare size={26} className="text-aurevix-sky mx-auto mb-3" />
+                <p className="text-sm font-semibold text-white mb-1">{t.no_tasks_title}</p>
+                <p className="text-xs text-gray-400">{t.no_tasks_desc}</p>
+              </div>
+            )}
+
+            {!loading && !loadError && tasks.length > 0 && filteredTasks.length === 0 && (
+              <div className="py-10 text-center border-y xvn-hairline-border">
+                <CheckSquare size={24} className="text-gray-500 mx-auto mb-2" />
+                <p className="text-sm text-gray-400">{copy.tasks_empty_filtered}</p>
+              </div>
+            )}
+
+            <div className="xvn-divide-hairline">
+              {filteredTasks.map((task) => {
+                const isDone = isTaskCompleted(task, completions);
+                const Icon = iconMap[task.icon] || CheckSquare;
+                const isChannelTask = isChannelVerificationTask(task);
+                const reqProgress = getTaskRequirementProgress(task, progressSnapshot);
+                const isMetricLoaded = reqProgress ? progressLoaded[reqProgress.kind] : false;
+                const isLocked = !isDone && Boolean(reqProgress && isMetricLoaded && !reqProgress.met);
+                const isRequirementMet = Boolean(reqProgress && isMetricLoaded && reqProgress.met);
+                const hasLinkStep = !reqProgress && !isChannelTask && Boolean(task.action_url && isSafeTaskActionUrl(task.action_url));
+                const isLinkVisited = Boolean(visitedLinkTasks[task.id]);
+                const isCompleting = completing === task.id;
+                const matchedCompletion = completions.find(
+                  (completion) =>
+                    completion.task_id === task.id &&
+                    (task.verification_type !== 'channel_join_request' || completion.channel_id === task.verification_channel_id),
+                );
+                const completionReward = matchedCompletion?.reward;
+                const displayRewardCurrency = getTaskRewardCurrency(matchedCompletion?.reward_currency ?? task.reward_currency);
+                const localizedTask = translateTaskText(task, t);
+                const reqPercent = reqProgress && reqProgress.target > 0
+                  ? Math.min(100, Math.round((reqProgress.current / reqProgress.target) * 100))
+                  : 0;
+
+                return (
+                  <div
+                    key={task.id}
+                    className={`py-4 flex items-center justify-between gap-3 ${isDone ? 'opacity-80' : ''}`}
+                  >
+                    <div className="flex items-start gap-3 flex-1 min-w-0">
+                      <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-aurevix-electric/10 border border-aurevix-electric/20 mt-0.5">
+                        <Icon size={19} className="text-aurevix-sky" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-white break-words">{localizedTask.title}</p>
+                        {localizedTask.description && (
+                          <p className="text-[11px] text-gray-500 break-words mt-0.5">{localizedTask.description}</p>
+                        )}
+                        {reqProgress && (
+                          <p className={`text-[11px] mt-1 break-words ${isRequirementMet && !isDone ? 'text-emerald-400' : 'text-amber-400/90'}`}>
+                            {getRequirementLabel(reqProgress)}
+                          </p>
+                        )}
+                        {referralWalletRequired && reqProgress && (reqProgress.kind === 'referral_count' || reqProgress.kind === 'referral_deposit_count') && (
+                          <p className="text-[10px] text-gray-400 mt-0.5 break-words">
+                            {t.referral_wallet_required_task_hint}
+                          </p>
+                        )}
+                        {!isDone && reqProgress && isMetricLoaded && (
+                          <div className="mt-1.5 space-y-1 max-w-[220px]">
+                            <div className="h-1 w-full rounded-full bg-navy-100 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all ${reqProgress.met ? 'bg-emerald-400' : 'bg-aurevix-electric'}`}
+                                style={{ width: `${reqPercent}%` }}
+                              />
+                            </div>
+                            <p className={`text-[11px] tabular-nums ${reqProgress.met ? 'text-emerald-400 font-medium' : 'text-gray-400'}`}>
+                              {reqProgress.met
+                                ? t.task_ready_to_claim
+                                : t.task_progress
+                                    .replace('{current}', String(reqProgress.current))
+                                    .replace('{target}', String(reqProgress.target))}
+                            </p>
+                          </div>
+                        )}
+                        <div className="flex items-center gap-1 mt-1.5">
+                          <Trophy size={12} className="text-amber-400 shrink-0" />
+                          <span className="text-xs font-bold text-emerald-400 tabular-nums">
+                            +{formatBalance(completionReward ?? task.reward)} {displayRewardCurrency}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleComplete(task)}
+                      disabled={isDone || isCompleting || isLocked}
+                      className={`min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold btn-press flex items-center gap-1 shrink-0 ${
+                        isDone || isLocked
+                          ? 'border border-aurevix-silver/15 text-gray-500 cursor-not-allowed'
+                          : 'btn-aurevix-primary'
+                      }`}
+                    >
+                      {isDone ? (
+                        <span className="flex items-center gap-1"><Check size={14} /> {t.completed}</span>
+                      ) : isCompleting ? (
+                        <span className="flex items-center gap-1"><Loader2 size={14} className="animate-spin" /> {t.verifying}</span>
+                      ) : isLocked && reqProgress ? (
+                        <span className="flex items-center gap-1 tabular-nums">
+                          <Lock size={14} /> {reqProgress.current}/{reqProgress.target}
+                        </span>
+                      ) : isChannelTask ? (
+                        <span className="flex items-center gap-1">
+                          {channelReadyToVerify === task.id ? <Check size={14} /> : <ExternalLink size={14} />}
+                          {channelReadyToVerify === task.id ? t.verify : t.join_verify}
+                        </span>
+                      ) : hasLinkStep && !isLinkVisited ? (
+                        <span className="flex items-center gap-1"><ExternalLink size={14} /> {t.go}</span>
+                      ) : (
+                        <span className="flex items-center gap-1"><Check size={14} /> {t.claim}</span>
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-          <p className="text-sm font-semibold text-white mb-1">{t.no_tasks_title}</p>
-          <p className="text-xs text-gray-400">{t.no_tasks_desc}</p>
         </div>
       )}
 
-      <div className="space-y-3">
-        {tasks.map((task) => {
-          const isDone = isTaskCompleted(task, completions);
-          const Icon = iconMap[task.icon] || CheckSquare;
-          const isChannelTask = isChannelVerificationTask(task);
-          const reqProgress = getTaskRequirementProgress(task, progressSnapshot);
-          const isMetricLoaded = reqProgress ? progressLoaded[reqProgress.kind] : false;
-          const isLocked = !isDone && Boolean(reqProgress && isMetricLoaded && !reqProgress.met);
-          const isRequirementMet = Boolean(reqProgress && isMetricLoaded && reqProgress.met);
-          const hasLinkStep = !reqProgress && !isChannelTask && Boolean(task.action_url && isSafeTaskActionUrl(task.action_url));
-          const isLinkVisited = Boolean(visitedLinkTasks[task.id]);
-          const isCompleting = completing === task.id;
-          const matchedCompletion = completions.find(
-            (completion) =>
-              completion.task_id === task.id &&
-              (task.verification_type !== 'channel_join_request' || completion.channel_id === task.verification_channel_id),
-          );
-          const completionReward = matchedCompletion?.reward;
-          const displayRewardCurrency = getTaskRewardCurrency(matchedCompletion?.reward_currency ?? task.reward_currency);
-          const localizedTask = translateTaskText(task, t);
+      {arenaTab === 'dice' && <XevionDiceCard />}
 
-          return (
-            <div
-              key={task.id}
-              className={`glass-card rounded-2xl p-4 flex items-center justify-between gap-3 ${
-                isDone ? 'opacity-85 border-emerald-500/20' : ''
-              }`}
-            >
-              <div className="flex items-center gap-3 flex-1 min-w-0">
-                <div className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 bg-aurevix-electric/10 border border-aurevix-electric/20">
-                  <Icon size={22} className="text-aurevix-sky" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-white break-words">{localizedTask.title}</p>
-                  {localizedTask.description && (
-                    <p className="text-[11px] text-gray-500 break-words">{localizedTask.description}</p>
-                  )}
-                  {reqProgress && (
-                    <p className={`text-[11px] mt-1 break-words ${isRequirementMet && !isDone ? 'text-emerald-400' : 'text-amber-400/90'}`}>
-                      {getRequirementLabel(reqProgress)}
-                    </p>
-                  )}
-                  {referralWalletRequired && reqProgress && (reqProgress.kind === 'referral_count' || reqProgress.kind === 'referral_deposit_count') && (
-                    <p className="text-[10px] text-gray-400 mt-0.5 break-words">
-                      {t.referral_wallet_required_task_hint}
-                    </p>
-                  )}
-                  {!isDone && reqProgress && isMetricLoaded && (
-                    <p className={`text-[11px] mt-0.5 tabular-nums ${reqProgress.met ? 'text-emerald-400 font-medium' : 'text-gray-400'}`}>
-                      {reqProgress.met
-                        ? t.task_ready_to_claim
-                        : t.task_progress
-                            .replace('{current}', String(reqProgress.current))
-                            .replace('{target}', String(reqProgress.target))}
-                    </p>
-                  )}
-                  <div className="flex items-center gap-1 mt-1">
-                    <Trophy size={12} className="text-amber-400 shrink-0" />
-                    <span className="text-xs font-bold text-emerald-400 tabular-nums">+{formatBalance(completionReward ?? task.reward)} {displayRewardCurrency}</span>
-                  </div>
-                </div>
+      {arenaTab === 'evolution' && (
+        <div className="space-y-6">
+          <div className="xvn-stage-spotlight rounded-3xl border xvn-hairline-border px-5 py-3">
+            <EvolutionArcGauge
+              rankName={copy.ranks[progression.rank.id]}
+              levelLabel={copy.cmd_evolution_level.replace('{level}', String(progression.rank.level))}
+              xp={progression.xp}
+              progressPercent={progression.progressPercent}
+              nextRankHint={nextRankHint}
+              milestonesSummary={`${progression.unlockedCount}/${progression.milestones.length}`}
+            />
+          </div>
+
+          {/* Ecosystem Milestones Hairline Directory */}
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 className="text-sm font-semibold text-white">{copy.arena_milestones_title}</h3>
+                <p className="text-[11px] text-gray-500">{copy.arena_milestones_sub}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => void handleComplete(task)}
-                disabled={isDone || isCompleting || isLocked}
-                className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold btn-press flex items-center gap-1 shrink-0 ${
-                  isDone || isLocked
-                    ? 'bg-navy-100/80 text-gray-500 border border-aurevix-silver/15 cursor-not-allowed'
-                    : 'btn-aurevix-primary'
-                }`}
-              >
-                {isDone ? (
-                  <span className="flex items-center gap-1"><Check size={14} /> {t.completed}</span>
-                ) : isCompleting ? (
-                  <span className="flex items-center gap-1"><Loader2 size={14} className="animate-spin" /> {t.verifying}</span>
-                ) : isLocked && reqProgress ? (
-                  <span className="flex items-center gap-1 tabular-nums">
-                    <Lock size={14} /> {reqProgress.current}/{reqProgress.target}
-                  </span>
-                ) : isChannelTask ? (
-                  <span className="flex items-center gap-1">
-                    {channelReadyToVerify === task.id ? <Check size={14} /> : <ExternalLink size={14} />}
-                    {channelReadyToVerify === task.id ? t.verify : t.join_verify}
-                  </span>
-                ) : hasLinkStep && !isLinkVisited ? (
-                  <span className="flex items-center gap-1"><ExternalLink size={14} /> {t.go}</span>
-                ) : (
-                  <span className="flex items-center gap-1"><Check size={14} /> {t.claim}</span>
-                )}
-              </button>
+              <span className="text-xs font-mono font-bold text-aurevix-sky tabular-nums">
+                {progression.unlockedCount}/{progression.milestones.length}
+              </span>
             </div>
-          );
-        })}
-      </div>
+            <div className="xvn-divide-hairline border-y xvn-hairline-border">
+              {progression.milestones.map((milestone) => (
+                <div
+                  key={milestone.id}
+                  className={`py-3.5 flex items-center justify-between gap-3 ${milestone.unlocked ? '' : 'opacity-80'}`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                        milestone.unlocked
+                          ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                          : 'border border-aurevix-silver/15 text-gray-500'
+                      }`}
+                    >
+                      {milestone.unlocked ? <Check size={15} /> : <Lock size={14} />}
+                    </div>
+                    <span className="text-sm font-semibold text-white truncate">
+                      {copy.milestones[milestone.id]}
+                    </span>
+                  </div>
+                  <span className={`text-xs font-mono font-bold shrink-0 tabular-nums ${
+                    milestone.unlocked ? 'text-emerald-400' : 'text-gray-400'
+                  }`}>
+                    {milestone.progressLabel}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </PageShell>
   );
 }

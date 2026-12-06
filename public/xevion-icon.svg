@@ -1,0 +1,25 @@
+<svg width="512" height="512" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="xvnBg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#131B28" />
+      <stop offset="100%" stop-color="#080B10" />
+    </linearGradient>
+    <linearGradient id="xvnRim" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.92" />
+      <stop offset="55%" stop-color="#14B8A6" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#94A3B8" stop-opacity="0.45" />
+    </linearGradient>
+    <linearGradient id="xvnPlatinum" x1="16" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC" />
+      <stop offset="100%" stop-color="#94A3B8" />
+    </linearGradient>
+    <linearGradient id="xvnTeal" x1="18" y1="16" x2="46" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5EEAD4" />
+      <stop offset="100%" stop-color="#0D9488" />
+    </linearGradient>
+  </defs>
+  <path d="M20 4H44L60 20V44L44 60H20L4 44V20L20 4Z" fill="url(#xvnBg)" stroke="url(#xvnRim)" stroke-width="2.2" />
+  <path d="M18 18H26.4L46 46H37.6L18 18Z" fill="url(#xvnPlatinum)" />
+  <path d="M37.6 18H46L26.4 46H18L37.6 18Z" fill="url(#xvnTeal)" />
+  <path d="M32 25.5L36.5 32L32 38.5L27.5 32L32 25.5Z" fill="#080B10" stroke="#2DD4BF" stroke-width="1.6" />
+</svg>

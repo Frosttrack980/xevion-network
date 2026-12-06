@@ -17,7 +17,7 @@ export function translateApiError(error: string | null | undefined, t: Translati
   const lower = trimmed.toLowerCase();
 
   // Demo mode / Telegram session
-  if (lower.includes('open aurevix in telegram')) {
+  if (lower.includes('open aurevix in telegram') || lower.includes('open xevion in telegram')) {
     return t.err_telegram_feature;
   }
   if (lower.includes('telegram verification timed out') || lower.includes('timed out')) {
@@ -236,15 +236,18 @@ export function translateTaskText(
   let description = task.description ?? null;
 
   const lowerTitle = title.trim().toLowerCase();
-  if (lowerTitle === 'join aurevix announcements') {
+  if (lowerTitle === 'join aurevix announcements' || lowerTitle === 'join xevion announcements') {
     title = t.task_join_announcements_title;
-  } else if (lowerTitle === 'follow aurevix on x') {
+  } else if (lowerTitle === 'follow aurevix on x' || lowerTitle === 'follow xevion on x') {
     title = t.task_follow_x_title;
   }
 
   if (description) {
     const lowerDesc = description.trim().toLowerCase();
-    if (lowerDesc === 'stay updated with official aurevix news') {
+    if (
+      lowerDesc === 'stay updated with official aurevix news'
+      || lowerDesc === 'stay updated with official xevion news'
+    ) {
       description = t.task_join_announcements_desc;
     } else if (lowerDesc === 'follow our official x account') {
       description = t.task_follow_x_desc;
@@ -309,7 +312,7 @@ export function translateNotificationTitle(title: string, t: Translations): stri
   const clean = title.trim();
   const lower = clean.toLowerCase();
 
-  if (lower === 'welcome to aurevix') return t.notif_welcome_title;
+  if (lower === 'welcome to aurevix' || lower === 'welcome to xevion') return t.notif_welcome_title;
   if (lower === 'mining plan activated') return t.notif_plan_activated_title;
   if (lower === 'deposit confirmed') return t.notif_deposit_confirmed_title;
   if (lower === 'referral reward' || lower === 'referral reward credited') return t.notif_referral_reward_title;
@@ -432,7 +435,9 @@ export function translateNotificationMessage(
 
   if (
     lower.includes('aurevix support has replied to your message') ||
-    lower.includes('aurevix support team has replied to your message')
+    lower.includes('aurevix support team has replied to your message') ||
+    lower.includes('xevion support has replied to your message') ||
+    lower.includes('xevion support team has replied to your message')
   ) {
     return t.support_chat_1;
   }

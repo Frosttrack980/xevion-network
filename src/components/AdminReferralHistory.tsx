@@ -111,7 +111,8 @@ export function AdminReferralHistory({ profileId, onReferralOpen }: { profileId:
                     </div>
                   </div>
                   <div className="flex flex-shrink-0 flex-col items-end gap-1.5">
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${referral.active ? 'bg-emerald-500/10 text-emerald-400' : 'bg-white/5 text-gray-400'}`}>
+                    <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${referral.active ? 'text-emerald-400' : 'text-gray-400'}`}>
+                      {referral.active ? <CheckCircle2 size={11} /> : <XCircle size={11} />}
                       {referral.active ? 'Active' : 'Inactive'}
                     </span>
                     <ChevronRight size={14} className="text-gray-500" />

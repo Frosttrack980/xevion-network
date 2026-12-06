@@ -6,9 +6,11 @@ import { claimDailyReward, fetchTransactions } from '@/lib/api';
 import { formatBalance, formatDateTime, getAppDateKey } from '@/lib/format';
 import { translateApiError, translateTransactionDescription } from '@/lib/localizeDynamic';
 import { haptic } from '@/lib/telegram';
-import { Flame, Gift, Check, Calendar, ArrowLeft, Loader2 } from 'lucide-react';
+import { Flame, Gift, Check, Calendar, Loader2 } from 'lucide-react';
 import type { Transaction } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { getXevionCopy } from '@/lib/xevionCopy';
 
 const dayRewards = [0.10, 0.20, 0.30, 0.40, 0.50, 0.75, 1.00];
 const REWARDS_PAGE_SIZE = 5;
@@ -17,6 +19,7 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
   const { profile, refresh } = useProfile();
   const { t, lang } = useLanguage();
   const { play } = useSound();
+  const copy = getXevionCopy(lang);
   const [claiming, setClaiming] = useState(false);
   const [claimedTodayDate, setClaimedTodayDate] = useState<string | null>(null);
   const [result, setResult] = useState<{ reward: number; streak: number; rewardDay: number } | null>(null);
@@ -44,7 +47,9 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
   const today = getAppDateKey();
   const alreadyClaimed = claimedTodayDate === today || profile.last_daily_claim === today;
   const currentStreak = profile.daily_streak;
-  const displayStreak = ((currentStreak - 1) % 7) + 1;
+  const displayStreak = currentStreak > 0 ? ((currentStreak - 1) % 7) + 1 : 0;
+  const nextRewardIndex = alreadyClaimed ? Math.max(0, displayStreak - 1) : Math.min(6, displayStreak);
+  const nextRewardValue = dayRewards[nextRewardIndex] ?? dayRewards[0];
 
   const handleLoadMore = async () => {
     if (!profile || historyLoading || historyLoadingMore || !historyHasMore) return;
@@ -87,151 +92,181 @@ export function RewardsScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <PageShell>
-      <div className="flex items-center gap-3 mb-2">
-        <button onClick={onBack} className="p-2 rounded-xl glass-card btn-press">
-          <ArrowLeft size={20} className="text-aurevix-sky" />
-        </button>
-        <h1 className="text-2xl font-bold gradient-text">{t.daily_rewards}</h1>
-      </div>
-      <p className="text-sm text-gray-400 mb-6">{t.login_every_day}</p>
+      <ScreenHeader
+        kicker={copy.arena_title}
+        title={copy.arena_daily_checkin}
+        subtitle={t.login_every_day}
+        onBack={onBack}
+      />
 
-      {/* Streak Display */}
-      <div className="glass-card-cyan rounded-3xl p-6 mb-6 text-center relative overflow-hidden">
-        <div className="absolute -top-12 -right-12 w-36 h-36 rounded-full bg-amber-500/10 blur-3xl pointer-events-none" />
-        <div className="relative">
-          <Flame size={46} className="text-amber-400 mx-auto mb-3 animate-float" />
-          <p className="font-display text-5xl font-bold text-white mb-1 tabular-nums">{currentStreak}</p>
-          <p className="text-sm text-gray-400">{t.day_streak}</p>
-          {alreadyClaimed && (
-            <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30">
-              <Check size={14} className="text-emerald-400" />
-              <span className="text-xs text-emerald-400 font-medium">{t.claimed_today}</span>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left: Streak Stage & 7-Day Escalating Path */}
+        <section className="lg:col-span-7 space-y-5 min-w-0">
+          <div className="xvn-stage-spotlight rounded-3xl border xvn-hairline-border p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b xvn-hairline-border">
+              <div className="flex items-center gap-4">
+                <div className="w-14 h-14 rounded-2xl bg-amber-400/10 border border-amber-400/30 flex items-center justify-center shrink-0">
+                  <Flame size={28} className="text-amber-400" />
+                </div>
+                <div>
+                  <p className="font-display text-4xl font-extrabold text-white leading-none tabular-nums">
+                    {currentStreak}
+                  </p>
+                  <p className="text-xs text-gray-400 mt-1">{t.day_streak}</p>
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="text-[11px] uppercase tracking-wider text-gray-500">{copy.rewards_next_unlock}</p>
+                <p className="font-display text-xl font-extrabold text-aurevix-sky tabular-nums">
+                  +{nextRewardValue.toFixed(2)} AVX
+                </p>
+                {alreadyClaimed && (
+                  <p className="text-[11px] text-emerald-400 font-semibold inline-flex items-center gap-1 mt-0.5">
+                    <Check size={12} /> {t.claimed_today}
+                  </p>
+                )}
+              </div>
             </div>
-          )}
-        </div>
-      </div>
 
-      {/* 7-day calendar */}
-      <div className="grid min-w-0 grid-cols-7 gap-1.5 mb-6 sm:gap-2">
-        {dayRewards.map((reward, i) => {
-          const day = i + 1;
-          const isClaimed = day <= displayStreak;
-          const isToday = day === displayStreak + 1 && !alreadyClaimed;
-          return (
-            <div
-              key={i}
-              className={`min-w-0 overflow-hidden rounded-xl px-0.5 py-1.5 text-center border sm:p-2 ${
-                isClaimed
-                  ? 'glass-card border-emerald-400/35'
-                  : isToday
-                  ? 'glass-card-cyan border-aurevix-electric/55 shadow-aurevix'
-                  : 'bg-navy-100/70 border-aurevix-silver/15 opacity-90'
-              }`}
-            >
-              <p className="text-[9px] text-gray-500 mb-1">{t.day_short}{day}</p>
-              {isClaimed ? (
-                <Check size={16} className="text-emerald-400 mx-auto" />
-              ) : (
-                <Gift size={16} className={isToday ? 'text-aurevix-sky mx-auto' : 'text-gray-400 mx-auto'} />
-              )}
-              <p className={`text-[10px] font-bold mt-1 ${
-                isClaimed ? 'text-emerald-400' : isToday ? 'text-aurevix-sky' : 'text-gray-400'
-              }`}>
-                <span className="numeric-display block whitespace-nowrap text-[clamp(7px,2.5vw,10px)] leading-tight tracking-tight">{reward.toFixed(2)}</span>
-              </p>
-            </div>
-          );
-        })}
-      </div>
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400 mt-5 mb-3">
+              {copy.rewards_cycle_title}
+            </p>
 
-      {/* Claim Button */}
-      <button
-        onClick={handleClaim}
-        disabled={alreadyClaimed || claiming}
-        className={`w-full py-4 rounded-2xl font-bold text-base btn-press transition-all ${
-          alreadyClaimed
-            ? 'bg-navy-100 text-gray-500 border border-aurevix-silver/15'
-            : 'btn-aurevix-primary'
-        }`}
-      >
-        {claiming ? t.claiming : alreadyClaimed ? t.come_back_tomorrow : t.claim_daily}
-      </button>
-
-      {error && (
-        <p className="text-sm text-red-400 text-center mt-3">{error}</p>
-      )}
-
-      {result && (
-        <div className="glass-card rounded-2xl p-4 mt-4 text-center animate-bounce-in border-emerald-500/30">
-          <Gift size={32} className="text-emerald-400 mx-auto mb-2" />
-          <p className="numeric-display text-lg font-bold text-emerald-400">+{result.reward.toFixed(2)} AVX</p>
-          <p className="text-xs text-gray-400">{t.reward_claimed.replace('{day}', String(result.rewardDay))} · {t.day_streak}: {result.streak}</p>
-        </div>
-      )}
-
-      {/* Info */}
-      <div className="glass-card rounded-xl p-4 mt-6">
-        <div className="flex items-center gap-2 mb-2">
-          <Calendar size={16} className="text-aurevix-sky" />
-          <p className="text-sm font-semibold text-white">{t.how_it_works}</p>
-        </div>
-        <ul className="space-y-1.5 text-xs text-gray-400">
-          <li>- {t.claim_build_streak}</li>
-          <li>- {t.rewards_increase}</li>
-          <li>- {t.miss_day_reset}</li>
-          <li>- {t.cycle_repeats}</li>
-        </ul>
-      </div>
-
-      <section className="mt-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h2 className="text-base font-bold text-white">{t.rewards_history}</h2>
-          <span className="text-[10px] text-gray-500">{t.rewards_latest_claims}</span>
-        </div>
-        {historyLoading ? (
-          <div className="glass-card rounded-xl p-5 flex items-center justify-center text-gray-400">
-            <Loader2 size={18} className="animate-spin text-aurevix-sky" />
-          </div>
-        ) : dailyHistory.length === 0 ? (
-          <div className="glass-card rounded-xl p-5 text-center text-sm text-gray-500">
-            {t.rewards_no_history}
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {dailyHistory.map((transaction) => (
-              <div key={transaction.id} className="glass-card rounded-xl p-3 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-amber-400/10 flex items-center justify-center flex-shrink-0">
-                    <Gift size={18} className="text-amber-400" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-white">{t.rewards_daily_reward}</p>
-                    <p className="text-[10px] text-gray-500 truncate">
-                      {translateTransactionDescription(
-                        transaction.description ? transaction.description.replace(/\bMNX\b/g, 'AVX').replace(/\bMintrix\b/gi, 'AUREVIX') : '',
-                        t,
-                        lang,
-                        transaction.type,
-                      )} · {formatDateTime(transaction.created_at, lang)}
+            {/* 7-Node Stepped Progression Grid (spacious & zero squished text on 390px) */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {dayRewards.map((reward, i) => {
+                const day = i + 1;
+                const isClaimed = day <= displayStreak;
+                const isToday = day === displayStreak + 1 && !alreadyClaimed;
+                const isDay7 = day === 7;
+                return (
+                  <div
+                    key={day}
+                    className={`rounded-2xl p-3 border transition-colors flex flex-col justify-between gap-2 ${
+                      isDay7 ? 'col-span-2 sm:col-span-2' : ''
+                    } ${
+                      isClaimed
+                        ? 'border-emerald-400/35 bg-emerald-500/10'
+                        : isToday
+                        ? 'border-aurevix-electric/65 bg-aurevix-electric/15 shadow-aurevix'
+                        : 'xvn-hairline-border opacity-85'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
+                        {t.day_short}{day}
+                      </span>
+                      {isClaimed ? (
+                        <Check size={14} className="text-emerald-400 shrink-0" />
+                      ) : (
+                        <Gift size={14} className={isToday ? 'text-aurevix-sky shrink-0' : 'text-gray-400 shrink-0'} />
+                      )}
+                    </div>
+                    <p className={`font-display text-base font-extrabold tabular-nums ${
+                      isClaimed ? 'text-emerald-400' : isToday ? 'text-aurevix-sky' : 'text-white'
+                    }`}>
+                      +{reward.toFixed(2)} <span className="text-[11px] font-semibold opacity-80">AVX</span>
                     </p>
                   </div>
-                </div>
-                <span className="text-sm font-bold text-emerald-400 tabular-nums flex-shrink-0">+{formatBalance(transaction.amount)}</span>
+                );
+              })}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleClaim}
+            disabled={alreadyClaimed || claiming}
+            className={`w-full min-h-[50px] py-3.5 rounded-2xl font-bold text-base btn-press transition-all ${
+              alreadyClaimed
+                ? 'border border-aurevix-silver/20 text-gray-500'
+                : 'btn-aurevix-primary'
+            }`}
+          >
+            {claiming ? t.claiming : alreadyClaimed ? t.come_back_tomorrow : t.claim_daily}
+          </button>
+
+          {error && (
+            <p className="text-sm text-red-400 text-center">{error}</p>
+          )}
+
+          {result && (
+            <div className="rounded-2xl p-4 text-center animate-bounce-in border border-emerald-500/35 bg-emerald-500/10">
+              <Gift size={28} className="text-emerald-400 mx-auto mb-1.5" />
+              <p className="numeric-display text-lg font-bold text-emerald-400">+{result.reward.toFixed(2)} AVX</p>
+              <p className="text-xs text-gray-300">{t.reward_claimed.replace('{day}', String(result.rewardDay))} · {t.day_streak}: {result.streak}</p>
+            </div>
+          )}
+        </section>
+
+        {/* Right: Cadence Rules & Daily Claim Ledger */}
+        <aside className="lg:col-span-5 space-y-6 min-w-0">
+          <div className="rounded-3xl border xvn-hairline-border p-5">
+            <div className="flex items-center gap-2 mb-3">
+              <Calendar size={15} className="text-aurevix-sky" />
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-300">{t.how_it_works}</p>
+            </div>
+            <ul className="space-y-2 text-xs text-gray-400 leading-relaxed">
+              <li>· {t.claim_build_streak}</li>
+              <li>· {t.rewards_increase}</li>
+              <li>· {t.miss_day_reset}</li>
+              <li>· {t.cycle_repeats}</li>
+            </ul>
+          </div>
+
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">{t.rewards_history}</h2>
+              <span className="text-[11px] text-gray-500">{t.rewards_latest_claims}</span>
+            </div>
+            {historyLoading ? (
+              <div className="py-8 flex items-center justify-center text-gray-400 border-y xvn-hairline-border">
+                <Loader2 size={18} className="animate-spin text-aurevix-sky" />
               </div>
-            ))}
-            {historyHasMore && (
-              <button
-                type="button"
-                onClick={() => void handleLoadMore()}
-                disabled={historyLoadingMore}
-                className="w-full rounded-xl border border-aurevix-electric/40 py-3 text-sm font-bold text-aurevix-sky transition-colors hover:bg-aurevix-electric/10 disabled:opacity-50"
-              >
-                {historyLoadingMore ? t.rewards_loading : t.rewards_load_more}
-              </button>
+            ) : dailyHistory.length === 0 ? (
+              <div className="py-8 text-center text-sm text-gray-500 border-y xvn-hairline-border">
+                {t.rewards_no_history}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="xvn-divide-hairline border-y xvn-hairline-border">
+                  {dailyHistory.map((transaction) => (
+                    <div key={transaction.id} className="py-3.5 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Gift size={17} className="text-amber-400 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-white">{t.rewards_daily_reward}</p>
+                          <p className="text-[11px] text-gray-500 truncate">
+                            {translateTransactionDescription(
+                              transaction.description ? transaction.description.replace(/\bMNX\b/g, 'AVX').replace(/\bMintrix\b/gi, 'XEVION') : '',
+                              t,
+                              lang,
+                              transaction.type,
+                            )} · {formatDateTime(transaction.created_at, lang)}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-sm font-bold text-emerald-400 tabular-nums flex-shrink-0">
+                        +{formatBalance(transaction.amount)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                {historyHasMore && (
+                  <button
+                    type="button"
+                    onClick={() => void handleLoadMore()}
+                    disabled={historyLoadingMore}
+                    className="w-full min-h-[44px] rounded-xl border border-aurevix-electric/40 py-2.5 text-sm font-bold text-aurevix-sky transition-colors hover:bg-aurevix-electric/10 disabled:opacity-50"
+                  >
+                    {historyLoadingMore ? t.rewards_loading : t.rewards_load_more}
+                  </button>
+                )}
+              </div>
             )}
           </div>
-        )}
-      </section>
+        </aside>
+      </div>
     </PageShell>
   );
 }
