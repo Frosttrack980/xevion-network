@@ -33,9 +33,11 @@ import { getXevionCopy } from '@/lib/xevionCopy';
 import { resolveWalletErrorMessage } from '@/lib/walletHelpers';
 import { translateApiError } from '@/lib/localizeDynamic';
 import { TonMark } from '@/components/xevion/AssetMark';
+import { XevionLoader } from '@/components/xevion/XevionLoader';
+import { AnimatedCheck, KineticBurst } from '@/components/xevion/KineticBurst';
 import {
   Wallet, Check, Copy, AlertCircle,
-  Clock, XCircle, Loader2, ShieldCheck,
+  Clock, XCircle, ShieldCheck,
 } from 'lucide-react';
 
 function statusBadge(status: WithdrawalRequest['status'], t: ReturnType<typeof useLanguage>['t']) {
@@ -743,22 +745,22 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
   );
 
   const activeWarning = error ? (
-    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
+    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3 xvn-shake">
       <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
       <p className="text-sm">{error}</p>
     </div>
   ) : showMinimumWarning ? (
-    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
+    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3 xvn-shake">
       <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
       <p className="text-sm">{t.min_withdrawal.replace('{amount}', String(minWithdrawal))}</p>
     </div>
   ) : showDepositWarning ? (
-    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
+    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3 xvn-shake">
       <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
       <p className="text-sm">{t.deposit_required_withdraw}</p>
     </div>
   ) : showTaskCompletionNotice ? (
-    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
+    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3 xvn-shake">
       <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
       <div className="min-w-0">
         <p className="text-sm font-semibold">{t.task_completion_required_title}</p>
@@ -773,7 +775,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       </div>
     </div>
   ) : showTaskUpgradeNotice ? (
-    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
+    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3 xvn-shake">
       <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
       <div className="min-w-0">
         <p className="text-sm font-semibold">{t.task_completion_required_title}</p>
@@ -788,7 +790,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
       </div>
     </div>
   ) : showNextPlanUpgradeNotice && upgradeNoticeDetails ? (
-    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3">
+    <div className="flex items-start gap-2 mb-3 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl p-3 xvn-shake">
       <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
       <div className="min-w-0">
         <p className="text-sm font-semibold">{t.next_plan_upgrade_title}</p>
@@ -805,9 +807,12 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
   if (success) {
     return (
       <PageShell centered>
-        <div className="xvn-desk-panel rounded-xl p-8 text-center max-w-sm w-full animate-bounce-in">
-          <div className="w-14 h-14 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mx-auto mb-4">
-            <Check size={28} className="text-emerald-400" />
+        <div className="xvn-desk-panel rounded-2xl p-8 text-center max-w-sm w-full xvn-pop-in relative overflow-hidden">
+          <div className="relative w-16 h-16 mx-auto mb-4 flex items-center justify-center">
+            <KineticBurst active tone="emerald" size={140} />
+            <div className="relative z-10 w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center xvn-pop-in">
+              <AnimatedCheck size={28} className="text-emerald-400" />
+            </div>
           </div>
           <h2 className="font-display text-xl font-bold text-white mb-2">{t.withdrawal_requested}</h2>
           <p className="text-sm text-gray-400 mb-6">
@@ -816,7 +821,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
           <button
             type="button"
             onClick={() => { setSuccess(false); resetClearanceFlags(); setAmount(''); onBack(); }}
-            className="w-full min-h-[44px] py-3 rounded-lg btn-xvn-primary font-bold btn-press"
+            className="w-full min-h-[46px] py-3 rounded-xl btn-xvn-primary font-bold btn-press"
           >
             {t.done}
           </button>
@@ -834,8 +839,8 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
           onBack={() => { setConfirming(false); setWithdrawalInitiated(false); setBlockedByDeposit(false); setBlockedUpgradeInfo(null); setBlockedTaskInfo(null); setBlockedTaskUpgradeInfo(null); }}
         />
 
-        <div className="max-w-lg mx-auto space-y-5">
-          <div className="xvn-desk-panel rounded-xl overflow-hidden xvn-divide-hairline">
+        <div className="max-w-lg mx-auto space-y-5 xvn-reveal">
+          <div className="xvn-desk-panel rounded-2xl overflow-hidden xvn-divide-hairline">
             <div className="px-5 py-4 flex items-center justify-between gap-3">
               <span className="text-sm text-gray-500 shrink-0">{t.amount}</span>
               <span className="font-mono text-base font-bold text-white text-right tabular-nums">{formatBalance(amountNum)} TON</span>
@@ -859,7 +864,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
             className="w-full min-h-[50px] py-3.5 rounded-xl font-bold text-base btn-press btn-xvn-primary"
           >
             {submitting ? (
-              <span className="flex items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /> {t.processing_dots}</span>
+              <span className="flex items-center justify-center gap-2"><XevionLoader size="xs" tone="on-accent" /> {t.processing_dots}</span>
             ) : t.confirm_withdrawal}
           </button>
         </div>
@@ -878,10 +883,10 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left 7 Cols: Clearance Telemetry & Transfer Form */}
-        <div className="lg:col-span-7 min-w-0 space-y-5">
-          {/* Liquidity & Clearance Telemetry */}
-          <div className="xvn-desk-panel rounded-xl p-5">
-            <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+        <div className="lg:col-span-7 min-w-0 space-y-5 xvn-reveal xvn-stagger-1">
+          {/* Liquidity & Clearance Overview */}
+          <div className="xvn-desk-panel rounded-2xl p-5">
+            <div className="flex flex-wrap items-end justify-between gap-4 mb-4">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 mb-1">
                   <TonMark size={16} />
@@ -891,7 +896,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
                   {formatBalance(tonBalance)} TON
                 </p>
               </div>
-              <div className="xvn-desk-inset rounded-lg px-3.5 py-2 text-right">
+              <div className="pl-4 border-l xvn-hairline-border text-right shrink-0">
                 <p className="xvn-kicker-label">{copy.wd_withdrawable_cap}</p>
                 <p className="font-mono text-base sm:text-lg font-bold text-emerald-400 tabular-nums mt-0.5">
                   {formatBalance(withdrawableLimit)} TON
@@ -904,9 +909,9 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
                 <span>{copy.wd_eligibility_title}</span>
                 <span className="font-mono font-bold text-xvn-volt tabular-nums">{eligibleRatioPct}%</span>
               </div>
-              <div className="h-2 w-full rounded-sm bg-[var(--xvn-surface-inset)] overflow-hidden">
+              <div className="h-2 w-full rounded-full bg-[var(--xvn-surface-inset)] overflow-hidden">
                 <div
-                  className="h-full rounded-sm bg-xvn-teal transition-all duration-500"
+                  className={`h-full rounded-full bg-xvn-teal transition-all duration-500 ${isActive && eligibleRatioPct > 0 ? 'xvn-sweep-bar' : ''}`}
                   style={{ width: `${eligibleRatioPct}%` }}
                 />
               </div>
@@ -923,7 +928,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
               <Wallet size={16} className="shrink-0" /> {t.connect_ton_wallet}
             </button>
           ) : (
-            <div className="xvn-desk-panel rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="xvn-desk-panel rounded-2xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <Wallet size={14} className="text-emerald-400 shrink-0" />
                 <p className="text-xs text-gray-300">{t.wallet_connected_label}</p>
@@ -941,14 +946,14 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
           )}
 
           {walletError && (
-            <div className="flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-lg">
+            <div className="flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-xl xvn-shake">
               <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
               <p className="text-xs text-red-400 min-w-0 break-words">{translateApiError(resolveWalletErrorMessage(walletError, t.wallet_in_use), t)}</p>
             </div>
           )}
 
           {/* Transfer Order Desk */}
-          <div className="xvn-desk-panel rounded-xl p-5 space-y-4">
+          <div className="xvn-desk-panel rounded-2xl p-5 space-y-4">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <h2 className="xvn-kicker-label">{t.amount}</h2>
@@ -1044,15 +1049,15 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
               className="w-full min-h-[50px] py-3.5 rounded-xl font-bold text-base btn-press btn-xvn-primary"
             >
               {submitting ? (
-                <span className="flex items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /> {t.processing_dots}</span>
+                <span className="flex items-center justify-center gap-2"><XevionLoader size="xs" tone="on-accent" /> {t.processing_dots}</span>
               ) : t.request_withdrawal}
             </button>
           </div>
         </div>
 
         {/* Right 5 Cols: Transfer Rules & History Ledger */}
-        <aside className="lg:col-span-5 space-y-5 min-w-0">
-          <div className="xvn-desk-panel rounded-xl overflow-hidden">
+        <aside className="lg:col-span-5 space-y-5 min-w-0 xvn-reveal xvn-stagger-2">
+          <div className="xvn-desk-panel rounded-2xl overflow-hidden">
             <div className="px-4 py-3 border-b xvn-hairline-border flex items-center gap-2 text-xvn-volt">
               <ShieldCheck size={15} />
               <h2 className="xvn-kicker-label text-xvn-volt">{copy.wd_summary_title}</h2>
@@ -1076,7 +1081,7 @@ export function WithdrawScreen({ onBack, focusRequestId, isActive = true }: { on
             <p className="px-4 py-3 border-t xvn-hairline-border text-[11px] text-gray-500 leading-relaxed">{t.withdrawals_manual_note}</p>
           </div>
 
-          <div className="xvn-desk-panel rounded-xl overflow-hidden">
+          <div className="xvn-desk-panel rounded-2xl overflow-hidden">
             <div className="px-4 py-3 border-b xvn-hairline-border">
               <p className="xvn-kicker-label">{t.withdrawal_history}</p>
             </div>

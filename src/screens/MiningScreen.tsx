@@ -9,7 +9,6 @@ import type { InvestmentPlan } from '@/lib/supabase';
 import {
   Lock,
   Check,
-  Loader2,
   Wallet,
   ArrowUp,
   AlertCircle,
@@ -30,6 +29,8 @@ import { useLiveCounter } from '@/hooks/useLiveCounter';
 import { resolveWalletErrorMessage } from '@/lib/walletHelpers';
 import { getXevionCopy } from '@/lib/xevionCopy';
 import { OrbitalComputeCore } from '@/components/xevion/OrbitalComputeCore';
+import { XevionLoader } from '@/components/xevion/XevionLoader';
+import { AnimatedCheck, KineticBurst } from '@/components/xevion/KineticBurst';
 
 type NodeTab = 'core' | 'tiers' | 'protocol';
 
@@ -248,7 +249,7 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
 
       {/* Purchase / Wallet Feedback */}
       {walletError && (
-        <div className="mb-4 flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-lg">
+        <div className="mb-4 flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-lg xvn-shake">
           <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
           <p className="text-xs text-red-400 text-left min-w-0 break-words">
             {translateApiError(resolveWalletErrorMessage(walletError, t.wallet_in_use), t)}
@@ -256,26 +257,43 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
         </div>
       )}
       {purchaseError && (
-        <div className="w-full bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-2.5 mb-4 text-center animate-slide-up">
+        <div className="w-full bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-2.5 mb-4 text-center xvn-shake">
           <p className="text-xs text-red-400">{purchaseError}</p>
         </div>
       )}
       {purchaseSuccess && (
-        <div className="w-full bg-emerald-500/10 border border-emerald-500/25 rounded-lg px-4 py-2.5 mb-4 text-center animate-bounce-in">
-          <p className="text-xs text-emerald-400 flex items-center justify-center gap-1.5">
-            <Check size={14} /> {purchaseSuccess}
+        <div className="relative overflow-visible w-full bg-emerald-500/10 border border-emerald-500/25 rounded-lg px-4 py-2.5 mb-4 text-center xvn-pop-in">
+          <KineticBurst active={Boolean(purchaseSuccess)} tone="emerald" size={110} />
+          <p className="relative z-10 text-xs text-emerald-400 flex items-center justify-center gap-1.5 font-semibold">
+            <AnimatedCheck size={16} /> {purchaseSuccess}
           </p>
         </div>
       )}
 
       {activeTab === 'core' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start xvn-reveal">
           {/* Compute Core & 24h Telemetry Projection Stage */}
-          <section className="lg:col-span-7 xvn-desk-panel xvn-telemetry-grid rounded-xl p-5 sm:p-6">
+          <section className="lg:col-span-7 xvn-desk-panel xvn-telemetry-grid rounded-xl p-5 sm:p-6 xvn-stagger-1">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b xvn-hairline-border">
               <span className="xvn-kicker-label">{t.total_mined}</span>
-              <div className={`flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${connected ? 'text-emerald-400' : 'text-gray-400'}`}>
-                <Activity size={13} className="shrink-0" />
+              <div className={`flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider ${connected ? 'text-emerald-400' : 'text-gray-400'}`}>
+                {connected ? (
+                  <>
+                    {isActive && (
+                      <span className="flex items-end gap-0.5 h-3" aria-hidden="true">
+                        <span className="w-[2.5px] h-2 rounded-full bg-emerald-400 xvn-eq-bar" style={{ ['--delay' as string]: '0ms' }} />
+                        <span className="w-[2.5px] h-3 rounded-full bg-emerald-400 xvn-eq-bar" style={{ ['--delay' as string]: '170ms' }} />
+                        <span className="w-[2.5px] h-2 rounded-full bg-emerald-400 xvn-eq-bar" style={{ ['--delay' as string]: '340ms' }} />
+                      </span>
+                    )}
+                    <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                      {isActive && <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 xvn-energy-ring" />}
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+                    </span>
+                  </>
+                ) : (
+                  <Activity size={13} className="shrink-0" />
+                )}
                 <span>{connected ? copy.cmd_node_live : copy.cmd_node_standby}</span>
               </div>
             </div>
@@ -294,9 +312,11 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
               connected={connected}
               rateUnit={t.avx_per_hr}
               dailyUnit={t.avx_per_daily}
+              projectionLabel={copy.node_telemetry_window}
+              active={isActive}
             />
 
-            {/* 24h UTC Accrual Cycle Bar */}
+            {/* 24h UTC Cycle Bar */}
             <div className="mt-5 pt-4 border-t xvn-hairline-border">
               <div className="flex items-center justify-between gap-2 text-xs mb-2">
                 <span className="xvn-kicker-label">
@@ -306,10 +326,10 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
                   {connected ? `${formatMiningRate(cycleAccruedEstimate)} / ${formatMiningRate(dailyProjectedTotal)} AVX` : `${utcCycleProgress.toFixed(0)}% UTC`}
                 </span>
               </div>
-              <div className="h-2 w-full rounded-sm bg-[var(--xvn-surface-inset)] overflow-hidden">
+              <div className="h-2 w-full rounded-full bg-[var(--xvn-surface-inset)] overflow-hidden">
                 <div
-                  className={`h-full rounded-sm transition-all duration-500 ${
-                    connected ? 'bg-xvn-teal' : 'bg-gray-500/40'
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    connected ? `bg-xvn-teal ${isActive ? 'xvn-sweep-bar' : ''}` : 'bg-gray-500/40'
                   }`}
                   style={{ width: `${Math.max(4, utcCycleProgress)}%` }}
                 />
@@ -318,7 +338,7 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
           </section>
 
           {/* Right 5 Cols: Hardware Spec Ledger */}
-          <aside className="lg:col-span-5 space-y-4">
+          <aside className="lg:col-span-5 space-y-4 xvn-stagger-2">
             {!connected && (
               <div className="xvn-desk-panel rounded-xl p-5 space-y-3">
                 <p className="text-xs text-gray-400 leading-relaxed">{t.connect_wallet_desc}</p>
@@ -378,7 +398,7 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
       )}
 
       {activeTab === 'tiers' && (
-        <div className="w-full space-y-4">
+        <div className="w-full space-y-4 xvn-reveal">
           <div className="xvn-desk-panel rounded-xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="xvn-kicker-label">{t.mining_plans}</h2>
@@ -391,8 +411,8 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
           </div>
 
           {plansLoading && (
-            <div className="xvn-desk-panel rounded-xl py-12 text-center">
-              <Loader2 size={22} className="text-xvn-volt animate-spin mx-auto mb-2" />
+            <div className="xvn-desk-panel rounded-xl py-12 flex flex-col items-center justify-center gap-3">
+              <XevionLoader size="md" />
               <p className="text-sm text-gray-400">{t.loading_plans}</p>
             </div>
           )}
@@ -428,7 +448,7 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
           {/* Engineered Compute Rig Matrix */}
           {plans.length > 0 && (
             <div className="xvn-desk-panel rounded-xl overflow-hidden xvn-divide-hairline">
-              {plans.map((plan) => {
+              {plans.map((plan, idx) => {
                 const baseIcon = resolvePlanIcon(plan.icon, plan.name, plan.sort_order);
                 const Icon = resolveComputeNodeIcon(plan.icon, plan.name, plan.sort_order, baseIcon);
                 const colors = getPlanCardColors(plan.name);
@@ -440,11 +460,12 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
                 const isNextTier = nextUpgradePlan?.id === plan.id;
                 const dailyYield = plan.mining_rate * 24;
                 const dailyDelta = dailyYield - currentDailyYield;
+                const staggerClass = `xvn-stagger-${Math.min(8, idx + 1)}`;
 
                 return (
                   <div
                     key={plan.id}
-                    className={`px-4 sm:px-5 py-4 flex items-center justify-between gap-3 transition-colors ${
+                    className={`px-4 sm:px-5 py-4 flex items-center justify-between gap-3 transition-colors ${staggerClass} ${
                       isCurrent
                         ? 'bg-xvn-teal/[0.08]'
                         : isNextTier
@@ -520,7 +541,7 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
                       ) : isLowerOrEqualTier ? (
                         <span className="flex items-center gap-1"><Lock size={12} /></span>
                       ) : isPurchasing ? (
-                        <Loader2 size={14} className="animate-spin" />
+                        <XevionLoader size="xs" tone="on-accent" />
                       ) : plan.price === 0 ? (
                         <span>{t.free}</span>
                       ) : !canAfford ? (
@@ -538,7 +559,7 @@ export function MiningScreen({ isActive = true }: { isActive?: boolean }) {
       )}
 
       {activeTab === 'protocol' && (
-        <section className="max-w-3xl xvn-desk-panel rounded-xl overflow-hidden">
+        <section className="max-w-3xl xvn-desk-panel rounded-xl overflow-hidden xvn-reveal">
           <div className="px-5 py-4 border-b xvn-hairline-border flex items-center gap-2.5 text-xvn-volt">
             <ShieldCheck size={19} className="shrink-0" />
             <h2 className="font-display text-lg font-bold text-white">{copy.node_protocol_title}</h2>

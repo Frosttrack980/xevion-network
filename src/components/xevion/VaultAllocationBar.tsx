@@ -22,30 +22,35 @@ export function VaultAllocationBar({
   const safeTon = Math.max(0, Number(tonBalance) || 0);
 
   return (
-    <div className="xvn-desk-panel rounded-xl p-4 space-y-3">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="xvn-desk-inset rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <AvxMark size={16} />
-            <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-xvn-volt">AVX</span>
+    <div className="xvn-desk-panel rounded-xl overflow-hidden xvn-stagger-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x xvn-divide-hairline">
+        <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <AvxMark size={18} />
+            <span className="text-xs font-mono font-semibold uppercase tracking-wider text-xvn-volt">AVX</span>
           </div>
-          <span className="font-mono text-xs font-bold text-white tabular-nums truncate">
+          <span className="font-mono text-sm font-bold text-white tabular-nums truncate">
             {formatBalance(safeAvx)} AVX
           </span>
         </div>
 
-        <div className="xvn-desk-inset rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <TonMark size={16} />
-            <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-sky-400">TON</span>
+        <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <TonMark size={18} />
+            <span className="text-xs font-mono font-semibold uppercase tracking-wider text-sky-400">TON</span>
           </div>
-          <span className="font-mono text-xs font-bold text-white tabular-nums truncate">
+          <span className="font-mono text-sm font-bold text-white tabular-nums truncate">
             {formatBalance(safeTon)} TON
           </span>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t xvn-hairline-border text-[11px] text-gray-400 tabular-nums">
+      {/* Subtle kinetic energy flow hairline */}
+      <div className="h-[2px] w-full bg-[var(--xvn-surface-inset)] relative overflow-hidden">
+        <div className="absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-xvn-teal/65 to-transparent animate-loading-sweep" />
+      </div>
+
+      <div className="px-4 py-2.5 bg-[var(--xvn-surface-subtle)] border-t xvn-hairline-border flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-400 tabular-nums">
         <span>
           {earnedLabel}:{' '}
           <strong className="text-emerald-400 font-mono">

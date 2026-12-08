@@ -10,9 +10,9 @@ function referralName(referral: AdminUserReferral) {
 
 function SummaryTile({ label, value, tone }: { label: string; value: number; tone: string }) {
   return (
-    <div className="rounded-xl border xvn-hairline-border bg-[var(--xvn-surface-inset)] p-3 text-center min-w-0">
+    <div className="px-2 py-1 text-center min-w-0">
       <p className={`numeric-display text-lg font-bold ${tone}`}>{value}</p>
-      <p className="text-[10px] text-gray-500 mt-1">{label}</p>
+      <p className="text-[10px] text-gray-500 mt-0.5">{label}</p>
     </div>
   );
 }
@@ -40,7 +40,7 @@ export function AdminReferralHistory({ profileId, onReferralOpen }: { profileId:
   }, [load]);
 
   return (
-    <section className="rounded-xl xvn-surface-panel p-4">
+    <section className="rounded-2xl xvn-surface-panel p-4">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
           <Users size={16} className="text-xvn-volt" />
@@ -50,7 +50,7 @@ export function AdminReferralHistory({ profileId, onReferralOpen }: { profileId:
           type="button"
           onClick={() => void load()}
           disabled={loading}
-          className="p-1.5 rounded-md text-gray-400 hover:text-white hover:bg-[var(--xvn-surface-inset)] disabled:opacity-50"
+          className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-[var(--xvn-surface-inset)] disabled:opacity-50"
           title="Refresh referral history"
           aria-label="Refresh referral history"
         >
@@ -79,7 +79,7 @@ export function AdminReferralHistory({ profileId, onReferralOpen }: { profileId:
               Wallet Connection Requirement is ON — showing only referrals who have connected a wallet for the first time.
             </p>
           )}
-          <div className="grid grid-cols-3 gap-2 mb-3">
+          <div className="grid grid-cols-3 divide-x xvn-hairline-border border-y py-2.5 mb-3">
             <SummaryTile label="Total Referrals" value={history.summary.total} tone="text-white" />
             <SummaryTile label="Active" value={history.summary.active} tone="text-emerald-400" />
             <SummaryTile label="Inactive" value={history.summary.inactive} tone="text-gray-400" />

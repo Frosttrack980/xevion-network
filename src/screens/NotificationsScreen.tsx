@@ -9,7 +9,6 @@ import {
   Copy,
   Gift,
   Inbox,
-  Loader2,
   MessageCircle,
   RefreshCw,
   ShieldAlert,
@@ -23,6 +22,7 @@ import { useSound } from '@/hooks/useSound';
 import { PageShell } from '@/components/PageShell';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { getXevionCopy } from '@/lib/xevionCopy';
+import { XevionLoader } from '@/components/xevion/XevionLoader';
 import {
   fetchNotifications,
   markNotificationRead,
@@ -171,17 +171,18 @@ function dispatchDomainTag(
   notification: Notification,
   isWithdrawal: boolean,
   isBonus: boolean,
+  copy: ReturnType<typeof getXevionCopy>,
 ): { code: string; accent: string } {
   if (notification.type === 'deposit' || isWithdrawal) {
-    return { code: 'FINANCIAL', accent: 'text-emerald-400' };
+    return { code: copy.notif_badge_financial, accent: 'text-emerald-400' };
   }
   if (notification.type === 'support') {
-    return { code: 'ACCOUNT · SUPPORT', accent: 'text-xvn-volt' };
+    return { code: copy.notif_badge_support, accent: 'text-xvn-volt' };
   }
   if (isBonus || notification.type === 'referral') {
-    return { code: 'REWARD · ACTIVITY', accent: 'text-amber-300' };
+    return { code: copy.notif_badge_rewards, accent: 'text-amber-300' };
   }
-  return { code: 'NETWORK UPDATE', accent: 'text-xvn-volt' };
+  return { code: copy.notif_badge_update, accent: 'text-xvn-volt' };
 }
 
 function DispatchIcon({ type, withdrawalStatus }: { type: string; withdrawalStatus?: string }) {
@@ -418,7 +419,7 @@ export function NotificationsScreen({
     const isBonus = Boolean(bonusGrantId);
     const isDeposit = target.type === 'deposit';
     const isReferral = target.type === 'referral';
-    const domain = dispatchDomainTag(target, Boolean(reqId), isBonus);
+    const domain = dispatchDomainTag(target, Boolean(reqId), isBonus, copy);
 
     const titleText = isSupport
       ? t.new_support_reply_title
@@ -506,7 +507,7 @@ export function NotificationsScreen({
             disabled={claimingBonus}
             className="flex-1 min-h-[46px] py-2.5 px-4 rounded-lg btn-xvn-primary font-bold text-xs btn-press flex items-center justify-center gap-2 disabled:opacity-60"
           >
-            {claimingBonus ? <Loader2 size={15} className="animate-spin" /> : <Gift size={15} />}
+            {claimingBonus ? <XevionLoader size="xs" tone="on-accent" /> : <Gift size={15} />}
             <span>{claimingBonus ? t.claiming_bonus : t.claim_bonus_spins}</span>
           </button>
         ) : isWithdrawal ? (
@@ -571,11 +572,11 @@ export function NotificationsScreen({
         {showDesktopHeaderMeta && (
           <div className="flex items-start justify-between gap-3 pb-4 border-b xvn-hairline-border">
             <div className="flex items-start gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-lg flex items-center justify-center xvn-desk-inset shrink-0">
+              <div className="w-10 h-10 rounded-xl flex items-center justify-center xvn-desk-inset shrink-0">
                 <DispatchIcon type={target.type} withdrawalStatus={status} />
               </div>
               <div className="min-w-0">
-                <p className={`font-mono text-[10px] font-semibold uppercase tracking-[0.14em] ${domain.accent}`}>
+                <p className={`text-[11px] font-semibold uppercase tracking-[0.08em] ${domain.accent}`}>
                   {domain.code}
                 </p>
                 <p className="font-mono text-[11px] text-gray-500 mt-0.5">{formatDateTime(target.created_at, lang)}</p>
@@ -609,7 +610,7 @@ export function NotificationsScreen({
               return (
                 <div
                   key={i}
-                  className={copyField && copyValue ? 'xvn-desk-inset rounded-lg p-3 flex min-w-0 items-center justify-between gap-2.5' : 'min-w-0'}
+                  className={copyField && copyValue ? 'xvn-desk-inset rounded-xl p-3 flex min-w-0 items-center justify-between gap-2.5' : 'min-w-0'}
                 >
                   <p className={`min-w-0 flex-1 break-words [overflow-wrap:anywhere] leading-relaxed ${
                     copyField && copyValue ? 'font-mono text-xs text-gray-200' : 'text-sm text-gray-300'
@@ -626,10 +627,10 @@ export function NotificationsScreen({
                         setCopiedField(copyField);
                         window.setTimeout(() => setCopiedField(null), 2000);
                       }}
-                      className="shrink-0 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-md btn-xvn-secondary text-xvn-volt btn-press"
+                      className="shrink-0 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg btn-xvn-secondary text-xvn-volt btn-press"
                       aria-label={t.copy}
                     >
-                      {copiedField === copyField ? <CheckCircle2 size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                      {copiedField === copyField ? <CheckCircle2 size={14} className="text-emerald-400 xvn-pop-in" /> : <Copy size={14} />}
                     </button>
                   )}
                 </div>
@@ -639,17 +640,17 @@ export function NotificationsScreen({
         </div>
 
         {claimOutcome === 'already_claimed' && (
-          <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-3 text-xs text-emerald-400 font-semibold text-center">
+          <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-3 text-xs text-emerald-400 font-semibold text-center xvn-pop-in">
             {t.already_claimed_bonus}
           </div>
         )}
         {claimOutcome === 'expired' && (
-          <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-300 font-semibold text-center">
+          <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-300 font-semibold text-center xvn-pop-in">
             {t.bonus_period_expired}
           </div>
         )}
         {claimError && (
-          <div className="rounded-lg border border-red-500/25 bg-red-500/10 p-3 text-xs text-red-400 text-center">
+          <div className="rounded-lg border border-red-500/25 bg-red-500/10 p-3 text-xs text-red-400 text-center xvn-shake">
             {claimError}
           </div>
         )}
@@ -673,7 +674,7 @@ export function NotificationsScreen({
                 disabled={markingAll}
                 className="min-h-[44px] px-3 rounded-lg btn-xvn-secondary text-xs font-semibold text-xvn-volt flex items-center gap-1.5 shrink-0 disabled:opacity-50 btn-press"
               >
-                {markingAll ? <Loader2 size={14} className="animate-spin shrink-0" /> : <CheckCheck size={14} className="shrink-0" />}
+                {markingAll ? <XevionLoader size="xs" /> : <CheckCheck size={14} className="shrink-0" />}
                 <span className="hidden sm:inline">{t.mark_all_read}</span>
                 <span className="sm:hidden">{unreadCount}</span>
               </button>
@@ -708,7 +709,7 @@ export function NotificationsScreen({
                   {tab.count}
                 </span>
                 {selected && (
-                  <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-xvn-teal" />
+                  <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-xvn-teal xvn-nav-bar-in" />
                 )}
               </button>
             );
@@ -718,8 +719,7 @@ export function NotificationsScreen({
 
       {loading ? (
         <div className="xvn-desk-panel rounded-xl flex flex-col items-center justify-center gap-3 py-14 text-gray-400">
-          <Loader2 size={24} className="animate-spin text-xvn-volt" />
-          <span className="font-mono text-xs">{t.loading_dots}</span>
+          <XevionLoader size="md" label={t.loading_dots} />
         </div>
       ) : error ? (
         <div className="xvn-desk-panel rounded-xl py-12 px-4 text-center space-y-3">
@@ -754,7 +754,7 @@ export function NotificationsScreen({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left: Structured Dispatch Feed */}
           <div className="lg:col-span-5 space-y-2 min-w-0">
-            {filteredNotifications.map((notification) => {
+            {filteredNotifications.map((notification, idx) => {
               const withdrawalId = withdrawalIdFromNotification(notification);
               const withdrawal = withdrawalId ? withdrawals[withdrawalId] : undefined;
               const isWithdrawal = Boolean(withdrawalId);
@@ -766,7 +766,8 @@ export function NotificationsScreen({
               const isSelected = selectedDesktopNotification?.id === notification.id;
               const status = isWithdrawal ? withdrawalStatusFromEventKey(notification.event_key, withdrawal?.status) : undefined;
               const statusLabel = status ? withdrawalStatusLabel(status, t) : null;
-              const domain = dispatchDomainTag(notification, isWithdrawal, isBonus);
+              const domain = dispatchDomainTag(notification, isWithdrawal, isBonus, copy);
+              const staggerClass = `xvn-stagger-${Math.min(8, idx + 1)}`;
 
               const displayTitle = isWithdrawal && status === 'pending'
                 ? t.wd_notif_pending
@@ -793,14 +794,14 @@ export function NotificationsScreen({
                   key={notification.id}
                   type="button"
                   onClick={() => void handleNotificationClick(notification)}
-                  className={`notification-item w-full text-left rounded-xl p-3.5 border transition-all btn-press ${
+                  className={`notification-item w-full text-left rounded-2xl p-4 border transition-colors xvn-card-interactive xvn-reveal ${staggerClass} ${
                     notification.read_at
                       ? 'notification-item-read bg-[var(--xvn-surface)] border-[var(--xvn-border)]'
                       : 'xvn-desk-panel border-xvn-teal/40'
                   } ${isSelected ? 'lg:border-xvn-teal/70' : ''}`}
                 >
                   <div className="flex items-start gap-3">
-                    <div className={`notification-icon w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 border ${
+                    <div className={`notification-icon w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 border ${
                       notification.read_at
                         ? 'bg-[var(--xvn-surface-inset)] border-[var(--xvn-border)]'
                         : 'bg-xvn-teal/12 border-xvn-teal/30'
@@ -809,7 +810,7 @@ export function NotificationsScreen({
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className={`font-mono text-[10px] font-semibold uppercase tracking-[0.12em] truncate ${domain.accent}`}>
+                        <span className={`text-[11px] font-semibold uppercase tracking-[0.08em] truncate ${domain.accent}`}>
                           {domain.code}
                         </span>
                         <div className="flex items-center gap-2 shrink-0">
@@ -819,7 +820,12 @@ export function NotificationsScreen({
                             </span>
                           )}
                           {!notification.read_at && (
-                            <span className="h-2 w-2 rounded-full bg-xvn-teal shrink-0" aria-label={copy.notif_unread_label} />
+                            <span className="relative flex h-2 w-2 shrink-0" aria-label={copy.notif_unread_label}>
+                              {isActive && (
+                                <span className="absolute inset-0 rounded-full bg-xvn-teal/60 xvn-energy-ring" />
+                              )}
+                              <span className="relative inline-flex rounded-full h-2 w-2 bg-xvn-teal" />
+                            </span>
                           )}
                         </div>
                       </div>
@@ -849,14 +855,14 @@ export function NotificationsScreen({
             })}
           </div>
 
-          {/* Right: Desktop Dispatch Briefing Reader */}
+          {/* Right: Desktop Briefing Reader */}
           <aside className="hidden lg:block lg:col-span-7 sticky top-6">
-            <div className="xvn-desk-panel rounded-xl p-6 space-y-6">
+            <div className="xvn-desk-panel rounded-2xl p-6 space-y-6">
               {selectedDesktopNotification ? (
-                <>
+                <div key={selectedDesktopNotification.id} className="space-y-6 xvn-reveal">
                   {renderDispatchDetailContent(selectedDesktopNotification, true)}
                   {renderDispatchActions(selectedDesktopNotification)}
-                </>
+                </div>
               ) : (
                 <div className="py-14 text-center">
                   <Bell size={28} className="text-gray-500 mx-auto mb-3" />
@@ -880,9 +886,9 @@ export function NotificationsScreen({
             <button
               type="button"
               onClick={() => { haptic('light'); setDetailNotification(null); }}
-              className="min-h-[44px] px-2.5 -ml-1.5 inline-flex items-center gap-2 rounded-lg text-sm font-semibold text-xvn-volt hover:bg-[var(--xvn-surface-inset)] btn-press"
+              className="group min-h-[44px] px-2.5 -ml-1.5 inline-flex items-center gap-2 rounded-lg text-sm font-semibold text-xvn-volt hover:bg-[var(--xvn-surface-inset)] btn-press"
             >
-              <ArrowLeft size={18} />
+              <ArrowLeft size={18} className="transition-transform duration-150 group-hover:-translate-x-0.5" />
               <span>{t.back}</span>
             </button>
             <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-gray-500 truncate">
@@ -900,7 +906,7 @@ export function NotificationsScreen({
 
           {/* Reader Body */}
           <div className="flex-1 overflow-y-auto px-4 py-5">
-            <div className="max-w-lg mx-auto xvn-desk-panel rounded-xl p-5">
+            <div className="max-w-lg mx-auto xvn-desk-panel rounded-2xl p-5 xvn-sheet-in">
               {renderDispatchDetailContent(detailNotification, true)}
             </div>
           </div>

@@ -7,11 +7,14 @@ import { processSpin, fetchSpinHistory, fetchTotalSpinCount, fetchSpinPrizesResu
 import { haptic } from '@/lib/telegram';
 import { getLocaleTag, isSameUtcDay } from '@/lib/format';
 import { formatCountdownLocalized, translateApiError } from '@/lib/localizeDynamic';
-import { AlertCircle, CheckCircle2, Clock3, Gift, LoaderCircle, Sparkles, Timer } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock3, Gift, Sparkles, Timer } from 'lucide-react';
 import type { SpinHistory, SpinPrize } from '@/lib/supabase';
 import { PageShell } from '@/components/PageShell';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { getXevionCopy } from '@/lib/xevionCopy';
+import { XevionLoader } from '@/components/xevion/XevionLoader';
+import { KineticBurst } from '@/components/xevion/KineticBurst';
+import { useAnimatedNumber } from '@/hooks/useAnimatedNumber';
 
 const WHEEL_COLORS = [
   '#0F766E', '#B45309', '#115E59', '#1E3A5F', '#0E7490',
@@ -64,7 +67,11 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
   const { play, startSpin, stopSpin } = useSound();
   const copy = getXevionCopy(lang);
   const spinTimeoutRef = useRef<number | null>(null);
+  const flapperTimerRef = useRef<number | null>(null);
   const [spinning, setSpinning] = useState(false);
+  const [windingUp, setWindingUp] = useState(false);
+  const [flapperTickKey, setFlapperTickKey] = useState(0);
+  const [winningIndex, setWinningIndex] = useState<number | null>(null);
   const [rotation, setRotation] = useState(0);
   const [result, setResult] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +85,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
   const [claimingGrantId, setClaimingGrantId] = useState<string | null>(null);
   const [bonusClaimMsg, setBonusClaimMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const animatedPrizeResult = useAnimatedNumber(result ?? 0, 520);
 
   useInterval(() => setNow(Date.now()), isActive && bonusClaim ? 1000 : null);
 
@@ -126,7 +134,11 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
     [prizes],
   );
 
-  useEffect(() => () => { if (spinTimeoutRef.current) clearTimeout(spinTimeoutRef.current); stopSpin(); }, [stopSpin]);
+  useEffect(() => () => {
+    if (spinTimeoutRef.current) clearTimeout(spinTimeoutRef.current);
+    if (flapperTimerRef.current) clearTimeout(flapperTimerRef.current);
+    stopSpin();
+  }, [stopSpin]);
 
   useEffect(() => {
     if (!profile || !isActive) return;
@@ -193,10 +205,32 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
     window.setTimeout(() => setBonusClaimMsg(null), 4000);
   };
 
+  const startFlapperSequence = () => {
+    if (flapperTimerRef.current) clearTimeout(flapperTimerRef.current);
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+
+    const startTime = Date.now();
+    const scheduleTick = () => {
+      const elapsed = Date.now() - startTime;
+      if (elapsed >= 3750) return;
+      setFlapperTickKey((k) => k + 1);
+      const progress = elapsed / 3850;
+      const nextDelay = Math.round(70 + Math.pow(progress, 2.2) * 290);
+      flapperTimerRef.current = window.setTimeout(scheduleTick, nextDelay);
+    };
+    flapperTimerRef.current = window.setTimeout(scheduleTick, 70);
+  };
+
   const handleSpin = async () => {
     if (!canSpin || spinning) return;
 
     setSpinning(true);
+    setWindingUp(true);
+    setWinningIndex(null);
     setError(null);
     setResult(null);
 
@@ -204,6 +238,8 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
     if (data && !data.error && typeof data.prize === 'number' && typeof data.index === 'number') {
       haptic('success');
       startSpin();
+      setWindingUp(false);
+      startFlapperSequence();
       const desiredFinal = (360 - data.index * segmentAngle - segmentAngle / 2) % 360;
       setRotation((current) => {
         const currentMod = ((current % 360) + 360) % 360;
@@ -214,7 +250,12 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
 
       spinTimeoutRef.current = window.setTimeout(async () => {
         spinTimeoutRef.current = null;
+        if (flapperTimerRef.current) {
+          clearTimeout(flapperTimerRef.current);
+          flapperTimerRef.current = null;
+        }
         stopSpin();
+        setWinningIndex(data.index);
         setResult(data.prize);
         setSpinning(false);
         play('reward');
@@ -233,6 +274,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
 
     haptic('error');
     play('error');
+    setWindingUp(false);
     setError(data?.error ? translateApiError(data.error, t) : t.failed_spin);
     setSpinning(false);
   };
@@ -245,7 +287,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
         subtitle={t.one_free_spin}
         onBack={onBack}
         rightSlot={
-          <div className="xvn-desk-inset rounded-lg px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono">
+          <div className="xvn-desk-inset rounded-xl px-3.5 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono">
             <span className="text-gray-400 whitespace-nowrap">{t.total_spins} <strong className="text-xvn-volt tabular-nums">{totalSpins}</strong></span>
             {bonusSpins > 0 && (
               <span className="text-gray-400 whitespace-nowrap">· {t.bonus_spins} <strong className="text-emerald-400 tabular-nums">{bonusSpins}</strong></span>
@@ -258,7 +300,7 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
         {/* Left 7 Cols: Rotary Pedestal Stage & Spin CTA */}
         <div className="lg:col-span-7 flex flex-col items-center min-w-0">
           {bonusClaim && bonusClaim.claimable.length > 0 && (
-            <div className="w-full mb-5 rounded-xl border border-amber-400/35 bg-amber-400/5 p-4">
+            <div className="w-full mb-5 rounded-2xl border border-amber-400/35 bg-amber-400/5 p-4">
               <div className="flex items-center gap-2 mb-2">
                 <Sparkles size={15} className="text-amber-400" />
                 <h3 className="text-sm font-bold text-white">{t.claim_bonus}</h3>
@@ -298,15 +340,51 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
           )}
 
           {bonusClaimMsg && (
-            <div className={`w-full rounded-lg p-3 mb-4 text-center text-sm font-semibold ${bonusClaimMsg.type === 'error' ? 'bg-red-500/10 border border-red-500/20 text-red-300' : 'bg-emerald-500/10 border border-emerald-500/25 text-emerald-400'} animate-bounce-in`}>
+            <div className={`w-full rounded-xl p-3 mb-4 text-center text-sm font-semibold ${bonusClaimMsg.type === 'error' ? 'bg-red-500/10 border border-red-500/20 text-red-300 xvn-shake' : 'bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 xvn-pop-in'}`}>
               {bonusClaimMsg.text}
             </div>
           )}
 
           {/* Rotary Pedestal */}
-          <div className="w-full xvn-desk-panel xvn-telemetry-grid rounded-xl py-8 px-4 flex flex-col items-center mb-5">
-            <div className="relative w-[min(82vw,340px)] aspect-square">
-              <div className="absolute inset-0 rounded-full border-2 border-xvn-teal shadow-xvn-lg bg-[var(--xvn-surface)] p-1.5">
+          <div className="w-full xvn-desk-panel rounded-2xl py-8 px-4 flex flex-col items-center mb-5 xvn-stagger-1">
+            <div className={`relative w-[min(82vw,340px)] aspect-square ${windingUp ? 'xvn-wheel-recoil' : ''}`}>
+              {isActive && canSpin && !spinning && (
+                <div className="absolute -inset-2.5 rounded-full border border-xvn-teal/40 xvn-energy-ring pointer-events-none" />
+              )}
+
+              {/* Perimeter Kinetic Chase Beacons (10 nodes) */}
+              <div className="pointer-events-none absolute -inset-2 z-10" aria-hidden="true">
+                {Array.from({ length: 10 }, (_, bIdx) => {
+                  const [bx, by] = polarPoint(50, 50, 49.5, bIdx * 36);
+                  const isWinBeacon = result !== null;
+                  return (
+                    <span
+                      key={bIdx}
+                      style={{
+                        left: `${bx}%`,
+                        top: `${by}%`,
+                        animationDelay: spinning ? `${bIdx * 90}ms` : `${bIdx * 180}ms`,
+                      }}
+                      className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full transition-all duration-200 ${
+                        spinning
+                          ? 'w-2 h-2 bg-xvn-volt animate-pulse shadow-xvn'
+                          : isWinBeacon
+                          ? 'w-2 h-2 bg-emerald-400 xvn-nexus-pulse'
+                          : canSpin
+                          ? 'w-1.5 h-1.5 bg-xvn-teal/85 xvn-nexus-pulse'
+                          : 'w-1.5 h-1.5 bg-xvn-teal/45'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+
+              {/* Celebration Particle Burst over wheel on result */}
+              <KineticBurst active={result !== null && !spinning} tone="gold" size={180} />
+
+              <div className={`absolute inset-0 rounded-full border-2 shadow-xvn-lg bg-[var(--xvn-surface)] p-1.5 transition-colors duration-200 ${
+                spinning ? 'border-xvn-volt' : result !== null ? 'border-emerald-400' : 'border-xvn-teal'
+              }`}>
                 <div
                   className="wheel-transition w-full h-full rounded-full"
                   style={{ transform: `rotate(${rotation}deg)` }}
@@ -316,9 +394,16 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
                     {wheelSegments.map((prize, index) => {
                       const middleAngle = index * segmentAngle + segmentAngle / 2;
                       const [labelX, labelY] = polarPoint(50, 50, 30, middleAngle);
+                      const isWinnerWedge = result !== null && winningIndex === index;
                       return (
                         <g key={prize.id}>
-                          <path d={segmentPath(index, wheelSegments.length)} fill={WHEEL_COLORS[index] ?? prize.color} stroke="var(--xvn-surface)" strokeWidth="0.8" />
+                          <path
+                            d={segmentPath(index, wheelSegments.length)}
+                            fill={WHEEL_COLORS[index] ?? prize.color}
+                            stroke={isWinnerWedge ? '#5EEAD4' : 'var(--xvn-surface)'}
+                            strokeWidth={isWinnerWedge ? '1.5' : '0.8'}
+                            opacity={result !== null && winningIndex !== null && !isWinnerWedge ? '0.68' : '1'}
+                          />
                           <text x={labelX} y={labelY} textAnchor="middle" dominantBaseline="middle" fontSize="4.2" fontWeight="800" fill="#FFFFFF" stroke="rgba(8, 11, 16, 0.72)" strokeWidth="0.35" paintOrder="stroke">
                             {formatWheelValue(prize.prize_value)}
                           </text>
@@ -330,23 +415,34 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
                 </div>
               </div>
 
-              <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-20">
-                <div className="w-0 h-0 border-l-[15px] border-r-[15px] border-t-[26px] border-l-transparent border-r-transparent border-t-xvn-volt" />
+              {/* Mechanical Physical Flapper */}
+              <div
+                key={flapperTickKey}
+                className={`absolute -top-1.5 left-1/2 -translate-x-1/2 z-20 ${
+                  flapperTickKey > 0 && spinning ? 'xvn-flapper-tick' : ''
+                }`}
+              >
+                <div className={`w-0 h-0 border-l-[15px] border-r-[15px] border-t-[26px] border-l-transparent border-r-transparent border-t-xvn-volt drop-shadow ${spinning ? 'scale-105' : ''}`} />
               </div>
 
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 w-24 h-24 rounded-full spin-wheel-hub shadow-xvn flex items-center justify-center">
+              <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 w-24 h-24 rounded-full spin-wheel-hub shadow-xvn flex items-center justify-center transition-transform duration-200 ${
+                spinning ? 'scale-95 xvn-nexus-pulse' : 'hover:scale-105'
+              }`}>
                 <span className="font-display text-sm font-extrabold tracking-wider text-on-accent">{t.spin_label}</span>
               </div>
             </div>
           </div>
 
           {result !== null && (
-            <div className="w-full rounded-xl p-4 sm:p-5 mb-5 text-center border border-xvn-teal/50 bg-emerald-500/10 animate-bounce-in">
-              <div className="flex items-center justify-center gap-3">
-                <Gift size={28} className="text-emerald-400 flex-shrink-0" />
+            <div className="relative overflow-visible w-full rounded-xl p-4 sm:p-5 mb-5 text-center border border-emerald-400/55 bg-emerald-500/12 xvn-pop-in">
+              <KineticBurst active={result !== null} tone="gold" size={140} />
+              <div className="relative z-10 flex items-center justify-center gap-3">
+                <Gift size={28} className="text-emerald-400 flex-shrink-0 xvn-nexus-pulse" />
                 <div>
                   <p className="font-display text-xl sm:text-2xl font-extrabold text-emerald-400">{t.congratulations}</p>
-                  <p className="numeric-display font-mono text-sm sm:text-base font-bold text-white mt-0.5">{t.won_mnx.replace('{amount}', formatPrize(result))}</p>
+                  <p className="numeric-display font-mono text-sm sm:text-base font-bold text-white mt-0.5 tabular-nums">
+                    {t.won_mnx.replace('{amount}', formatPrize(animatedPrizeResult))}
+                  </p>
                 </div>
               </div>
             </div>
@@ -356,49 +452,57 @@ export function SpinScreen({ onBack, isActive }: { onBack: () => void; isActive:
             type="button"
             onClick={handleSpin}
             disabled={!canSpin || spinning}
-            className={`w-full min-h-[50px] py-3.5 rounded-xl font-extrabold text-base btn-press transition-all flex items-center justify-center ${
+            className={`w-full min-h-[50px] py-3.5 rounded-xl font-extrabold text-base btn-press transition-all flex items-center justify-center gap-2 ${
               !canSpin || spinning
                 ? 'btn-xvn-secondary text-gray-500 cursor-not-allowed'
                 : 'btn-xvn-primary'
             }`}
           >
-            {spinning ? t.spinning : !canSpin ? t.come_back_tomorrow : alreadySpun && bonusSpins > 0 ? t.spin_now_bonus.replace('{count}', String(bonusSpins)) : t.spin_now}
+            {spinning && <XevionLoader size="xs" />}
+            <span>
+              {spinning ? t.spinning : !canSpin ? t.come_back_tomorrow : alreadySpun && bonusSpins > 0 ? t.spin_now_bonus.replace('{count}', String(bonusSpins)) : t.spin_now}
+            </span>
           </button>
 
-          {error && <p className="text-sm text-red-400 text-center mt-3">{error}</p>}
+          {error && <p className="text-sm text-red-400 text-center mt-3 xvn-shake">{error}</p>}
         </div>
 
         {/* Right 5 Cols: Prize Allocation Matrix & Spin History */}
-        <aside className="lg:col-span-5 space-y-5 min-w-0">
-          <section className="possible-prizes-section xvn-desk-panel w-full rounded-xl p-4 sm:p-5">
+        <aside className="lg:col-span-5 space-y-5 min-w-0 xvn-stagger-2">
+          <section className="possible-prizes-section xvn-desk-panel w-full rounded-2xl p-4 sm:p-5">
             <h2 className="xvn-kicker-label mb-3">{t.possible_prizes}</h2>
             <div className="grid grid-cols-5 lg:grid-cols-2 gap-1.5 sm:gap-2.5">
-              {wheelSegments.map((prize, index) => (
-                <div
-                  key={prize.id}
-                  className="possible-prize-card min-w-0 overflow-hidden rounded-lg px-1 py-2 sm:px-2.5 sm:py-2.5 text-center border border-white/20 shadow-lg"
-                  style={{ background: `linear-gradient(145deg, ${WHEEL_COLORS[index]} 0%, #0F172A 130%)` }}
-                  aria-label={formatPrizeLabel(prize.prize_value)}
-                >
-                  <p className="numeric-display font-mono text-[10px] sm:text-xs leading-tight font-extrabold" style={{ color: '#FFFFFF', textShadow: '0 1px 2px rgba(8, 11, 16, 0.85)' }}>
-                    {formatPrize(prize.prize_value)}
-                    <span className="block lg:inline lg:ml-1 text-[8px] sm:text-[10px] font-bold opacity-85">AVX</span>
-                  </p>
-                </div>
-              ))}
+              {wheelSegments.map((prize, index) => {
+                const isWonCard = result !== null && winningIndex === index;
+                return (
+                  <div
+                    key={prize.id}
+                    className={`possible-prize-card xvn-card-interactive min-w-0 overflow-hidden rounded-xl px-1 py-2 sm:px-2.5 sm:py-2.5 text-center border shadow-lg transition-transform duration-200 ${
+                      isWonCard ? 'border-xvn-volt ring-2 ring-xvn-volt scale-[1.04]' : 'border-white/20'
+                    }`}
+                    style={{ background: `linear-gradient(145deg, ${WHEEL_COLORS[index]} 0%, #0F172A 130%)` }}
+                    aria-label={formatPrizeLabel(prize.prize_value)}
+                  >
+                    <p className="numeric-display font-mono text-[10px] sm:text-xs leading-tight font-extrabold" style={{ color: '#FFFFFF', textShadow: '0 1px 2px rgba(8, 11, 16, 0.85)' }}>
+                      {formatPrize(prize.prize_value)}
+                      <span className="block lg:inline lg:ml-1 text-[8px] sm:text-[10px] font-bold opacity-85">AVX</span>
+                    </p>
+                  </div>
+                );
+              })}
             </div>
           </section>
 
-          <section className="w-full xvn-desk-panel rounded-xl overflow-hidden">
+          <section className="w-full xvn-desk-panel rounded-2xl overflow-hidden">
             <div className="px-4 py-3 border-b xvn-hairline-border flex items-center justify-between gap-3">
               <h2 className="xvn-kicker-label">{t.spin_history}</h2>
               {history.length > 0 && <span className="text-[10px] font-mono text-gray-500">{t.latest_spins}</span>}
             </div>
 
             {historyLoading && history.length === 0 && (
-              <div className="flex items-center justify-center gap-2 py-8 text-sm text-gray-300">
-                <LoaderCircle size={18} className="animate-spin text-xvn-volt" />
-                {t.loading_history}
+              <div className="flex items-center justify-center gap-2.5 py-8 text-sm text-gray-300">
+                <XevionLoader size="sm" />
+                <span>{t.loading_history}</span>
               </div>
             )}
 

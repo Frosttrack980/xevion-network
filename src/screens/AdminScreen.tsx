@@ -135,13 +135,13 @@ export function AdminScreen({ onExit }: { onExit: () => void }) {
 
   if (!authed) {
     return (
-      <div className="min-h-screen bg-[var(--xvn-bg)] bg-gradient-animated xvn-telemetry-grid flex flex-col items-center justify-center px-6 py-10">
-        <div className="xvn-surface-panel xvn-desk-panel rounded-xl p-7 w-full max-w-sm border-[var(--xvn-border-strong)]">
+      <div className="min-h-screen bg-[var(--xvn-bg)] bg-gradient-animated flex flex-col items-center justify-center px-6 py-10">
+        <div className="xvn-surface-panel xvn-desk-panel rounded-2xl p-7 w-full max-w-sm border-[var(--xvn-border-strong)]">
           <div className="flex items-center justify-between pb-4 mb-5 border-b xvn-hairline-border">
             <div className="flex items-center gap-3">
-              <XevionLogo size={38} />
+              <XevionLogo size={38} animated />
               <div>
-                <p className="xvn-kicker-label">SYSTEM OPERATIONS</p>
+                <p className="xvn-kicker-label">XEVION NETWORK</p>
                 <h1 className="font-display text-lg font-bold text-white tracking-tight">Admin Console</h1>
               </div>
             </div>
@@ -155,12 +155,12 @@ export function AdminScreen({ onExit }: { onExit: () => void }) {
               onChange={(e) => setSecret(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
               placeholder="Enter admin secret"
-              className="w-full min-h-[44px] bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-lg px-3.5 py-2.5 pr-12 text-sm text-white placeholder-gray-600 focus:border-xvn-teal/60 focus:outline-none transition-colors font-mono"
+              className="w-full min-h-[44px] bg-[var(--xvn-surface-input)] border xvn-hairline-border rounded-xl px-3.5 py-2.5 pr-12 text-sm text-white placeholder-gray-600 focus:border-xvn-teal/60 focus:outline-none transition-colors font-mono"
             />
             <button
               type="button"
               onClick={() => setShowSecret(!showSecret)}
-              className="absolute right-0.5 top-1/2 -translate-y-1/2 h-11 w-11 flex items-center justify-center rounded-md text-gray-500 hover:text-gray-300"
+              className="absolute right-0.5 top-1/2 -translate-y-1/2 h-11 w-11 flex items-center justify-center rounded-lg text-gray-500 hover:text-gray-300"
               aria-label={showSecret ? 'Hide secret' : 'Show secret'}
             >
               {showSecret ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -168,7 +168,7 @@ export function AdminScreen({ onExit }: { onExit: () => void }) {
           </div>
 
           {authError && (
-            <div className="mb-3 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+            <div className="mb-3 rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-400 xvn-shake">
               {authError}
             </div>
           )}
@@ -177,7 +177,7 @@ export function AdminScreen({ onExit }: { onExit: () => void }) {
             type="button"
             onClick={handleLogin}
             disabled={checkingSession}
-            className="btn-xvn-primary w-full min-h-[44px] py-2.5 rounded-lg font-semibold text-sm btn-press disabled:opacity-50"
+            className="btn-xvn-primary w-full min-h-[44px] py-2.5 rounded-xl font-semibold text-sm btn-press disabled:opacity-50"
           >
             {checkingSession ? 'Checking...' : 'Login'}
           </button>
@@ -185,7 +185,7 @@ export function AdminScreen({ onExit }: { onExit: () => void }) {
           <button
             type="button"
             onClick={onExit}
-            className="btn-xvn-ghost w-full mt-2.5 min-h-[40px] py-2 rounded-lg text-xs text-gray-500 hover:text-gray-300"
+            className="btn-xvn-ghost w-full mt-2.5 min-h-[40px] py-2 rounded-xl text-xs text-gray-500 hover:text-gray-300"
           >
             Back to app
           </button>
@@ -249,7 +249,7 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
           <div className="flex items-center gap-3">
             <XevionLogo size={32} />
             <div>
-              <p className="xvn-kicker-label leading-none">OPERATIONS CONSOLE</p>
+              <p className="xvn-kicker-label leading-none">XEVION NETWORK</p>
               <span className="font-display text-sm font-bold text-white tracking-tight">XEVION Admin</span>
             </div>
           </div>
@@ -333,7 +333,7 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
       )}
 
       {/* Content */}
-      <div className="max-w-7xl mx-auto px-4 lg:px-6 py-6">
+      <div key={tab} className="max-w-7xl mx-auto px-4 lg:px-6 py-6 xvn-reveal">
         {tab === 'overview' && <OverviewTab stats={stats} loading={loading} onStatsRefresh={loadStats} />}
         {tab === 'users' && <UsersTab onUserOpen={setDetailProfileId} />}
         {tab === 'special-access' && <SpecialSpinAccessTab onUserOpen={setDetailProfileId} />}
@@ -358,10 +358,10 @@ function AdminDashboard({ onExit, onLogout }: { onExit: () => void; onLogout: ()
 
 function StatCard({ icon: Icon, label, value, color }: { icon: typeof Users; label: string; value: string; color: string }) {
   return (
-    <div className="xvn-surface-panel rounded-xl p-4">
+    <div className="xvn-surface-panel rounded-2xl p-4">
       <div className="flex items-center justify-between gap-2 mb-2.5">
         <span className="xvn-kicker-label truncate">{label}</span>
-        <div className={`w-7 h-7 rounded-md ${color} flex items-center justify-center flex-shrink-0`}>
+        <div className={`w-7 h-7 rounded-lg ${color} flex items-center justify-center flex-shrink-0`}>
           <Icon size={14} className="text-white text-on-accent" />
         </div>
       </div>
@@ -1871,8 +1871,8 @@ function AdminConfirmModal({
   onConfirm: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={onCancel}>
-      <div className="bg-[var(--xvn-surface)] rounded-xl p-5 w-full max-w-sm border xvn-hairline-border shadow-xvn" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 xvn-backdrop-in" onClick={onCancel}>
+      <div className="bg-[var(--xvn-surface)] rounded-xl p-5 w-full max-w-sm border xvn-hairline-border shadow-xvn xvn-modal-in" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-base font-bold text-white">{title}</h3>
           <button type="button" onClick={onCancel} disabled={loading} className="text-gray-400 hover:text-white disabled:opacity-50">

@@ -29,6 +29,7 @@ import { useLiveCounter } from '@/hooks/useLiveCounter';
 import { getXevionCopy } from '@/lib/xevionCopy';
 import { VaultAllocationBar } from '@/components/xevion/VaultAllocationBar';
 import { AvxMark, TonMark } from '@/components/xevion/AssetMark';
+import { XevionLoader } from '@/components/xevion/XevionLoader';
 
 type VaultTab = 'balances' | 'operations' | 'ledger';
 
@@ -219,8 +220,8 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
   const renderLedgerList = (rows: Transaction[]) => {
     if (loading) {
       return (
-        <div className="xvn-desk-panel rounded-xl py-12 text-center">
-          <p className="text-sm text-gray-500">{t.loading_transactions}</p>
+        <div className="xvn-desk-panel rounded-xl py-12 flex flex-col items-center justify-center">
+          <XevionLoader size="md" label={t.loading_transactions} />
         </div>
       );
     }
@@ -245,12 +246,12 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
         <div className="hidden lg:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b xvn-hairline-border text-[10px] font-mono uppercase tracking-wider text-gray-400">
+              <tr className="border-b xvn-hairline-border text-[11px] font-semibold text-gray-400">
                 <th className="py-3 px-4 font-semibold">{t.recent_activity}</th>
-                <th className="py-3 px-4 font-semibold">Details</th>
-                <th className="py-3 px-4 font-semibold">Time</th>
-                <th className="py-3 px-4 font-semibold">Status</th>
-                <th className="py-3 px-4 font-semibold text-right">Amount</th>
+                <th className="py-3 px-4 font-semibold">{copy.table_details}</th>
+                <th className="py-3 px-4 font-semibold">{copy.table_time}</th>
+                <th className="py-3 px-4 font-semibold">{copy.table_status}</th>
+                <th className="py-3 px-4 font-semibold text-right">{copy.table_amount}</th>
               </tr>
             </thead>
             <tbody className="xvn-divide-hairline">
@@ -278,7 +279,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
                   <tr key={tx.id} className="hover:bg-xvn-teal/[0.03] transition-colors">
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-md xvn-desk-inset flex items-center justify-center shrink-0">
+                        <div className="w-7 h-7 rounded-md bg-[var(--xvn-surface-inset)] flex items-center justify-center shrink-0">
                           <Icon size={14} className={color} />
                         </div>
                         <span className="text-sm font-medium text-white">
@@ -323,7 +324,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
               const toToken = swap.direction === 'mnx_to_ton' ? 'TON' : 'AVX';
               return (
                 <div key={tx.id} className="flex min-w-0 items-start gap-3 px-4 py-3.5">
-                  <div className="w-8 h-8 rounded-lg xvn-desk-inset flex items-center justify-center shrink-0 mt-0.5">
+                  <div className="w-8 h-8 rounded-lg bg-[var(--xvn-surface-inset)] flex items-center justify-center shrink-0 mt-0.5">
                     <Icon size={15} className={color} />
                   </div>
                   <div className="min-w-0 flex-1">
@@ -358,7 +359,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
             return (
               <div key={tx.id} className="px-4 py-3.5 flex items-center justify-between gap-3 min-w-0">
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-8 h-8 rounded-lg xvn-desk-inset flex items-center justify-center shrink-0">
+                  <div className="w-8 h-8 rounded-lg bg-[var(--xvn-surface-inset)] flex items-center justify-center shrink-0">
                     <Icon size={15} className={color} />
                   </div>
                   <div className="min-w-0">
@@ -393,18 +394,18 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
     <PageShell>
       <ScreenHeader kicker={copy.cmd_treasury_label} title={copy.vault_title} subtitle={copy.vault_sub} />
 
-      {/* Dual Treasury Asset Cards */}
+      {/* Dual Asset Summary Cards */}
       <section className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-        <div className="xvn-desk-panel rounded-xl p-5 min-w-0">
+        <div className="xvn-desk-panel rounded-2xl p-5 min-w-0 xvn-reveal xvn-stagger-1">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <span className="xvn-kicker-label">AVX {t.total_balance}</span>
+            <span className="xvn-kicker-label">{t.swap_mnx_balance}</span>
             <AvxMark size={20} />
           </div>
           <p className="font-display text-2xl sm:text-3xl font-extrabold text-white tabular-nums break-all leading-tight">
             {formatBalance(liveBalance)} <span className="font-mono text-sm font-bold text-xvn-volt">AVX</span>
           </p>
         </div>
-        <div className="xvn-desk-panel rounded-xl p-5 min-w-0">
+        <div className="xvn-desk-panel rounded-2xl p-5 min-w-0 xvn-reveal xvn-stagger-2">
           <div className="flex items-center justify-between gap-2 mb-3">
             <span className="xvn-kicker-label">{t.ton_balance}</span>
             <TonMark size={20} />
@@ -426,12 +427,12 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
         />
       </div>
 
-      {/* Treasury Action Rail */}
-      <div className="grid grid-cols-3 gap-2.5 mb-6">
+      {/* Quick Vault Actions */}
+      <div className="grid grid-cols-3 gap-2.5 mb-6 xvn-reveal xvn-stagger-3">
         <button
           type="button"
           onClick={() => { haptic('medium'); play('tap'); onNavigate('deposit'); }}
-          className="min-w-0 min-h-[44px] px-3 py-2.5 rounded-lg btn-xvn-primary font-semibold text-xs btn-press flex items-center justify-center gap-1.5"
+          className="min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl btn-xvn-primary font-semibold text-xs btn-press flex items-center justify-center gap-1.5"
         >
           <ArrowDownLeft size={15} className="shrink-0" />
           <span className="truncate">{copy.vault_fund}</span>
@@ -439,7 +440,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
         <button
           type="button"
           onClick={() => { haptic('medium'); play('tap'); onNavigate('swap'); }}
-          className="min-w-0 min-h-[44px] px-3 py-2.5 rounded-lg btn-xvn-secondary font-semibold text-xs btn-press flex items-center justify-center gap-1.5"
+          className="min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl btn-xvn-secondary font-semibold text-xs btn-press flex items-center justify-center gap-1.5"
         >
           <ArrowLeftRight size={15} className="text-xvn-volt shrink-0" />
           <span className="truncate">{copy.vault_convert}</span>
@@ -447,7 +448,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
         <button
           type="button"
           onClick={() => { haptic('medium'); play('tap'); onNavigate('withdraw'); }}
-          className="min-w-0 min-h-[44px] px-3 py-2.5 rounded-lg btn-xvn-secondary font-semibold text-xs btn-press flex items-center justify-center gap-1.5"
+          className="min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl btn-xvn-secondary font-semibold text-xs btn-press flex items-center justify-center gap-1.5"
         >
           <ArrowUpFromLine size={15} className="text-xvn-volt shrink-0" />
           <span className="truncate">{copy.vault_transfer}</span>
@@ -457,7 +458,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
       {/* Segmented Workspace Mode Selector */}
       <div className="mb-5">
         <nav
-          className="inline-flex w-full sm:w-auto xvn-desk-inset p-1 rounded-lg overflow-x-auto no-scrollbar"
+          className="inline-flex w-full sm:w-auto xvn-desk-inset p-1 rounded-xl overflow-x-auto no-scrollbar"
           role="tablist"
           aria-label={copy.vault_title}
         >
@@ -474,7 +475,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
                 role="tab"
                 aria-selected={selected}
                 onClick={() => { haptic('light'); play('tap'); setActiveTab(tab.id); }}
-                className={`flex-1 sm:flex-initial min-h-[40px] px-4 py-2 rounded-md text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
+                className={`flex-1 sm:flex-initial min-h-[40px] px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
                   selected
                     ? 'bg-xvn-teal/20 text-xvn-volt border border-xvn-teal/40'
                     : 'text-gray-400 hover:text-white'
@@ -488,7 +489,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
       </div>
 
       {activeTab === 'balances' && (
-        <div>
+        <div className="xvn-reveal">
           <div className="flex items-center justify-between gap-3 mb-3">
             <h2 className="xvn-kicker-label">{t.recent_activity}</h2>
             <button
@@ -504,7 +505,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
       )}
 
       {activeTab === 'operations' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 xvn-reveal">
           <VaultActionCard
             icon={ArrowDownLeft}
             title={copy.vault_fund}
@@ -528,7 +529,7 @@ export function EarningsScreen({ onNavigate, isActive = true }: { onNavigate: (s
       )}
 
       {activeTab === 'ledger' && (
-        <div>
+        <div className="xvn-reveal">
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar mb-4 pb-1">
             {filters.map((f) => (
               <button
@@ -569,15 +570,15 @@ function VaultActionCard({
     <button
       type="button"
       onClick={onClick}
-      className="xvn-desk-panel rounded-xl p-5 text-left flex flex-col justify-between gap-4 hover:border-xvn-teal/45 transition-colors btn-press min-h-[124px]"
+      className="group xvn-desk-panel rounded-xl p-5 text-left flex flex-col justify-between gap-4 hover:border-xvn-teal/45 transition-colors xvn-card-interactive min-h-[124px]"
     >
       <div className="flex items-center justify-between gap-2">
-        <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+        <div className={`w-10 h-10 rounded-lg flex items-center justify-center transition-transform duration-150 group-hover:scale-105 ${
           accent ? 'bg-xvn-teal/15 border border-xvn-teal/35 text-xvn-volt' : 'xvn-desk-inset text-xvn-volt'
         }`}>
           <Icon size={18} />
         </div>
-        <ChevronRight size={16} className="text-gray-500 shrink-0" />
+        <ChevronRight size={16} className="text-gray-500 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-xvn-volt" />
       </div>
       <div className="min-w-0">
         <p className="font-display text-base font-bold text-white truncate">{title}</p>

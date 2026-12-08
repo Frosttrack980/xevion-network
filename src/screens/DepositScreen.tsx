@@ -27,9 +27,11 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { getXevionCopy } from '@/lib/xevionCopy';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
 import { AvxMark, TonMark } from '@/components/xevion/AssetMark';
+import { XevionLoader } from '@/components/xevion/XevionLoader';
+import { AnimatedCheck, KineticBurst } from '@/components/xevion/KineticBurst';
 import {
-  Wallet, Check, Copy, Pickaxe, Loader2, AlertCircle,
-  Clock, XCircle, Unlink, RefreshCw, Activity, QrCode,
+  Wallet, Check, Copy, Pickaxe, AlertCircle,
+  XCircle, Unlink, RefreshCw, Activity, QrCode, Clock,
 } from 'lucide-react';
 
 const MIN_CUSTOM_DEPOSIT = 5;
@@ -388,9 +390,12 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
   if (depositStatus === 'confirmed') {
     return (
       <PageShell centered>
-        <div className="xvn-desk-panel rounded-xl p-8 text-center max-w-sm w-full animate-bounce-in">
-          <div className="w-14 h-14 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mx-auto mb-4">
-            <Check size={28} className="text-emerald-400" />
+        <div className="xvn-desk-panel rounded-2xl p-8 text-center max-w-sm w-full xvn-pop-in relative overflow-hidden">
+          <div className="relative w-16 h-16 mx-auto mb-4 flex items-center justify-center">
+            <KineticBurst active tone="emerald" size={140} />
+            <div className="relative z-10 w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center xvn-pop-in">
+              <AnimatedCheck size={28} className="text-emerald-400" />
+            </div>
           </div>
           <h2 className="font-display text-xl font-bold text-white mb-2">{t.deposit_confirmed}</h2>
           <p className="text-sm text-gray-400 mb-2">
@@ -402,7 +407,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
           <button
             type="button"
             onClick={() => { setDepositStatus('idle'); setAmount(''); setSelectedPlan(null); onBack(); }}
-            className="w-full min-h-[44px] py-3 rounded-lg btn-xvn-primary font-bold btn-press"
+            className="w-full min-h-[46px] py-3 rounded-xl btn-xvn-primary font-bold btn-press"
           >
             {t.done}
           </button>
@@ -414,9 +419,25 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
   if (depositStatus === 'pending') {
     return (
       <PageShell centered>
-        <div className="xvn-desk-panel rounded-xl p-8 text-center max-w-sm w-full">
-          <div className="w-14 h-14 rounded-xl bg-amber-400/10 border border-amber-400/25 flex items-center justify-center mx-auto mb-4">
-            <Clock size={28} className="text-amber-400" />
+        <div className="xvn-desk-panel rounded-2xl p-8 text-center max-w-sm w-full xvn-modal-in relative overflow-hidden">
+          <div className="relative w-20 h-20 mx-auto mb-4 flex items-center justify-center">
+            <svg viewBox="0 0 80 80" className="w-20 h-20" aria-hidden="true">
+              <defs>
+                <linearGradient id="xvnDepRadar" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="var(--xvn-volt)" stopOpacity="0" />
+                  <stop offset="100%" stopColor="var(--xvn-amber)" stopOpacity="0.9" />
+                </linearGradient>
+              </defs>
+              <circle cx="40" cy="40" r="36" fill="none" stroke="rgba(251,191,36,0.18)" strokeWidth="1" />
+              <circle cx="40" cy="40" r="26" fill="none" stroke="rgba(251,191,36,0.25)" strokeWidth="1" strokeDasharray="3 4" />
+              <g className="xvn-radar-sweep-fast" style={{ transformOrigin: '40px 40px' }}>
+                <path d="M 40 40 L 40 4 A 36 36 0 0 1 71 22 Z" fill="url(#xvnDepRadar)" opacity="0.28" />
+                <line x1="40" y1="40" x2="40" y2="4" stroke="var(--xvn-amber)" strokeWidth="1.6" strokeLinecap="round" />
+              </g>
+            </svg>
+            <div className="absolute w-10 h-10 rounded-xl bg-amber-400/12 border border-amber-400/30 flex items-center justify-center">
+              <Clock size={20} className="text-amber-400" />
+            </div>
           </div>
           <h2 className="font-display text-xl font-bold text-white mb-2">{t.deposit_pending}</h2>
           <p className="text-sm text-gray-400 mb-6">
@@ -425,7 +446,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
           <button
             type="button"
             onClick={() => { setDepositStatus('idle'); onBack(); }}
-            className="w-full min-h-[44px] py-3 rounded-lg btn-xvn-secondary text-amber-400 font-bold btn-press"
+            className="w-full min-h-[46px] py-3 rounded-xl btn-xvn-secondary text-amber-400 font-bold btn-press"
           >
             {t.ok_wait}
           </button>
@@ -452,7 +473,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
         ].map((item, idx) => (
           <div
             key={item.step}
-            className={`rounded-xl border p-2.5 sm:p-3 transition-colors min-w-0 ${
+            className={`rounded-2xl border p-2.5 sm:p-3 transition-colors min-w-0 xvn-reveal xvn-stagger-${idx + 1} ${
               item.done
                 ? 'border-emerald-500/35 bg-emerald-500/10'
                 : item.active
@@ -462,20 +483,20 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
           >
             <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
               <div className="flex items-center gap-1.5 w-full sm:w-auto">
-                <span className={`w-5 h-5 rounded text-[11px] font-mono font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                <span className={`w-5 h-5 rounded-md text-[11px] font-mono font-bold flex items-center justify-center shrink-0 tabular-nums transition-colors duration-200 ${
                   item.done
                     ? 'bg-emerald-500 text-white'
                     : item.active
                     ? 'bg-xvn-teal text-white'
                     : 'xvn-desk-inset text-gray-400'
                 }`}>
-                  {item.done ? <Check size={11} /> : item.step}
+                  {item.done ? <AnimatedCheck size={11} /> : item.step}
                 </span>
                 {idx < 2 && (
                   <span
                     aria-hidden="true"
-                    className={`sm:hidden flex-1 h-[2px] rounded-full ${
-                      item.done ? 'bg-emerald-500/50' : item.active ? 'bg-xvn-teal/40' : 'bg-[var(--xvn-border)]'
+                    className={`sm:hidden flex-1 h-[2px] rounded-full overflow-hidden ${
+                      item.done ? 'bg-emerald-500/60 xvn-sweep-bar' : item.active ? 'bg-xvn-teal/50 xvn-sweep-bar' : 'bg-[var(--xvn-border)]'
                     }`}
                   />
                 )}
@@ -491,8 +512,8 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
       {/* Asymmetric Funding Desk */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left 7 Cols: Balance, Custody, Configurator & Submit */}
-        <div className="lg:col-span-7 min-w-0 space-y-5">
-          <div className="xvn-desk-panel rounded-xl p-5 flex items-end justify-between gap-3">
+        <div className="lg:col-span-7 min-w-0 space-y-5 xvn-reveal xvn-stagger-1">
+          <div className="xvn-desk-panel rounded-2xl p-5 flex items-end justify-between gap-4">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 mb-1">
                 <AvxMark size={16} />
@@ -506,7 +527,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
                 <span className="font-mono text-[11px] text-gray-400 leading-snug tabular-nums">{t.mining_at} {formatMiningRate(miningRate)} {t.avx_per_hr}</span>
               </div>
             </div>
-            <div className="xvn-desk-inset rounded-lg px-3 py-2 text-right shrink-0">
+            <div className="pl-4 border-l xvn-hairline-border text-right shrink-0">
               <p className="xvn-kicker-label">{t.status}</p>
               <p className={`text-sm font-bold mt-0.5 ${profile.verified_deposit ? 'text-emerald-400' : 'text-amber-400'}`}>
                 {profile.verified_deposit ? t.status_paid : t.status_free}
@@ -524,7 +545,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
               {t.connect_wallet_deposit}
             </button>
           ) : (
-            <div className="xvn-desk-panel rounded-xl p-4 space-y-2.5">
+            <div className="xvn-desk-panel rounded-2xl p-4 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <Wallet size={14} className="text-emerald-400 shrink-0" />
@@ -573,7 +594,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
           )}
 
           {walletError && (
-            <div className="flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-lg">
+            <div className="flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-lg xvn-shake">
               <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
               <p className="text-xs text-red-400 min-w-0 break-words">{translateApiError(resolveWalletErrorMessage(walletError, t.wallet_in_use), t)}</p>
             </div>
@@ -604,22 +625,21 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
           </div>
 
           {mode === 'plans' && (
-            <div>
+            <div className="xvn-reveal">
               {plansLoading && (
-                <div className="xvn-desk-panel rounded-xl py-10 text-center">
-                  <Loader2 size={22} className="text-xvn-volt animate-spin mx-auto mb-2" />
-                  <p className="text-sm text-gray-400">{t.loading_plans}</p>
+                <div className="xvn-desk-panel rounded-2xl py-10 flex flex-col items-center justify-center gap-2.5">
+                  <XevionLoader size="md" label={t.loading_plans} />
                 </div>
               )}
 
               {!plansLoading && plansError && (
-                <div className="xvn-desk-panel rounded-xl py-8 px-4 text-center border-red-500/25">
+                <div className="xvn-desk-panel rounded-2xl py-8 px-4 text-center border-red-500/25">
                   <AlertCircle size={26} className="text-red-400 mx-auto mb-2" />
                   <p className="text-sm text-red-300 mb-4">{plansError}</p>
                   <button
                     type="button"
                     onClick={() => void loadPlans()}
-                    className="btn-xvn-primary min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 btn-press"
+                    className="btn-xvn-primary min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 btn-press"
                   >
                     <RefreshCw size={14} /> {t.retry}
                   </button>
@@ -627,14 +647,14 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
               )}
 
               {!plansLoading && !plansError && plans.length === 0 && (
-                <div className="xvn-desk-panel rounded-xl py-10 px-4 text-center">
+                <div className="xvn-desk-panel rounded-2xl py-10 px-4 text-center">
                   <Pickaxe size={24} className="text-xvn-volt mx-auto mb-3" />
                   <p className="text-sm font-semibold text-white mb-1">{t.no_plans_title}</p>
                   <p className="text-xs text-gray-400 mb-4">{t.no_plans_desc}</p>
                   <button
                     type="button"
                     onClick={() => void loadPlans()}
-                    className="btn-xvn-secondary min-h-[44px] px-4 py-2 rounded-lg text-xs font-semibold text-xvn-volt inline-flex items-center gap-1.5 btn-press"
+                    className="btn-xvn-secondary min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold text-xvn-volt inline-flex items-center gap-1.5 btn-press"
                   >
                     <RefreshCw size={14} /> {t.retry}
                   </button>
@@ -642,7 +662,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
               )}
 
               {plans.length > 0 && (
-                <div className="xvn-desk-panel rounded-xl overflow-hidden xvn-divide-hairline">
+                <div className="xvn-desk-panel rounded-2xl overflow-hidden xvn-divide-hairline">
                   {plans.map((plan) => {
                     const baseIcon = resolvePlanIcon(plan.icon, plan.name, plan.sort_order);
                     const Icon = resolveComputeNodeIcon(plan.icon, plan.name, plan.sort_order, baseIcon);
@@ -700,8 +720,8 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
           )}
 
           {mode === 'custom' && (
-            <div className="xvn-desk-panel rounded-xl p-5">
-              <div className="xvn-desk-inset rounded-lg px-4 py-3 mb-2.5 flex min-w-0 items-center gap-2.5">
+            <div className="xvn-desk-panel rounded-2xl p-5 xvn-reveal">
+              <div className="xvn-desk-inset rounded-xl px-4 py-3 mb-2.5 flex min-w-0 items-center gap-2.5">
                 <TonMark size={20} />
                 <input
                   type="number"
@@ -719,7 +739,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
                     key={amt}
                     type="button"
                     onClick={() => { haptic('light'); setAmount(String(amt)); }}
-                    className="min-h-[42px] py-2 rounded-lg btn-xvn-secondary font-mono text-xs font-semibold btn-press"
+                    className="min-h-[42px] py-2 rounded-xl btn-xvn-secondary font-mono text-xs font-semibold btn-press"
                   >
                     {amt} TON
                   </button>
@@ -729,7 +749,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
           )}
 
           {error && (
-            <div className="flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-lg">
+            <div className="flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-xl xvn-shake">
               <AlertCircle size={15} className="text-red-400 flex-shrink-0" />
               <p className="text-sm text-red-400">{error}</p>
             </div>
@@ -743,7 +763,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
               className="w-full min-h-[50px] py-3.5 rounded-xl font-bold text-base btn-press btn-xvn-primary mb-2.5"
             >
               {submitting ? (
-                <span className="flex items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /> {t.sending_transaction}</span>
+                <span className="flex items-center justify-center gap-2"><XevionLoader size="xs" tone="on-accent" /> {t.sending_transaction}</span>
               ) : !connected ? (
                 t.connect_wallet_first
               ) : amountNum > 0 ? (
@@ -759,8 +779,8 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
         </div>
 
         {/* Right 5 Cols: Receiving Endpoint QR + Manifest + Deposit History */}
-        <aside className="lg:col-span-5 space-y-5 min-w-0">
-          <div className="xvn-desk-panel rounded-xl p-5">
+        <aside className="lg:col-span-5 space-y-5 min-w-0 xvn-reveal xvn-stagger-2">
+          <div className="xvn-desk-panel rounded-2xl p-5">
             <div className="flex items-center gap-2 mb-3">
               <QrCode size={15} className="text-xvn-volt shrink-0" />
               <h2 className="xvn-kicker-label text-xvn-volt">
@@ -771,19 +791,19 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
             {receivingAddress ? (
               <div className="space-y-3">
                 {qrDataUrl && (
-                  <div className="bg-white p-2.5 rounded-xl w-fit mx-auto shadow-sm border border-gray-200">
+                  <div className="bg-white p-2.5 rounded-xl w-fit mx-auto shadow-sm border border-gray-200 xvn-pop-in">
                     <img src={qrDataUrl} alt={copy.dep_address_title} className="w-36 h-36 block" />
                   </div>
                 )}
-                <div className="xvn-desk-inset rounded-lg px-3 py-2.5 flex items-center justify-between gap-2">
+                <div className="xvn-desk-inset rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
                   <span className="font-mono text-[11px] text-white break-all">{receivingAddress}</span>
                   <button
                     type="button"
                     onClick={() => void handleCopyReceiving()}
-                    className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md text-xvn-volt hover:bg-xvn-teal/10 shrink-0 btn-press"
+                    className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-xvn-volt hover:bg-xvn-teal/10 shrink-0 btn-press"
                     aria-label={t.copy}
                   >
-                    {receivingAddressCopied ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                    {receivingAddressCopied ? <Check size={14} className="text-emerald-400 xvn-pop-in" /> : <Copy size={14} />}
                   </button>
                 </div>
                 <p className="text-[11px] text-gray-400 text-center">{copy.dep_qr_caption}</p>
@@ -794,7 +814,7 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
           </div>
 
           {amountNum > 0 && (
-            <div className="xvn-desk-panel rounded-xl overflow-hidden xvn-divide-hairline">
+            <div className="xvn-desk-panel rounded-2xl overflow-hidden xvn-divide-hairline">
               {selectedPlan && (
                 <div className="px-4 py-3 flex justify-between gap-3 text-xs">
                   <span className="text-gray-500 shrink-0">{t.plan}</span>
@@ -816,14 +836,13 @@ export function DepositScreen({ onBack, isActive = true }: { onBack: () => void;
             </div>
           )}
 
-          <div className="xvn-desk-panel rounded-xl overflow-hidden">
+          <div className="xvn-desk-panel rounded-2xl overflow-hidden">
             <div className="px-4 py-3 border-b xvn-hairline-border">
               <p className="xvn-kicker-label">{t.deposit_history}</p>
             </div>
             {historyLoading && history.length === 0 ? (
-              <div className="py-8 text-center">
-                <Loader2 size={18} className="text-xvn-volt animate-spin mx-auto mb-1.5" />
-                <p className="text-xs text-gray-500">{t.loading}</p>
+              <div className="py-8 flex flex-col items-center justify-center">
+                <XevionLoader size="sm" label={t.loading} />
               </div>
             ) : historyError && history.length === 0 ? (
               <div className="py-8 px-4 text-center">

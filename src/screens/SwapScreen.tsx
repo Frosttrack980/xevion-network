@@ -22,6 +22,8 @@ import type { SwapDirection, SwapSettings, SwapTransaction } from '@/lib/supabas
 import { PageShell } from '@/components/PageShell';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { AssetBadge, AvxMark, TonMark } from '@/components/xevion/AssetMark';
+import { XevionLoader } from '@/components/xevion/XevionLoader';
+import { AnimatedCheck, KineticBurst } from '@/components/xevion/KineticBurst';
 import { getXevionCopy } from '@/lib/xevionCopy';
 import { useLiveCounter } from '@/hooks/useLiveCounter';
 import {
@@ -33,7 +35,6 @@ import {
   ChevronRight,
   Clock,
   Copy,
-  Loader2,
   RefreshCw,
   ShieldCheck,
   XCircle,
@@ -423,7 +424,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
       ? `1 AVX = ${formatBalance(displayRate)} TON`
       : `1 TON = ${formatBalance(displayRate)} AVX`;
 
-  const executionModeLabel = settings.rate_mode === 'market' ? 'MARKET' : 'FIXED';
+  const executionModeLabel = settings.rate_mode === 'market' ? copy.swap_mode_market : copy.swap_mode_fixed;
   const limitsLabel = maxSwapLimit !== null
     ? `${formatBalance(minSwapAmount)} – ${formatBalance(maxSwapLimit)} ${fromToken}`
     : `>= ${formatBalance(minSwapAmount)} ${fromToken}`;
@@ -431,16 +432,19 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
   if (success) {
     return (
       <PageShell centered>
-        <div className="xvn-desk-panel w-full max-w-md rounded-xl p-7 text-center animate-bounce-in">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-emerald-500/10 border border-emerald-500/30">
-            <Check size={28} className="text-emerald-400" />
+        <div className="xvn-desk-panel w-full max-w-md rounded-2xl p-7 text-center xvn-pop-in relative overflow-hidden">
+          <div className="relative mx-auto mb-4 flex h-16 w-16 items-center justify-center">
+            <KineticBurst active tone="emerald" size={140} />
+            <div className="relative z-10 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 border border-emerald-500/35 xvn-pop-in">
+              <AnimatedCheck size={28} className="text-emerald-400" />
+            </div>
           </div>
           <p className="xvn-kicker-label text-emerald-400 mb-1.5">{copy.vault_convert}</p>
           <h2 className="font-display mb-5 text-xl font-bold text-white">{t.swap_success}</h2>
           <button
             type="button"
             onClick={() => setSuccess(false)}
-            className="w-full min-h-[48px] rounded-lg btn-xvn-primary py-3 text-sm font-bold btn-press"
+            className="w-full min-h-[48px] rounded-xl btn-xvn-primary py-3 text-sm font-bold btn-press"
           >
             {t.done}
           </button>
@@ -457,8 +461,8 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
           title={t.swap_confirm}
           onBack={() => setConfirming(false)}
         />
-        <div className="max-w-xl mx-auto space-y-5">
-          <div className="xvn-desk-panel rounded-xl overflow-hidden">
+        <div className="max-w-xl mx-auto space-y-5 xvn-reveal">
+          <div className="xvn-desk-panel rounded-2xl overflow-hidden">
             {/* Ticket Masthead */}
             <div className="px-5 py-3.5 border-b xvn-hairline-border bg-[var(--xvn-surface-inset)] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -526,7 +530,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
             >
               {submitting ? (
                 <>
-                  <Loader2 size={17} className="animate-spin" />
+                  <XevionLoader size="xs" tone="on-accent" />
                   <span>{t.processing_dots}</span>
                 </>
               ) : (
@@ -559,7 +563,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
         onBack={onBack}
         rightSlot={
           <div className="flex items-center gap-2">
-            <div className="hidden sm:flex items-center gap-2 rounded-lg border xvn-hairline-border bg-[var(--xvn-surface)] px-3 py-2 text-xs font-mono">
+            <div className="hidden sm:flex items-center gap-2 rounded-xl border xvn-hairline-border bg-[var(--xvn-surface)] px-3.5 py-2 text-xs font-mono">
               <span className="text-gray-500 uppercase tracking-wider">{executionModeLabel}</span>
               <span className="text-gray-600">|</span>
               <span className="font-semibold text-xvn-volt tabular-nums">
@@ -575,7 +579,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
                 }}
                 disabled={priceRefreshing}
                 aria-label={t.swap_history_refresh}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg btn-xvn-secondary btn-press"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl btn-xvn-secondary btn-press"
               >
                 <RefreshCw size={15} className={`text-xvn-volt ${priceRefreshing ? 'animate-spin' : ''}`} />
               </button>
@@ -583,7 +587,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
           </div>
         }
         metaStrip={
-          <div className="xvn-desk-panel rounded-lg px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-0 sm:divide-x xvn-hairline-border">
+          <div className="xvn-desk-panel rounded-2xl px-4 py-3.5 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-0 sm:divide-x xvn-hairline-border">
             <div className="sm:pr-4 flex items-center justify-between sm:justify-start gap-3 min-w-0">
               <AvxMark size={24} className="shrink-0" />
               <div className="min-w-0">
@@ -607,7 +611,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
             <div className="sm:pl-4 flex items-center justify-between sm:justify-end gap-3 min-w-0 border-t sm:border-t-0 pt-2.5 sm:pt-0 xvn-hairline-border">
               <div className="sm:text-right min-w-0">
                 <p className="xvn-kicker-label truncate">
-                  {settings.rate_mode === 'market' ? 'TON / USD · AVX REF' : `${executionModeLabel} · ${fromToken}/${toToken}`}
+                  {settings.rate_mode === 'market' ? copy.swap_ref_subtitle : `${executionModeLabel} · ${fromToken}/${toToken}`}
                 </p>
                 <p className="font-mono text-xs sm:text-sm font-semibold text-gray-200 tabular-nums truncate">
                   {settings.rate_mode === 'market'
@@ -632,7 +636,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
 
       {/* B & C. Trading Desk: Order Ticket (7 cols) + Execution Quote Summary (5 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section className="lg:col-span-7 xvn-desk-panel rounded-xl overflow-hidden min-w-0">
+        <section className="lg:col-span-7 xvn-desk-panel rounded-2xl overflow-hidden min-w-0 xvn-reveal xvn-stagger-1">
           {/* Pair Selector Header Strip */}
           <div className="grid grid-cols-2 border-b xvn-hairline-border bg-[var(--xvn-surface-inset)]">
             <button
@@ -647,7 +651,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
               <AvxMark size={18} />
               <span className="font-mono">AVX → TON</span>
               {direction === 'mnx_to_ton' && (
-                <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-xvn-teal" />
+                <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-xvn-teal xvn-nav-bar-in" />
               )}
             </button>
             <button
@@ -662,7 +666,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
               <TonMark size={18} />
               <span className="font-mono">TON → AVX</span>
               {direction === 'ton_to_mnx' && (
-                <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-xvn-teal" />
+                <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-xvn-teal xvn-nav-bar-in" />
               )}
             </button>
           </div>
@@ -724,17 +728,43 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
               </div>
             </div>
 
-            {/* Rail Switch Control */}
+            {/* Rail Switch Control with Live Bidirectional Energy Conduit */}
             <div className="relative flex items-center justify-center py-0.5">
-              <div className="absolute inset-x-0 h-px bg-[var(--xvn-border)]" />
+              <div className="absolute inset-x-0 flex items-center gap-3 pointer-events-none" aria-hidden="true">
+                <svg viewBox="0 0 120 8" className="flex-1 h-2 overflow-visible" preserveAspectRatio="none">
+                  <line x1="0" y1="4" x2="120" y2="4" stroke="var(--xvn-border)" strokeWidth="1" />
+                  <line
+                    x1="0"
+                    y1="4"
+                    x2="120"
+                    y2="4"
+                    stroke="var(--xvn-volt)"
+                    strokeWidth="1.8"
+                    className={hasValidAmount && receive > 0 ? 'xvn-conduit-stream opacity-90' : 'xvn-conduit-stream opacity-35'}
+                  />
+                </svg>
+                <span className="w-12 shrink-0" />
+                <svg viewBox="0 0 120 8" className="flex-1 h-2 overflow-visible" preserveAspectRatio="none">
+                  <line x1="0" y1="4" x2="120" y2="4" stroke="var(--xvn-border)" strokeWidth="1" />
+                  <line
+                    x1="0"
+                    y1="4"
+                    x2="120"
+                    y2="4"
+                    stroke="var(--xvn-volt)"
+                    strokeWidth="1.8"
+                    className={hasValidAmount && receive > 0 ? 'xvn-conduit-stream opacity-90' : 'xvn-conduit-stream opacity-35'}
+                  />
+                </svg>
+              </div>
               <button
                 type="button"
                 onClick={switchDirection}
-                className="relative flex h-10 w-10 items-center justify-center rounded-lg border border-xvn-teal/45 bg-[var(--xvn-surface)] text-xvn-volt hover:border-xvn-volt transition-colors btn-press"
+                className="relative flex h-10 w-10 items-center justify-center rounded-lg border border-xvn-teal/45 bg-[var(--xvn-surface)] text-xvn-volt hover:border-xvn-volt transition-colors btn-press shadow-sm"
                 aria-label={t.swap_switch}
                 title={t.swap_switch}
               >
-                <ArrowDownUp size={16} />
+                <ArrowDownUp size={16} className={`transition-transform duration-300 ${direction === 'ton_to_mnx' ? 'rotate-180' : 'rotate-0'}`} />
               </button>
             </div>
 
@@ -766,7 +796,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
         </section>
 
         {/* Right: Market Quote & Order Execution */}
-        <aside className="lg:col-span-5 xvn-desk-panel rounded-xl p-5 space-y-4">
+        <aside className="lg:col-span-5 xvn-desk-panel rounded-2xl p-5 space-y-4 xvn-reveal xvn-stagger-2">
           <div className="flex items-center justify-between gap-2 pb-3 border-b xvn-hairline-border">
             <div>
               <p className="xvn-kicker-label text-xvn-volt">{copy.swap_rate_ticket}</p>
@@ -786,7 +816,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
               tone={displayRate === null && priceLoadFailed ? 'yellow' : 'cyan'}
             />
             <InfoRow label={t.swap_swap_fee} value={feeLabel} tone="yellow" />
-            <InfoRow label="Limits" value={limitsLabel} tone="muted" />
+            <InfoRow label={copy.swap_limits} value={limitsLabel} tone="muted" />
             <div className="pt-2.5 border-t xvn-hairline-border space-y-2">
               <InfoRow label={t.swap_you_will_pay} value={`${formatBalance(total)} ${fromToken}`} tone="white" />
               <InfoRow label={t.swap_you_will_receive} value={`${formatBalance(receive)} ${toToken}`} tone="green" />
@@ -878,24 +908,24 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
         )}
 
         {historyLoading && history.length === 0 ? (
-          <div className="xvn-desk-panel rounded-xl flex items-center justify-center gap-2 p-8 text-xs text-gray-400">
-            <Loader2 size={16} className="animate-spin text-xvn-volt" />
+          <div className="xvn-desk-panel rounded-2xl flex items-center justify-center gap-2.5 p-8 text-xs text-gray-400">
+            <XevionLoader size="xs" />
             <span>{t.swap_loading}</span>
           </div>
         ) : !historyError && history.length === 0 ? (
-          <div className="xvn-desk-panel rounded-xl flex flex-col items-center justify-center p-8 text-center">
+          <div className="xvn-desk-panel rounded-2xl flex flex-col items-center justify-center p-8 text-center">
             <Clock size={20} className="text-gray-500 mb-2" />
             <p className="text-xs text-gray-400">{t.swap_no_history}</p>
           </div>
         ) : history.length > 0 ? (
           <div className="space-y-3">
             {/* Desktop Tabular Trade Ledger */}
-            <div className="hidden md:block xvn-desk-panel rounded-xl overflow-hidden">
+            <div className="hidden md:block xvn-desk-panel rounded-2xl overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b xvn-hairline-border bg-[var(--xvn-surface-inset)]">
-                      <th className="py-3 px-4 xvn-kicker-label">Pair</th>
+                      <th className="py-3 px-4 xvn-kicker-label">{copy.swap_pair}</th>
                       <th className="py-3 px-4 xvn-kicker-label">{t.swap_history_paid}</th>
                       <th className="py-3 px-4 xvn-kicker-label">{t.swap_history_received}</th>
                       <th className="py-3 px-4 xvn-kicker-label">{t.swap_history_rate}</th>
@@ -954,7 +984,7 @@ export function SwapScreen({ onBack, isActive = true }: { onBack: () => void; is
             </div>
 
             {/* Mobile Trade Activity Ledger */}
-            <div className="md:hidden xvn-desk-panel rounded-xl xvn-divide-hairline overflow-hidden">
+            <div className="md:hidden xvn-desk-panel rounded-2xl xvn-divide-hairline overflow-hidden">
               {pageItems.map((item) => {
                 const historicalRate = resolveHistoricalSwapRate(item);
                 const itemFrom = historicalRate.fromToken;
@@ -1125,7 +1155,7 @@ function InfoRow({
 
 function ErrorMessage({ message }: { message: string }) {
   return (
-    <div className="flex items-start gap-2 rounded-lg border border-red-500/25 bg-red-500/10 p-3 text-red-400">
+    <div className="flex items-start gap-2 rounded-lg border border-red-500/25 bg-red-500/10 p-3 text-red-400 xvn-shake">
       <AlertCircle size={15} className="mt-0.5 shrink-0" />
       <p className="text-xs leading-relaxed">{message}</p>
     </div>

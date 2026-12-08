@@ -164,10 +164,10 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
         onBack={onBack}
       />
 
-      {/* Top Operator & Wallet Custody Console Bar */}
-      <section className="xvn-desk-panel rounded-xl p-5 mb-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+      {/* Top Member & Wallet Custody Console Bar */}
+      <section className="xvn-desk-panel rounded-2xl p-5 mb-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center xvn-reveal xvn-stagger-1">
         <div className="lg:col-span-7 flex items-center gap-4 min-w-0">
-          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-gradient-to-br from-xvn-teal to-xvn-slate border border-xvn-teal/40 flex items-center justify-center overflow-hidden shrink-0">
+          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-xvn-teal to-xvn-slate border border-xvn-teal/40 flex items-center justify-center overflow-hidden shrink-0">
             {profile.photo_url ? (
               <img src={profile.photo_url} alt="avatar" className="w-full h-full object-cover" />
             ) : (
@@ -217,7 +217,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                   aria-label={t.copy}
                   className="min-w-[44px] min-h-[44px] -my-2 flex items-center justify-center rounded-md text-gray-400 hover:text-white transition-colors"
                 >
-                  {walletCopied ? <CheckCircle2 size={13} className="text-emerald-400" /> : <Copy size={13} />}
+                  {walletCopied ? <CheckCircle2 size={13} className="text-emerald-400 xvn-pop-in" /> : <Copy size={13} />}
                 </button>
               </div>
             ) : (
@@ -241,8 +241,8 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
       {/* Main Configuration Console Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left 5 Cols: Account Ledger & Connected Platform */}
-        <aside className="lg:col-span-5 space-y-5 min-w-0">
-          <div className="xvn-desk-panel rounded-xl overflow-hidden">
+        <aside className="lg:col-span-5 space-y-5 min-w-0 xvn-reveal xvn-stagger-2">
+          <div className="xvn-desk-panel rounded-2xl overflow-hidden">
             <div className="px-5 py-3.5 border-b xvn-hairline-border bg-[var(--xvn-surface-inset)]">
               <h2 className="xvn-kicker-label">{t.account}</h2>
             </div>
@@ -277,13 +277,13 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
             </div>
           </div>
 
-          <div className="xvn-desk-panel rounded-xl p-5 flex items-center justify-between gap-4">
+          <div className="xvn-desk-panel rounded-2xl p-5 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
-              <XevionLogo size={40} className="shrink-0" />
+              <XevionLogo size={40} animated className="shrink-0" />
               <div className="min-w-0">
                 <p className="font-display text-sm font-bold text-white leading-none">XEVION NETWORK</p>
-                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-gray-400 mt-1.5 truncate">
-                  {t.version} 1.0.0
+                <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-xvn-volt mt-1.5 truncate">
+                  {t.brand_tagline}
                 </p>
               </div>
             </div>
@@ -305,9 +305,9 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
         </aside>
 
         {/* Right 7 Cols: System Preferences & Protocol Support */}
-        <section className="lg:col-span-7 space-y-5 min-w-0">
+        <section className="lg:col-span-7 space-y-5 min-w-0 xvn-reveal xvn-stagger-3">
           {/* Preferences Panel */}
-          <div className="xvn-desk-panel rounded-xl overflow-hidden">
+          <div className="xvn-desk-panel rounded-2xl overflow-hidden">
             <div className="px-5 py-3.5 border-b xvn-hairline-border bg-[var(--xvn-surface-inset)]">
               <h2 className="xvn-kicker-label">{t.preferences}</h2>
             </div>
@@ -316,7 +316,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
               {/* Inline Segmented Appearance Control */}
               <div>
                 <p className="text-xs font-semibold text-gray-300 mb-2.5">{t.appearance}</p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 p-1 rounded-lg xvn-desk-inset">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 p-1 rounded-xl xvn-desk-inset">
                   {themeOptions.map((opt) => {
                     const MIcon = opt.icon;
                     const active = themeMode === opt.id;
@@ -349,7 +349,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                 <button
                   type="button"
                   onClick={() => { haptic('light'); play('tap'); setShowLangPicker(true); }}
-                  className="w-full min-h-[48px] px-3.5 py-2.5 rounded-lg xvn-desk-inset hover:border-xvn-teal/45 flex items-center justify-between gap-3 transition-colors btn-press"
+                  className="group w-full min-h-[48px] px-3.5 py-2.5 rounded-lg xvn-desk-inset hover:border-xvn-teal/45 flex items-center justify-between gap-3 transition-colors xvn-card-interactive"
                 >
                   <span className="flex items-center gap-3 min-w-0">
                     <Globe size={16} className="text-xvn-volt shrink-0" />
@@ -359,7 +359,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                     <span className="text-xs font-semibold text-xvn-volt">
                       {currentLang?.flag} {currentLang?.nativeLabel}
                     </span>
-                    <ChevronRight size={15} className="text-gray-500" />
+                    <ChevronRight size={15} className="text-gray-500 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-xvn-volt" />
                   </span>
                 </button>
               </div>
@@ -386,14 +386,14 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                         }`}
                       >
                         <span
-                          className={`absolute top-1 w-4 h-4 rounded-sm shadow-sm transition-all ${
-                            notifEnabled ? 'left-[26px] bg-white' : 'left-1 bg-white'
+                          className={`absolute top-1 left-1 w-4 h-4 rounded-sm bg-white shadow-sm transition-transform duration-150 ${
+                            notifEnabled ? 'translate-x-5' : 'translate-x-0'
                           }`}
                         />
                       </span>
                     </button>
                   </div>
-                  {notifError && <p className="mt-2 text-xs text-red-400">{notifError}</p>}
+                  {notifError && <p className="mt-2 text-xs text-red-400 xvn-shake">{notifError}</p>}
                 </div>
 
                 <div className="pt-3.5 flex items-center justify-between gap-3">
@@ -414,8 +414,8 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                       }`}
                     >
                       <span
-                        className={`absolute top-1 w-4 h-4 rounded-sm shadow-sm transition-all ${
-                          soundEnabled ? 'left-[26px] bg-white' : 'left-1 bg-white'
+                        className={`absolute top-1 left-1 w-4 h-4 rounded-sm bg-white shadow-sm transition-transform duration-150 ${
+                          soundEnabled ? 'translate-x-5' : 'translate-x-0'
                         }`}
                       />
                     </span>
@@ -426,7 +426,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
           </div>
 
           {/* Protocol Help & Support Grid */}
-          <div className="xvn-desk-panel rounded-xl overflow-hidden">
+          <div className="xvn-desk-panel rounded-2xl overflow-hidden">
             <div className="px-5 py-3.5 border-b xvn-hairline-border bg-[var(--xvn-surface-inset)]">
               <h2 className="xvn-kicker-label">{t.support}</h2>
             </div>
@@ -434,25 +434,25 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
               <button
                 type="button"
                 onClick={() => { haptic('light'); play('tap'); onNavigate('faq'); }}
-                className="min-h-[52px] px-4 py-3 rounded-lg btn-xvn-secondary flex items-center justify-between gap-2 text-left btn-press"
+                className="group min-h-[52px] px-4 py-3 rounded-xl btn-xvn-secondary flex items-center justify-between gap-2 text-left xvn-card-interactive"
               >
                 <span className="flex items-center gap-2.5 min-w-0">
                   <HelpCircle size={16} className="text-xvn-volt shrink-0" />
                   <span className="text-xs sm:text-sm font-semibold truncate">{t.faq}</span>
                 </span>
-                <ChevronRight size={15} className="text-gray-500 shrink-0" />
+                <ChevronRight size={15} className="text-gray-500 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-xvn-volt" />
               </button>
 
               <button
                 type="button"
                 onClick={() => { haptic('light'); play('tap'); onNavigate('support'); }}
-                className="min-h-[52px] px-4 py-3 rounded-lg btn-xvn-secondary flex items-center justify-between gap-2 text-left btn-press"
+                className="group min-h-[52px] px-4 py-3 rounded-xl btn-xvn-secondary flex items-center justify-between gap-2 text-left xvn-card-interactive"
               >
                 <span className="flex items-center gap-2.5 min-w-0">
                   <Shield size={16} className="text-xvn-volt shrink-0" />
                   <span className="text-xs sm:text-sm font-semibold truncate">{t.contact_support}</span>
                 </span>
-                <ChevronRight size={15} className="text-gray-500 shrink-0" />
+                <ChevronRight size={15} className="text-gray-500 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-xvn-volt" />
               </button>
             </div>
           </div>
@@ -463,10 +463,10 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
       {showLangPicker && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
           <div
-            className="absolute inset-0 bg-black/65 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/65 backdrop-blur-sm xvn-backdrop-in"
             onClick={() => setShowLangPicker(false)}
           />
-          <div className="relative w-full max-w-2xl max-h-[84vh] flex flex-col xvn-desk-panel rounded-t-2xl sm:rounded-xl p-5 sm:p-6 animate-slide-up">
+          <div className="relative w-full max-w-2xl max-h-[84vh] flex flex-col xvn-desk-panel rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 xvn-sheet-in">
             <div className="flex items-center justify-between gap-3 mb-4 pb-3 border-b xvn-hairline-border shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <Globe size={18} className="text-xvn-volt shrink-0" />
@@ -476,7 +476,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                 type="button"
                 onClick={() => setShowLangPicker(false)}
                 aria-label={t.close}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg btn-xvn-secondary btn-press shrink-0"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl btn-xvn-secondary btn-press shrink-0"
               >
                 <X size={17} />
               </button>
@@ -495,7 +495,7 @@ export function SettingsScreen({ onNavigate, onBack }: { onNavigate: (s: Screen)
                       setLang(l.code as LangCode);
                       setTimeout(() => setShowLangPicker(false), 150);
                     }}
-                    className={`min-h-[56px] flex items-center justify-between gap-3 p-3.5 rounded-lg border transition-all btn-press ${
+                    className={`min-h-[56px] flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-all btn-press ${
                       isSelected
                         ? 'bg-xvn-teal/15 border-xvn-teal/50'
                         : 'xvn-desk-inset hover:border-xvn-teal/40'

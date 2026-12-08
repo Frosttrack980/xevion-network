@@ -229,17 +229,37 @@ input.xvn-search-input:focus-visible {
   background-clip: text;
 }
 
-/* Primary XEVION CTA surface — crisp engineered Teal with clean focus and disabled contrast */
+/* Primary XEVION CTA surface — crisp engineered Teal with clean focus, specular sheen, and disabled contrast */
 .btn-xvn-primary {
+  position: relative;
+  overflow: hidden;
   background: linear-gradient(135deg, #0D9488 0%, #0F766E 100%);
   color: #FFFFFF !important;
-  border: 1px solid rgba(94, 234, 212, 0.34);
-  box-shadow: 0 2px 10px rgba(13, 148, 136, 0.22);
-  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, filter 0.18s ease, background 0.18s ease;
+  border: 1px solid rgba(94, 234, 212, 0.36);
+  box-shadow: 0 2px 12px rgba(13, 148, 136, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, filter 0.18s ease, background 0.18s ease;
+}
+.btn-xvn-primary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 52%;
+  background: linear-gradient(110deg, transparent 15%, rgba(255, 255, 255, 0.28) 50%, transparent 85%);
+  transform: translateX(-160%) skewX(-18deg);
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .btn-xvn-primary:hover:not(:disabled)::before {
+    animation: xvnSheenSwipe 680ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
 }
 .btn-xvn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-  box-shadow: 0 4px 16px rgba(20, 184, 166, 0.3);
+  filter: brightness(1.09);
+  box-shadow: 0 6px 20px rgba(20, 184, 166, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+.btn-xvn-primary:active:not(:disabled) {
+  transform: scale(0.962) translateY(1px);
+  box-shadow: 0 2px 6px rgba(13, 148, 136, 0.25);
 }
 .btn-xvn-primary:disabled {
   background: rgba(20, 184, 166, 0.14);
@@ -257,11 +277,15 @@ input.xvn-search-input:focus-visible {
   background: var(--xvn-surface-inset);
   color: var(--xvn-text);
   border: 1px solid var(--xvn-border);
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.15s ease, border-color 0.18s ease, color 0.15s ease, transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease;
 }
 .btn-xvn-secondary:hover:not(:disabled) {
   border-color: var(--xvn-accent);
-  background: rgba(20, 184, 166, 0.08);
+  background: rgba(20, 184, 166, 0.09);
+  box-shadow: 0 3px 12px rgba(20, 184, 166, 0.12);
+}
+.btn-xvn-secondary:active:not(:disabled) {
+  transform: scale(0.968);
 }
 .btn-xvn-secondary:disabled {
   opacity: 0.55;
@@ -272,7 +296,7 @@ input.xvn-search-input:focus-visible {
   background: transparent;
   color: var(--xvn-text-muted);
   border: 1px solid transparent;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .btn-xvn-ghost:hover:not(:disabled) {
   color: var(--xvn-text);
@@ -322,16 +346,16 @@ html:not(.light) .disabled\:opacity-60:disabled {
   background: rgba(20, 184, 166, 0.10);
 }
 
-/* Precision XEVION Architectural Desk & Console Surfaces */
+/* Precision XEVION Architectural Surfaces */
 .xvn-desk-panel {
   background: var(--xvn-surface);
   border: 1px solid var(--xvn-border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 4px 18px rgba(0, 0, 0, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025), 0 4px 20px rgba(0, 0, 0, 0.22);
 }
 html.light .xvn-desk-panel {
   background: #FFFFFF;
-  border: 1px solid #CBD6E2;
-  box-shadow: 0 2px 10px rgba(11, 18, 27, 0.04);
+  border: 1px solid #D5E0EB;
+  box-shadow: 0 1px 6px rgba(11, 18, 27, 0.04);
 }
 
 .xvn-desk-inset {
@@ -339,15 +363,15 @@ html.light .xvn-desk-panel {
   border: 1px solid var(--xvn-border);
 }
 html.light .xvn-desk-inset {
-  background: #F4F7FA;
-  border: 1px solid #D6E0EB;
+  background: #EFF4F8;
+  border: 1px solid #D5E0EB;
 }
 
 .xvn-kicker-label {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 10px;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--xvn-text-muted);
 }
@@ -368,10 +392,29 @@ html.light .xvn-desk-inset {
 
 /* Button press effect */
 .btn-press {
-  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, border-color 0.18s ease;
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, border-color 0.18s ease, background-color 0.16s ease;
 }
-.btn-press:active {
-  transform: scale(0.985);
+.btn-press:active:not(:disabled) {
+  transform: scale(0.962);
+}
+
+/* Interactive card / tile feedback (GPU-composited) */
+.xvn-card-interactive {
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.18s ease;
+}
+@media (hover: hover) {
+  .xvn-card-interactive:hover:not(:disabled) {
+    transform: translateY(-2px);
+    border-color: rgba(45, 212, 191, 0.42);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 26px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(45, 212, 191, 0.08);
+  }
+  html.light .xvn-card-interactive:hover:not(:disabled) {
+    border-color: rgba(15, 118, 110, 0.42);
+    box-shadow: 0 6px 18px rgba(11, 18, 27, 0.09);
+  }
+}
+.xvn-card-interactive:active:not(:disabled) {
+  transform: scale(0.982);
 }
 
 /* Ambient Obsidian Carbon canvas with subtle structural sheen */
@@ -427,31 +470,521 @@ html.light .xvn-divide-hairline > :not([hidden]) ~ :not([hidden]) {
   border-top: 1px solid #CBD6E2;
 }
 
-/* Smooth screen transition when toggling visited screen visibility */
+/* Smooth directional & depth screen transitions */
 @keyframes screenEnter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(14px) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes xvnEnterRight {
+  from {
+    opacity: 0;
+    transform: translateX(24px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+@keyframes xvnEnterLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-24px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+@keyframes xvnEnterDepth {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.972);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.screen-enter {
+  animation: screenEnter 290ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.xvn-enter-right {
+  animation: xvnEnterRight 310ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.xvn-enter-left {
+  animation: xvnEnterLeft 310ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.xvn-enter-depth {
+  animation: xvnEnterDepth 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* XEVION Kinetic Precision Motion Primitives (GPU-composited) */
+@keyframes xvnReveal {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.xvn-reveal {
+  animation: xvnReveal 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.xvn-reveal-delay-1,
+.xvn-stagger-1 {
+  animation: xvnReveal 320ms cubic-bezier(0.16, 1, 0.3, 1) 45ms both;
+}
+.xvn-reveal-delay-2,
+.xvn-stagger-2 {
+  animation: xvnReveal 320ms cubic-bezier(0.16, 1, 0.3, 1) 90ms both;
+}
+.xvn-stagger-3 {
+  animation: xvnReveal 320ms cubic-bezier(0.16, 1, 0.3, 1) 135ms both;
+}
+.xvn-stagger-4 {
+  animation: xvnReveal 320ms cubic-bezier(0.16, 1, 0.3, 1) 180ms both;
+}
+.xvn-stagger-5 {
+  animation: xvnReveal 320ms cubic-bezier(0.16, 1, 0.3, 1) 225ms both;
+}
+.xvn-stagger-6 {
+  animation: xvnReveal 320ms cubic-bezier(0.16, 1, 0.3, 1) 270ms both;
+}
+.xvn-stagger-7 {
+  animation: xvnReveal 320ms cubic-bezier(0.16, 1, 0.3, 1) 315ms both;
+}
+.xvn-stagger-8 {
+  animation: xvnReveal 320ms cubic-bezier(0.16, 1, 0.3, 1) 360ms both;
+}
+
+@keyframes xvnSheenSwipe {
+  from { transform: translateX(-160%) skewX(-18deg); }
+  to { transform: translateX(310%) skewX(-18deg); }
+}
+
+@keyframes xvnBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.xvn-backdrop-in {
+  animation: xvnBackdropIn 180ms ease-out both;
+}
+
+@keyframes xvnModalIn {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.94);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.xvn-modal-in {
+  animation: xvnModalIn 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes xvnSheetIn {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
   }
 }
-.screen-enter {
-  animation: screenEnter 180ms cubic-bezier(0.16, 1, 0.3, 1);
+.xvn-sheet-in {
+  animation: xvnSheetIn 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .animate-float,
-  .animate-spin-slow,
-  .animate-pulse,
-  .animate-pulse-slow,
-  .animate-glow,
-  .animate-loading-sweep,
-  .screen-enter {
-    animation: none !important;
+@keyframes xvnPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
   }
+  60% {
+    opacity: 1;
+    transform: scale(1.045);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.xvn-pop-in {
+  animation: xvnPopIn 290ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes xvnShake {
+  0%, 100% { transform: translateX(0); }
+  18% { transform: translateX(-6px); }
+  38% { transform: translateX(6px); }
+  58% { transform: translateX(-4px); }
+  78% { transform: translateX(3px); }
+}
+.xvn-shake {
+  animation: xvnShake 340ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Animated SVG checkmark path draw */
+@keyframes xvnCheckDraw {
+  from {
+    stroke-dashoffset: 48;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.xvn-check-path {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: xvnCheckDraw 380ms cubic-bezier(0.16, 1, 0.3, 1) 80ms forwards;
+}
+
+/* Expanding energy shockwave ring */
+@keyframes xvnShockwave {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.32);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.95);
+  }
+}
+.xvn-shockwave {
+  animation: xvnShockwave 760ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* GPU-composited radial particle shards */
+@keyframes xvnParticleBurst {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translate(0px, 0px) rotate(0deg) scale(0.45);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translate(calc(var(--tx, 40px) * 0.55), calc(var(--ty, -40px) * 0.55)) rotate(calc(var(--rot, 90deg) * 0.5)) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate(var(--tx, 40px), var(--ty, -40px)) rotate(var(--rot, 180deg)) scale(0.2);
+  }
+}
+.xvn-particle-shard {
+  animation: xvnParticleBurst 820ms cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0ms) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes xvnNexusPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.68;
+    transform: scale(0.86);
+  }
+}
+.xvn-nexus-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: xvnNexusPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes xvnEnergyRing {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.88);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.52);
+  }
+}
+.xvn-energy-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: xvnEnergyRing 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@keyframes xvnCircuitFlow {
+  from { stroke-dashoffset: 36; }
+  to { stroke-dashoffset: 0; }
+}
+.xvn-circuit-flow {
+  animation: xvnCircuitFlow 1.45s linear infinite;
+}
+
+@keyframes xvnBeaconPacket {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+.xvn-beacon-packet {
+  animation: xvnBeaconPacket 2.1s linear infinite;
+}
+
+@keyframes xvnConduitDash {
+  from { stroke-dashoffset: 28; }
+  to { stroke-dashoffset: 0; }
+}
+.xvn-conduit-stream {
+  stroke-dasharray: 5 9;
+  stroke-linecap: round;
+  animation: xvnConduitDash 0.85s linear infinite;
+}
+
+@keyframes xvnRadarSweep {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.xvn-radar-sweep {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: xvnRadarSweep 4.8s linear infinite;
+}
+.xvn-radar-sweep-fast {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: xvnRadarSweep 2.4s linear infinite;
+}
+.xvn-spin-slow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: xvnRadarSweep 12s linear infinite;
+}
+.xvn-spin-reverse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: xvnRadarSweep 16s linear infinite reverse;
+}
+
+/* Rising vertical telemetry particle for active mining */
+@keyframes xvnEnergyRise {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.65);
+  }
+  25% {
+    opacity: 0.95;
+    transform: translateY(2px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-48px) scale(0.45);
+  }
+}
+.xvn-energy-rise {
+  animation: xvnEnergyRise 2.2s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0ms) infinite;
+}
+
+/* Wheel physical flapper deflection */
+@keyframes xvnFlapperTick {
+  0% { transform: rotate(0deg); }
+  32% { transform: rotate(-22deg) scale(1.06); }
+  100% { transform: rotate(0deg); }
+}
+.xvn-flapper-tick {
+  transform-origin: 50% 15%;
+  animation: xvnFlapperTick 130ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Wheel anticipation charge recoil */
+@keyframes xvnWheelRecoil {
+  0% { transform: scale(1) rotate(0deg); }
+  45% { transform: scale(0.965) rotate(-5deg); }
+  100% { transform: scale(1.015) rotate(0deg); }
+}
+.xvn-wheel-recoil {
+  animation: xvnWheelRecoil 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Progress strip / shimmer sweep */
+@keyframes xvnSweepShine {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(240%); }
+}
+.xvn-sweep-bar {
+  position: relative;
+  overflow: hidden;
+}
+.xvn-sweep-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.44), transparent);
+  animation: xvnSweepShine 2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  pointer-events: none;
+}
+
+@keyframes xvnNavBarIn {
+  from {
+    opacity: 0.2;
+    transform: translateX(-50%) scaleX(0.25);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1);
+  }
+}
+.xvn-nav-bar-in {
+  animation: xvnNavBarIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes xvnNavIconPop {
+  0% { transform: scale(0.84) translateY(2px); }
+  60% { transform: scale(1.16) translateY(-2px); }
+  100% { transform: scale(1.06) translateY(0); }
+}
+.xvn-nav-icon-pop {
+  animation: xvnNavIconPop 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes xvnSidebarRailIn {
+  from {
+    opacity: 0.2;
+    transform: scaleY(0.2);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+.xvn-sidebar-rail-in {
+  transform-origin: center;
+  animation: xvnSidebarRailIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Brand Intro & Geometric Logo Kinetic Sequence */
+@keyframes xvnLogoOctagonDraw {
+  from {
+    stroke-dashoffset: 160;
+    opacity: 0.2;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+.xvn-logo-octagon-draw {
+  stroke-dasharray: 160;
+  animation: xvnLogoOctagonDraw 680ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes xvnLogoWingLeft {
+  0% {
+    opacity: 0;
+    transform: translateX(-16px) scale(0.82);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+@keyframes xvnLogoWingRight {
+  0% {
+    opacity: 0;
+    transform: translateX(16px) scale(0.82);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+.xvn-logo-wing-left {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: xvnLogoWingLeft 480ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both;
+}
+.xvn-logo-wing-right {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: xvnLogoWingRight 480ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both;
+}
+
+@keyframes xvnLogoDiamondIgnite {
+  0% {
+    opacity: 0;
+    transform: scale(0.2) rotate(45deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.24) rotate(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+.xvn-logo-diamond-ignite {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: xvnLogoDiamondIgnite 500ms cubic-bezier(0.16, 1, 0.3, 1) 260ms both;
+}
+
+@keyframes xvnOrbitArc {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.xvn-logo-orbit-arc {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: xvnOrbitArc 6.5s linear infinite;
+}
+
+@keyframes xvnIntroWordmark {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.24em;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    letter-spacing: -0.02em;
+    transform: translateY(0);
+  }
+}
+.xvn-intro-wordmark {
+  animation: xvnIntroWordmark 520ms cubic-bezier(0.16, 1, 0.3, 1) 220ms both;
+}
+
+/* Gauge arc smooth reveal */
+@keyframes xvnArcReveal {
+  from {
+    stroke-dashoffset: 314;
+  }
+}
+.xvn-arc-reveal {
+  animation: xvnArcReveal 720ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Equalizer activity bars */
+@keyframes xvnEqBar {
+  0%, 100% { transform: scaleY(0.38); opacity: 0.55; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+.xvn-eq-bar {
+  transform-origin: bottom;
+  animation: xvnEqBar 1.1s ease-in-out var(--delay, 0ms) infinite;
+}
+
+.xvn-motion-paused,
+.xvn-motion-paused * {
+  animation-play-state: paused !important;
 }
 
 /* Splash loading bar sweep */
@@ -489,6 +1022,85 @@ html.light .xvn-divide-hairline > :not([hidden]) ~ :not([hidden]) {
 /* Spin wheel transition */
 .wheel-transition {
   transition: transform 4s cubic-bezier(0.17, 0.67, 0.12, 0.99);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float,
+  .animate-spin-slow,
+  .animate-pulse,
+  .animate-pulse-slow,
+  .animate-glow,
+  .animate-bounce-in,
+  .animate-slide-up,
+  .animate-pop-in,
+  .animate-loading-sweep,
+  .screen-enter,
+  .xvn-enter-right,
+  .xvn-enter-left,
+  .xvn-enter-depth,
+  .xvn-reveal,
+  .xvn-reveal-delay-1,
+  .xvn-reveal-delay-2,
+  .xvn-stagger-1,
+  .xvn-stagger-2,
+  .xvn-stagger-3,
+  .xvn-stagger-4,
+  .xvn-stagger-5,
+  .xvn-stagger-6,
+  .xvn-stagger-7,
+  .xvn-stagger-8,
+  .xvn-backdrop-in,
+  .xvn-modal-in,
+  .xvn-sheet-in,
+  .xvn-pop-in,
+  .xvn-shake,
+  .xvn-check-path,
+  .xvn-shockwave,
+  .xvn-particle-shard,
+  .xvn-nexus-pulse,
+  .xvn-energy-ring,
+  .xvn-circuit-flow,
+  .xvn-beacon-packet,
+  .xvn-conduit-stream,
+  .xvn-radar-sweep,
+  .xvn-radar-sweep-fast,
+  .xvn-spin-slow,
+  .xvn-spin-reverse,
+  .xvn-energy-rise,
+  .xvn-flapper-tick,
+  .xvn-wheel-recoil,
+  .xvn-nav-bar-in,
+  .xvn-nav-icon-pop,
+  .xvn-sidebar-rail-in,
+  .xvn-logo-octagon-draw,
+  .xvn-logo-wing-left,
+  .xvn-logo-wing-right,
+  .xvn-logo-diamond-ignite,
+  .xvn-logo-orbit-arc,
+  .xvn-intro-wordmark,
+  .xvn-arc-reveal,
+  .xvn-eq-bar,
+  .xvn-sweep-bar::after,
+  .btn-xvn-primary::before {
+    animation: none !important;
+  }
+  .xvn-check-path {
+    stroke-dashoffset: 0 !important;
+  }
+  .xvn-sweep-bar::after,
+  .btn-xvn-primary::before {
+    display: none;
+  }
+  .xvn-card-interactive:hover:not(:disabled),
+  .btn-press:active:not(:disabled),
+  .btn-xvn-primary:active:not(:disabled),
+  .btn-xvn-secondary:active:not(:disabled),
+  .xvn-card-interactive:active:not(:disabled) {
+    transform: none !important;
+  }
+  .wheel-transition {
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Hide scrollbar but keep scrollable */
@@ -639,17 +1251,6 @@ html.light .hover\:text-xvn-volt:hover {
 html.light .text-xvn-teal,
 html.light .text-xvn-teal\/80,
 html.light .hover\:text-xvn-teal:hover {
-  color: #0F766E !important;
-}
-html.light .text-neon-green,
-html.light .text-neon-green\/60,
-html.light .text-neon-green\/70,
-html.light .text-neon-green\/80 {
-  color: #047857 !important;
-}
-html.light .text-neon-cyan,
-html.light .text-neon-cyan\/70,
-html.light .text-neon-cyan\/80 {
   color: #0F766E !important;
 }
 html.light .text-emerald-400 {
@@ -923,42 +1524,6 @@ html.light .bg-amber-300\/10 {
 html.light .border-amber-300\/30 {
   border-color: rgba(180, 83, 9, 0.30) !important;
 }
-html.light .bg-neon-green\/5 {
-  background-color: rgba(4, 120, 87, 0.06) !important;
-}
-html.light .bg-neon-green\/10 {
-  background-color: rgba(4, 120, 87, 0.10) !important;
-}
-html.light .bg-neon-green\/20 {
-  background-color: rgba(4, 120, 87, 0.16) !important;
-}
-html.light .bg-neon-cyan\/5 {
-  background-color: rgba(15, 118, 110, 0.06) !important;
-}
-html.light .bg-neon-cyan\/10 {
-  background-color: rgba(15, 118, 110, 0.09) !important;
-}
-html.light .bg-neon-cyan\/20 {
-  background-color: rgba(15, 118, 110, 0.15) !important;
-}
-html.light .border-neon-green\/20 {
-  border-color: rgba(4, 120, 87, 0.25) !important;
-}
-html.light .border-neon-green\/30 {
-  border-color: rgba(4, 120, 87, 0.35) !important;
-}
-html.light .border-neon-green\/50 {
-  border-color: rgba(4, 120, 87, 0.45) !important;
-}
-html.light .border-neon-cyan\/20 {
-  border-color: rgba(15, 118, 110, 0.25) !important;
-}
-html.light .border-neon-cyan\/30 {
-  border-color: rgba(15, 118, 110, 0.35) !important;
-}
-html.light .border-neon-cyan\/50 {
-  border-color: rgba(15, 118, 110, 0.45) !important;
-}
 
 /* Light mode: possible prize cards */
 html.light .possible-prizes-section {
@@ -1106,14 +1671,10 @@ html.light .glow-cyan,
 html.light .glow-xvn {
   text-shadow: none !important;
 }
-html.light .shadow-xvn,
-html.light .shadow-neon-cyan,
-html.light .shadow-neon-green {
+html.light .shadow-xvn {
   box-shadow: 0 2px 8px rgba(15, 118, 110, 0.12) !important;
 }
-html.light .shadow-xvn-lg,
-html.light .shadow-neon-cyan-lg,
-html.light .shadow-neon-green-lg {
+html.light .shadow-xvn-lg {
   box-shadow: 0 4px 14px rgba(15, 118, 110, 0.15) !important;
 }
 html.light .shadow-lg {

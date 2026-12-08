@@ -15,25 +15,6 @@ export default {
           silver: '#CBD5E1',
           muted: '#8C9AB0',
         },
-        // Internal architectural surface & accent aliases mapped to XEVION Obsidian + Volt-Teal tokens
-        navy: {
-          50: '#1B2433',
-          100: '#141C28',
-          200: '#0F141D',
-          300: '#080B10',
-          400: '#06090D',
-          500: '#05070B',
-          600: '#040508',
-          700: '#030406',
-          800: '#020204',
-          900: '#010102',
-        },
-        neon: {
-          green: '#10B981',
-          cyan: '#14B8A6',
-          purple: '#8B5CF6',
-          pink: '#EC4899',
-        },
       },
       fontFamily: {
         display: ['Bricolage Grotesque', 'Plus Jakarta Sans', 'system-ui', 'sans-serif'],
@@ -44,10 +25,6 @@ export default {
         'xvn': '0 4px 18px rgba(20, 184, 166, 0.16)',
         'xvn-lg': '0 10px 28px rgba(20, 184, 166, 0.22)',
         'silver': '0 4px 16px rgba(203, 213, 225, 0.10)',
-        'neon-green': '0 4px 16px rgba(16, 185, 129, 0.18)',
-        'neon-cyan': '0 4px 16px rgba(20, 184, 166, 0.18)',
-        'neon-green-lg': '0 8px 24px rgba(16, 185, 129, 0.22)',
-        'neon-cyan-lg': '0 8px 24px rgba(20, 184, 166, 0.22)',
       },
       animation: {
         'pulse-slow': 'pulse 3.5s cubic-bezier(0.4, 0, 0.6, 1) infinite',
@@ -56,6 +33,7 @@ export default {
         'glow': 'glow 2.5s ease-in-out infinite',
         'bounce-in': 'bounceIn 0.28s cubic-bezier(0.16, 1, 0.3, 1)',
         'slide-up': 'slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+        'pop-in': 'xvnPopIn 0.24s cubic-bezier(0.16, 1, 0.3, 1)',
       },
       keyframes: {
         float: {

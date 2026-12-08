@@ -43,7 +43,6 @@ import {
   Wallet,
   CheckSquare,
   Trophy,
-  Loader2,
   AlertCircle,
   Repeat2,
   RefreshCw,
@@ -57,6 +56,8 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { computeXevionProgression } from '@/lib/xevionProgression';
 import { getXevionCopy } from '@/lib/xevionCopy';
 import { EvolutionArcGauge } from '@/components/xevion/EvolutionArcGauge';
+import { XevionLoader } from '@/components/xevion/XevionLoader';
+import { AnimatedCheck, KineticBurst } from '@/components/xevion/KineticBurst';
 
 type ArenaTab = 'missions' | 'evolution';
 type MissionFilter = 'all' | 'active' | 'done';
@@ -386,40 +387,40 @@ export function TasksScreen({
           <button
             type="button"
             onClick={() => { haptic('light'); play('tap'); onNavigate('rewards'); }}
-            className="xvn-desk-panel rounded-xl p-3.5 sm:px-4 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:border-xvn-teal/45 transition-colors btn-press min-h-[58px] text-left"
+            className="group xvn-desk-panel xvn-card-interactive rounded-xl p-3.5 sm:px-4 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 min-h-[58px] text-left xvn-reveal xvn-stagger-1"
           >
             <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 min-w-0 w-full">
               <div className="flex items-center justify-between gap-2">
-                <div className="w-9 h-9 rounded-lg xvn-desk-inset flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-lg xvn-desk-inset flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
                   <Flame size={18} className="text-amber-400" />
                 </div>
-                <ChevronRight size={15} className="text-gray-500 shrink-0 sm:hidden" />
+                <ChevronRight size={15} className="text-gray-500 shrink-0 sm:hidden transition-transform duration-150 group-hover:translate-x-0.5" />
               </div>
               <div className="min-w-0 text-left">
                 <p className="text-xs sm:text-sm font-bold text-white leading-snug break-words">{copy.arena_daily_checkin}</p>
-                <p className="text-[11px] font-mono text-gray-400 tabular-nums mt-0.5">{profile.daily_streak}d {t.streak}</p>
+                <p className="text-[11px] font-mono text-gray-400 tabular-nums mt-0.5">{profile.daily_streak}{t.day_short} · {t.streak}</p>
               </div>
             </div>
-            <ChevronRight size={15} className="text-gray-500 shrink-0 hidden sm:block" />
+            <ChevronRight size={15} className="text-gray-500 shrink-0 hidden sm:block transition-transform duration-150 group-hover:translate-x-0.5" />
           </button>
           <button
             type="button"
             onClick={() => { haptic('light'); play('tap'); onNavigate('spin'); }}
-            className="xvn-desk-panel rounded-xl p-3.5 sm:px-4 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:border-xvn-teal/45 transition-colors btn-press min-h-[58px] text-left"
+            className="group xvn-desk-panel xvn-card-interactive rounded-xl p-3.5 sm:px-4 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 min-h-[58px] text-left xvn-reveal xvn-stagger-2"
           >
             <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 min-w-0 w-full">
               <div className="flex items-center justify-between gap-2">
                 <div className="w-9 h-9 rounded-lg xvn-desk-inset flex items-center justify-center shrink-0">
-                  <Disc3 size={18} className="text-xvn-volt" />
+                  <Disc3 size={18} className="text-xvn-volt transition-transform duration-200 group-hover:rotate-45" />
                 </div>
-                <ChevronRight size={15} className="text-gray-500 shrink-0 sm:hidden" />
+                <ChevronRight size={15} className="text-gray-500 shrink-0 sm:hidden transition-transform duration-150 group-hover:translate-x-0.5" />
               </div>
               <div className="min-w-0 text-left">
                 <p className="text-xs sm:text-sm font-bold text-white leading-snug break-words">{copy.arena_pulse_wheel}</p>
-                <p className="text-[11px] text-xvn-volt leading-snug break-words mt-0.5">{t.spin_label}</p>
+                <p className="text-[11px] text-xvn-volt leading-snug break-words mt-0.5">{t.spin_now}</p>
               </div>
             </div>
-            <ChevronRight size={15} className="text-gray-500 shrink-0 hidden sm:block" />
+            <ChevronRight size={15} className="text-gray-500 shrink-0 hidden sm:block transition-transform duration-150 group-hover:translate-x-0.5" />
           </button>
         </div>
       )}
@@ -457,7 +458,7 @@ export function TasksScreen({
       </div>
 
       {arenaTab === 'missions' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start xvn-reveal">
           {/* Left 4 Cols: Telemetry Summary & Filter Rail */}
           <aside className="lg:col-span-4 space-y-4">
             <div className="xvn-desk-panel rounded-xl p-4 grid grid-cols-2 divide-x xvn-hairline-border">
@@ -500,22 +501,25 @@ export function TasksScreen({
           {/* Right 8 Cols: Mission Execution Stream */}
           <div className="lg:col-span-8 min-w-0">
             {error && (
-              <div className="flex items-center gap-2 mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg animate-slide-up">
+              <div className="flex items-center gap-2 mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg xvn-shake">
                 <AlertCircle size={16} className="text-red-400 flex-shrink-0" />
                 <p className="text-sm text-red-400">{error}</p>
               </div>
             )}
 
             {success && (
-              <div className="flex items-center gap-2 mb-4 p-3 bg-emerald-500/10 border border-emerald-500/25 rounded-lg animate-bounce-in">
-                <Check size={16} className="text-emerald-400 flex-shrink-0" />
+              <div className="relative flex items-center gap-2.5 mb-4 p-3 bg-emerald-500/10 border border-emerald-500/25 rounded-lg xvn-pop-in overflow-hidden">
+                <div className="relative w-5 h-5 flex items-center justify-center shrink-0">
+                  <KineticBurst active tone="emerald" size={76} />
+                  <AnimatedCheck size={16} className="text-emerald-400 relative z-10" />
+                </div>
                 <p className="text-sm text-emerald-400">{success}</p>
               </div>
             )}
 
             {loading && (
-              <div className="xvn-desk-panel rounded-xl py-12 text-center">
-                <p className="text-sm text-gray-500">{t.loading_tasks}</p>
+              <div className="xvn-desk-panel rounded-xl py-12 flex flex-col items-center justify-center">
+                <XevionLoader size="md" label={t.loading_tasks} />
               </div>
             )}
 
@@ -549,7 +553,7 @@ export function TasksScreen({
             )}
 
             <div className="space-y-3">
-              {filteredTasks.map((task) => {
+              {filteredTasks.map((task, idx) => {
                 const isDone = isTaskCompleted(task, completions);
                 const Icon = iconMap[task.icon] || CheckSquare;
                 const isChannelTask = isChannelVerificationTask(task);
@@ -571,11 +575,12 @@ export function TasksScreen({
                 const reqPercent = reqProgress && reqProgress.target > 0
                   ? Math.min(100, Math.round((reqProgress.current / reqProgress.target) * 100))
                   : 0;
+                const staggerClass = `xvn-stagger-${Math.min(8, idx + 1)}`;
 
                 return (
                   <div
                     key={task.id}
-                    className={`xvn-desk-panel rounded-xl p-4 flex items-center justify-between gap-3 ${isDone ? 'opacity-80' : ''}`}
+                    className={`xvn-desk-panel rounded-xl p-4 flex items-center justify-between gap-3 transition-colors xvn-reveal ${staggerClass} ${isDone ? 'opacity-80' : 'hover:border-xvn-teal/35'}`}
                   >
                     <div className="flex items-start gap-3 flex-1 min-w-0">
                       <div className="w-10 h-10 rounded-lg xvn-desk-inset flex items-center justify-center shrink-0 mt-0.5">
@@ -600,7 +605,7 @@ export function TasksScreen({
                           <div className="mt-1.5 space-y-1 max-w-[240px]">
                             <div className="h-1.5 w-full rounded-sm bg-[var(--xvn-surface-inset)] overflow-hidden">
                               <div
-                                className={`h-full rounded-sm transition-all ${reqProgress.met ? 'bg-emerald-400' : 'bg-xvn-teal'}`}
+                                className={`h-full rounded-sm transition-all ${reqProgress.met ? 'bg-emerald-400 xvn-sweep-bar' : 'bg-xvn-teal'}`}
                                 style={{ width: `${reqPercent}%` }}
                               />
                             </div>
@@ -634,7 +639,7 @@ export function TasksScreen({
                       {isDone ? (
                         <span className="flex items-center gap-1"><Check size={14} /> {t.completed}</span>
                       ) : isCompleting ? (
-                        <span className="flex items-center gap-1"><Loader2 size={14} className="animate-spin" /> {t.verifying}</span>
+                        <span className="flex items-center gap-1.5"><XevionLoader size="xs" tone="on-accent" /> {t.verifying}</span>
                       ) : isLocked && reqProgress ? (
                         <span className="flex items-center gap-1 tabular-nums">
                           <Lock size={14} /> {reqProgress.current}/{reqProgress.target}
@@ -659,12 +664,13 @@ export function TasksScreen({
       )}
 
       {arenaTab === 'evolution' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start xvn-reveal">
           <div className="lg:col-span-5 xvn-desk-panel rounded-xl p-5">
             <EvolutionArcGauge
               rankName={copy.ranks[progression.rank.id]}
               levelLabel={copy.cmd_evolution_level.replace('{level}', String(progression.rank.level))}
               xp={progression.xp}
+              xpUnit={copy.xp_unit}
               progressPercent={progression.progressPercent}
               nextRankHint={nextRankHint}
               milestonesSummary={`${progression.unlockedCount}/${progression.milestones.length}`}

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { haptic } from '@/lib/telegram';
 import { useSound } from '@/hooks/useSound';
+import { useLanguage } from '@/hooks/useLanguage';
 
 interface ScreenHeaderProps {
   title: string;
@@ -14,9 +15,10 @@ interface ScreenHeaderProps {
 
 export function ScreenHeader({ title, subtitle, kicker, onBack, rightSlot, metaStrip }: ScreenHeaderProps) {
   const { play } = useSound();
+  const { t } = useLanguage();
 
   return (
-    <header className="mb-6 pb-4 border-b xvn-hairline-border space-y-3">
+    <header className="mb-6 pb-4 border-b xvn-hairline-border space-y-3 xvn-reveal">
       <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-3">
         <div className="flex items-start gap-3 min-w-[min(100%,210px)] flex-1">
           {onBack && (
@@ -27,15 +29,15 @@ export function ScreenHeader({ title, subtitle, kicker, onBack, rightSlot, metaS
                 play('tap');
                 onBack();
               }}
-              aria-label="Back"
-              className="min-w-[44px] min-h-[44px] -ml-1.5 flex items-center justify-center rounded-lg border xvn-hairline-border bg-[var(--xvn-surface)] hover:border-xvn-teal/45 transition-colors btn-press shrink-0"
+              aria-label={t.back}
+              className="group min-w-[44px] min-h-[44px] -ml-1 flex items-center justify-center rounded-xl border xvn-hairline-border bg-[var(--xvn-surface)] hover:border-xvn-teal/45 transition-colors btn-press shrink-0"
             >
-              <ArrowLeft size={18} className="text-xvn-volt" />
+              <ArrowLeft size={18} className="text-xvn-volt transition-transform duration-150 group-hover:-translate-x-0.5" />
             </button>
           )}
           <div className="min-w-0 flex-1 pt-0.5">
             {kicker && (
-              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-xvn-volt mb-1 truncate">
+              <p className="text-[11px] font-semibold tracking-wide text-xvn-volt mb-1 truncate">
                 {kicker}
               </p>
             )}
@@ -49,9 +51,9 @@ export function ScreenHeader({ title, subtitle, kicker, onBack, rightSlot, metaS
             )}
           </div>
         </div>
-        {rightSlot && <div className="max-w-full shrink-0 pt-0.5">{rightSlot}</div>}
+        {rightSlot && <div className="max-w-full shrink-0 pt-0.5 xvn-stagger-1">{rightSlot}</div>}
       </div>
-      {metaStrip && <div className="pt-1">{metaStrip}</div>}
+      {metaStrip && <div className="pt-1 xvn-stagger-2">{metaStrip}</div>}
     </header>
   );
 }

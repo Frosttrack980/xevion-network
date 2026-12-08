@@ -2,8 +2,8 @@ import {
   Compass,
   Cpu,
   Wallet,
-  Gamepad2,
-  Network,
+  Sparkles,
+  Users,
   Flame,
   Disc3,
   ArrowDownLeft,
@@ -39,8 +39,8 @@ export function DesktopSidebar({
     { screen: 'dashboard', label: t.nav_home, icon: Compass },
     { screen: 'mining', label: copy.node_title, icon: Cpu },
     { screen: 'earnings', label: copy.vault_title, icon: Wallet },
-    { screen: 'tasks', label: copy.arena_title, icon: Gamepad2 },
-    { screen: 'referrals', label: copy.network_title, icon: Network },
+    { screen: 'tasks', label: copy.arena_title, icon: Sparkles },
+    { screen: 'referrals', label: copy.network_title, icon: Users },
   ];
 
   const arenaItems: SidebarItem[] = [
@@ -74,7 +74,7 @@ export function DesktopSidebar({
           onNavigate(item.screen);
         }}
         aria-current={active ? 'page' : undefined}
-        className={`relative flex min-h-[36px] w-full items-center justify-between gap-2.5 rounded-lg px-3 py-1.5 text-left text-[13px] whitespace-nowrap shrink-0 transition-colors duration-150 ${
+        className={`group relative flex min-h-[38px] w-full items-center gap-3 rounded-lg px-3 py-1.5 text-left text-[13px] whitespace-nowrap shrink-0 transition-all duration-150 btn-press ${
           active
             ? 'bg-xvn-teal/12 text-xvn-volt font-semibold'
             : 'text-gray-400 font-medium hover:bg-[var(--xvn-surface-inset)] hover:text-gray-200'
@@ -83,13 +83,17 @@ export function DesktopSidebar({
         {active && (
           <span
             aria-hidden="true"
-            className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r bg-xvn-teal"
+            className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r bg-xvn-teal xvn-sidebar-rail-in"
           />
         )}
-        <span className="flex items-center gap-3 min-w-0">
-          <Icon size={15} strokeWidth={active ? 2.15 : 1.75} className={active ? 'text-xvn-teal shrink-0' : 'shrink-0'} />
-          <span className="truncate">{item.label}</span>
-        </span>
+        <Icon
+          size={16}
+          strokeWidth={active ? 2.15 : 1.75}
+          className={`shrink-0 transition-transform duration-200 ${
+            active ? 'text-xvn-teal xvn-nav-icon-pop' : 'group-hover:translate-x-1'
+          }`}
+        />
+        <span className="truncate">{item.label}</span>
       </button>
     );
   };
@@ -97,7 +101,7 @@ export function DesktopSidebar({
   const renderGroup = (title: string | null, items: SidebarItem[]) => (
     <div className="space-y-0.5">
       {title && (
-        <p className="px-3 pb-1 pt-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-500">
+        <p className="px-3 pb-1 pt-0.5 text-[11px] font-semibold tracking-wide text-gray-500">
           {title}
         </p>
       )}
@@ -108,25 +112,24 @@ export function DesktopSidebar({
   return (
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r xvn-hairline-border bg-[var(--xvn-bg)] lg:flex">
       <div className="px-5 py-4 border-b xvn-hairline-border">
-        <XevionBrandLockup size={36} showTagline />
+        <XevionBrandLockup size={36} showTagline animated />
       </div>
 
-      <nav className="flex flex-1 flex-col gap-2.5 overflow-y-auto px-3 py-3 no-scrollbar" aria-label="Main">
+      <nav className="flex flex-1 flex-col gap-3 overflow-y-auto px-3 py-3.5 no-scrollbar" aria-label={copy.cmd_quick_hub}>
         {renderGroup(copy.cmd_quick_hub, ecosystemItems)}
-        <div className="border-t xvn-hairline-border pt-2">
+        <div className="border-t xvn-hairline-border pt-2.5">
           {renderGroup(copy.arena_title, arenaItems)}
         </div>
-        <div className="border-t xvn-hairline-border pt-2">
+        <div className="border-t xvn-hairline-border pt-2.5">
           {renderGroup(copy.vault_title, treasuryItems)}
         </div>
-        <div className="border-t xvn-hairline-border pt-2">
+        <div className="border-t xvn-hairline-border pt-2.5">
           {renderGroup(null, utilityItems)}
         </div>
       </nav>
 
-      <div className="px-4 py-2.5 border-t xvn-hairline-border flex items-center justify-between gap-2 text-[11px] font-mono text-gray-500">
-        <span className="truncate">{getBotHandle()}</span>
-        <span className="text-[10px] text-gray-600">v1.0</span>
+      <div className="px-4 py-3 border-t xvn-hairline-border flex items-center justify-between gap-2 text-[11px] text-gray-500">
+        <span className="truncate font-mono">{getBotHandle()}</span>
       </div>
     </aside>
   );

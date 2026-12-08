@@ -25,6 +25,8 @@ const FaqScreen = lazy(() => import('@/screens/FaqScreen').then((m) => ({ defaul
 const SupportScreen = lazy(() => import('@/screens/SupportScreen').then((m) => ({ default: m.SupportScreen })));
 const AdminScreen = lazy(() => import('@/screens/AdminScreen').then((m) => ({ default: m.AdminScreen })));
 import { XevionBrandLockup, XevionLogo } from '@/components/Logo';
+import { BrandIntroOverlay } from '@/components/xevion/BrandIntroOverlay';
+import { XevionLoader } from '@/components/xevion/XevionLoader';
 import { APP_CONFIG, getBotHandle } from '@/lib/config';
 import { getInitData, isInsideTelegram, openTelegramLink } from '@/lib/telegram';
 import {
@@ -54,11 +56,21 @@ function initialScreen(): Screen {
   return validScreens.includes(route) ? route : 'dashboard';
 }
 
+const TAB_ORDER: Screen[] = ['dashboard', 'mining', 'earnings', 'tasks', 'referrals'];
+
 function AppContent() {
   const { t } = useLanguage();
   const { profile, loading, error, refresh, updateProfile, syncMiningRate } = useProfile();
   const { connected } = useWallet();
   const [screen, setScreen] = useState<Screen>(initialScreen);
+  const [transitionClass, setTransitionClass] = useState<string>('screen-enter');
+  const [showIntro, setShowIntro] = useState<boolean>(() => {
+    if (isAdminRoute()) return false;
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return false;
+    }
+    return true;
+  });
   const [visitedScreens, setVisitedScreens] = useState<Screen[]>(() => [initialScreen()]);
   const [, setNavigationStack] = useState<Screen[]>([]);
   const [adminMode, setAdminMode] = useState(() => isAdminRoute());
@@ -205,7 +217,18 @@ function AppContent() {
   const navigate = (nextScreen: Screen) => {
     if (nextScreen === screen) return;
     if (connected && profileId) void doMiningClaim();
-    const isTab = ['dashboard', 'mining', 'earnings', 'tasks', 'referrals'].includes(nextScreen);
+    const prevIdx = TAB_ORDER.indexOf(screen);
+    const nextIdx = TAB_ORDER.indexOf(nextScreen);
+    const isTab = nextIdx !== -1;
+
+    if (prevIdx !== -1 && isTab) {
+      setTransitionClass(nextIdx > prevIdx ? 'xvn-enter-right' : 'xvn-enter-left');
+    } else if (isTab) {
+      setTransitionClass('xvn-enter-left');
+    } else {
+      setTransitionClass('xvn-enter-depth');
+    }
+
     setVisitedScreens((visited) => visited.includes(nextScreen) ? visited : [...visited, nextScreen]);
     if (isTab) {
       setNavigationStack([]);
@@ -216,6 +239,7 @@ function AppContent() {
   };
 
   const goBack = () => {
+    setTransitionClass('xvn-enter-left');
     setNavigationStack((stack) => {
       const previousScreen = stack.length > 0 ? stack[stack.length - 1] : 'dashboard';
       setScreen(previousScreen);
@@ -223,14 +247,21 @@ function AppContent() {
     });
   };
 
+  const handleIntroComplete = useCallback(() => {
+    setShowIntro(false);
+  }, []);
+
   const screenFallback = (
-    <div className="min-h-[40vh] flex items-center justify-center">
-      <div className="h-6 w-6 rounded-full border-2 border-xvn-volt/30 border-t-xvn-volt animate-spin" />
+    <div className="min-h-[45vh] flex flex-col items-center justify-center gap-4 xvn-reveal">
+      <XevionLoader size="lg" />
+      <div className="relative h-1 w-24 overflow-hidden rounded-full bg-[var(--xvn-surface-inset)]">
+        <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-xvn-teal via-xvn-volt to-xvn-teal animate-loading-sweep" />
+      </div>
     </div>
   );
 
   const renderVisitedScreen = (target: Screen, content: React.ReactNode) => (
-    <div className={screen === target ? 'block screen-enter' : 'hidden'}>
+    <div className={screen === target ? `block ${transitionClass}` : 'hidden'}>
       {visitedScreens.includes(target) ? (
         target === 'dashboard' ? content : <Suspense fallback={screenFallback}>{content}</Suspense>
       ) : null}
@@ -251,8 +282,11 @@ function AppContent() {
     };
     return (
       <Suspense fallback={
-        <div className="min-h-screen bg-gradient-animated flex items-center justify-center">
-          <div className="h-8 w-8 rounded-full border-2 border-xvn-volt/30 border-t-xvn-volt animate-spin" />
+        <div className="min-h-screen bg-gradient-animated flex flex-col items-center justify-center gap-3">
+          <XevionLogo size={48} animated />
+          <div className="relative h-1 w-24 overflow-hidden rounded-full bg-[var(--xvn-surface-inset)]">
+            <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-xvn-teal via-xvn-volt to-xvn-teal animate-loading-sweep" />
+          </div>
         </div>
       }>
         <AdminScreen onExit={exitAdmin} />
@@ -263,17 +297,17 @@ function AppContent() {
   if (loading) {
     return (
       <div className="min-h-screen bg-gradient-animated flex flex-col items-center justify-center gap-5 px-6">
-        <div className="animate-float">
-          <XevionLogo size={68} />
+        <div className="relative flex items-center justify-center">
+          <XevionLogo size={72} animated />
         </div>
         <div className="text-center">
-          <p className="font-display text-xl font-bold tracking-tight gradient-text">XEVION</p>
-          <p className="mt-1 text-[11px] uppercase tracking-[0.16em] text-xvn-silver/75">
+          <p className="font-display text-2xl font-extrabold tracking-tight gradient-text">XEVION</p>
+          <p className="mt-1.5 font-mono text-[11px] uppercase tracking-[0.18em] text-xvn-volt">
             {t.brand_tagline}
           </p>
         </div>
-        <div className="relative h-1 w-28 overflow-hidden rounded-sm bg-[var(--xvn-surface-inset)]">
-          <div className="h-full w-1/2 rounded-sm bg-gradient-to-r from-xvn-teal via-xvn-volt to-xvn-teal animate-loading-sweep" />
+        <div className="relative h-1 w-32 overflow-hidden rounded-full bg-[var(--xvn-surface-inset)] border border-[var(--xvn-border)]">
+          <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-xvn-teal via-xvn-volt to-xvn-teal animate-loading-sweep shadow-xvn" />
         </div>
       </div>
     );
@@ -319,6 +353,7 @@ function AppContent() {
 
   return (
     <div className="bg-gradient-animated flex h-[100dvh] min-h-0 flex-col">
+      {showIntro && <BrandIntroOverlay onComplete={handleIntroComplete} />}
       <DesktopSidebar current={screen} onNavigate={navigate} />
       <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain no-scrollbar lg:pl-64">
         {!inTelegram && (

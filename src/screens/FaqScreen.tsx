@@ -173,12 +173,12 @@ export function FaqScreen({
   return (
     <PageShell>
       <ScreenHeader
-        kicker="XEVION PROTOCOL"
+        kicker={copy.faq_kicker}
         title={t.faq_title}
         subtitle={copy.faq_need_help_desc}
         onBack={onBack}
         rightSlot={
-          <div className="hidden sm:flex items-center gap-2 rounded-lg border xvn-hairline-border bg-[var(--xvn-surface)] px-3 py-2 font-mono text-xs text-gray-300 tabular-nums">
+          <div className="hidden sm:flex items-center gap-2 rounded-xl border xvn-hairline-border bg-[var(--xvn-surface)] px-3.5 py-2 font-mono text-xs text-gray-300 tabular-nums">
             <BookOpen size={14} className="text-xvn-volt" />
             <span>{filteredFaqs.length} / {resolvedFaqs.length}</span>
           </div>
@@ -187,7 +187,7 @@ export function FaqScreen({
 
       {/* Search Desk Input */}
       <div className="mb-6 space-y-3">
-        <div className="xvn-desk-panel rounded-xl px-4 flex items-center gap-3 transition-all focus-within:border-xvn-teal/70 focus-within:ring-2 focus-within:ring-xvn-teal/35">
+        <div className="xvn-desk-panel rounded-2xl px-4 flex items-center gap-3 transition-all focus-within:border-xvn-teal/70 focus-within:ring-2 focus-within:ring-xvn-teal/35">
           <Search size={17} className="text-xvn-volt shrink-0" />
           <input
             type="text"
@@ -222,10 +222,10 @@ export function FaqScreen({
                 role="tab"
                 aria-selected={selected}
                 onClick={() => { haptic('light'); play('tap'); setCategory(tab.id); }}
-                className={`relative min-h-[44px] px-3 py-2 rounded-lg border flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap transition-colors btn-press ${
+                className={`relative min-h-[42px] px-3.5 py-2 rounded-xl border flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap transition-colors btn-press ${
                   selected
                     ? 'bg-xvn-teal/15 border-xvn-teal/45 text-xvn-volt'
-                    : 'xvn-desk-inset border-[var(--xvn-border)] text-gray-400 hover:text-gray-200'
+                    : 'bg-[var(--xvn-surface)] border-[var(--xvn-border)] text-gray-400 hover:text-gray-200'
                 }`}
               >
                 <span>{tab.label}</span>
@@ -239,8 +239,8 @@ export function FaqScreen({
       {/* Desktop Two-Pane Knowledge Architecture */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
         {/* Left 4 Cols: Sticky Topic Directory + Quick Navigation + Support */}
-        <aside className="lg:col-span-4 space-y-5 lg:sticky lg:top-6 order-2 lg:order-1">
-          <div className="hidden lg:block xvn-desk-panel rounded-xl overflow-hidden">
+        <aside className="lg:col-span-4 space-y-5 lg:sticky lg:top-6 order-2 lg:order-1 xvn-reveal xvn-stagger-1">
+          <div className="hidden lg:block xvn-desk-panel rounded-2xl overflow-hidden">
             <div className="px-4 py-3 border-b xvn-hairline-border bg-[var(--xvn-surface-inset)]">
               <p className="xvn-kicker-label">{copy.faq_cat_all}</p>
             </div>
@@ -262,7 +262,7 @@ export function FaqScreen({
                     }`}
                   >
                     {selected && (
-                      <span aria-hidden="true" className="absolute left-0 top-2 bottom-2 w-[2.5px] rounded-r bg-xvn-teal" />
+                      <span aria-hidden="true" className="absolute left-0 top-2 bottom-2 w-[2.5px] rounded-r bg-xvn-teal xvn-sidebar-rail-in" />
                     )}
                     <span className="flex items-center gap-2.5 min-w-0">
                       <TIcon size={15} className={selected ? 'text-xvn-teal shrink-0' : 'shrink-0'} />
@@ -277,7 +277,7 @@ export function FaqScreen({
             </div>
           </div>
 
-          <div className="xvn-desk-panel rounded-xl overflow-hidden">
+          <div className="xvn-desk-panel rounded-2xl overflow-hidden">
             <div className="px-5 py-3.5 border-b xvn-hairline-border bg-[var(--xvn-surface-inset)]">
               <h2 className="font-display text-sm font-bold text-white">{copy.faq_need_help_title}</h2>
               <p className="text-xs text-gray-400 mt-0.5 leading-relaxed">{copy.faq_need_help_desc}</p>
@@ -297,13 +297,13 @@ export function FaqScreen({
                         key={link.target}
                         type="button"
                         onClick={() => { haptic('light'); play('tap'); onNavigate(link.target); }}
-                        className="w-full min-h-[44px] py-2 flex items-center justify-between gap-2 text-left hover:text-xvn-volt transition-colors btn-press"
+                        className="group w-full min-h-[44px] py-2 flex items-center justify-between gap-2 text-left hover:text-xvn-volt transition-colors btn-press"
                       >
-                        <span className="flex items-center gap-2.5 text-xs font-semibold text-gray-200 truncate">
+                        <span className="flex items-center gap-2.5 text-xs font-semibold text-gray-200 truncate group-hover:text-xvn-volt transition-colors">
                           <Icon size={15} className="text-xvn-volt shrink-0" />
                           <span className="truncate">{link.label}</span>
                         </span>
-                        <ChevronRight size={14} className="text-gray-500 shrink-0" />
+                        <ChevronRight size={14} className="text-gray-500 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-xvn-volt" />
                       </button>
                     );
                   })}
@@ -324,22 +324,22 @@ export function FaqScreen({
         </aside>
 
         {/* Right 8 Cols: Knowledge Entries Directory */}
-        <section className="lg:col-span-8 min-w-0 order-1 lg:order-2">
+        <section className="lg:col-span-8 min-w-0 order-1 lg:order-2 xvn-reveal xvn-stagger-2">
           {filteredFaqs.length === 0 ? (
-            <div className="xvn-desk-panel rounded-xl py-14 px-5 text-center">
+            <div className="xvn-desk-panel rounded-2xl py-14 px-5 text-center">
               <Search size={26} className="text-xvn-volt mx-auto mb-3 opacity-80" />
               <p className="text-sm font-semibold text-white mb-1">{copy.faq_no_results}</p>
               <p className="font-mono text-xs text-gray-400 mb-5 break-words">{query}</p>
               <button
                 type="button"
                 onClick={() => { haptic('light'); setQuery(''); setCategory('all'); }}
-                className="min-h-[44px] px-4 py-2 rounded-lg btn-xvn-secondary text-xs font-semibold text-xvn-volt btn-press"
+                className="min-h-[44px] px-4 py-2 rounded-xl btn-xvn-secondary text-xs font-semibold text-xvn-volt btn-press"
               >
                 {copy.faq_clear_search}
               </button>
             </div>
           ) : (
-            <div className="xvn-desk-panel rounded-xl overflow-hidden xvn-divide-hairline">
+            <div className="xvn-desk-panel rounded-2xl overflow-hidden xvn-divide-hairline">
               {filteredFaqs.map((faq) => {
                 const isOpen = expanded === faq.index;
                 return (
@@ -364,17 +364,17 @@ export function FaqScreen({
                         <p className="text-sm sm:text-[15px] font-semibold text-white leading-snug break-words">
                           {renderHighlightedText(faq.q, query)}
                         </p>
-                        <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-gray-500 mt-1">
+                        <p className="text-[11px] font-medium text-gray-500 mt-1">
                           {categoryLabelMap[faq.category]}
                         </p>
                       </div>
                       <ChevronDown
                         size={17}
-                        className={`flex-shrink-0 transition-transform duration-150 mt-0.5 ${isOpen ? 'rotate-180 text-xvn-volt' : 'text-gray-400'}`}
+                        className={`flex-shrink-0 transition-transform duration-200 mt-0.5 ${isOpen ? 'rotate-180 text-xvn-volt' : 'text-gray-400'}`}
                       />
                     </button>
                     {isOpen && (
-                      <div className="px-4 sm:px-5 pl-12 sm:pl-14 pb-5 space-y-3 animate-slide-up">
+                      <div className="px-4 sm:px-5 pl-12 sm:pl-14 pb-5 space-y-3 xvn-reveal">
                         <p className="max-w-[65ch] text-sm text-gray-300 leading-relaxed break-words">
                           {renderHighlightedText(faq.a, query)}
                         </p>
